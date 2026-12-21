@@ -5,40 +5,88 @@ import type { FinalizationAttestationV1 } from "../types/proofs.js";
 import { assertCanonicalTimestamp, assertDenseArray, assertExactKeys, assertPlainRecord, assertString, cloneAndFreezeJson } from "./guards.js";
 import { validateLicensePayloadV1 } from "./payload-validator.js";
 
-const SECRET_FIELD_NAMES = new Set([
-  "privatekey", "privatekeys", "privatematerial", "privatekeybytes",
-  "secretkey", "secretkeys", "secretmaterial", "secretbytes",
-  "kemsecretkey", "mnemonic", "mnemonics", "passphrase", "password",
-  "recoveryphrase", "recoveryphrases", "seed", "seedphrase",
-  "secret", "symmetrickey", "symmetrickeys", "derivedsecret",
-]);
+const SECRET_FIELD_PATTERNS = [
+  /private.*key/,
+  /key.*private/,
+  /secret.*key/,
+  /secret.*material/,
+  /private.*material/,
+  /(?:mnemonic|passphrase|password|recovery|seedphrase|seedbytes)/,
+  /(?:symmetric|derived).*secret/,
+  /^(?:secret|credential|token|access_token)$/,
+] as const;
 
-function assertNoSecretMaterial(value: unknown, path = "document", seen = new WeakSet<object>()): void {
-  if (value === null || typeof value !== "object") return;
+interface ScanBudget {
+  nodesRemaining: number;
+  bytesRemaining: number;
+}
+
+function consumeBytes(value: string, path: string, budget: ScanBudget): void {
+  const byteLength = new TextEncoder().encode(value).byteLength;
+  budget.bytesRemaining -= byteLength;
+  if (budget.bytesRemaining < 0) {
+    throw new MajikLicenseInputError("License document exceeds the aggregate input byte limit", {
+      context: { path: path.slice(0, 256) },
+    });
+  }
+}
+
+function assertNoSecretMaterial(
+  value: unknown,
+  limits: LicenseLimits,
+  budget: ScanBudget,
+  path = "document",
+  seen = new WeakSet<object>(),
+  depth = 0,
+): void {
+  if (depth > limits.maxNestingDepth) {
+    throw new MajikLicenseInputError("License document exceeds the maximum nesting depth", {
+      context: { path: path.slice(0, 256), maximumDepth: limits.maxNestingDepth },
+    });
+  }
+  budget.nodesRemaining -= 1;
+  if (budget.nodesRemaining < 0) {
+    throw new MajikLicenseInputError("License document exceeds the aggregate node limit", {
+      context: { maximumNodes: limits.maxNodes },
+    });
+  }
+  if (value === null || typeof value === "boolean" || typeof value === "number") return;
+  if (typeof value === "string") {
+    consumeBytes(value, path, budget);
+    return;
+  }
+  if (typeof value !== "object") return;
   if (seen.has(value)) throw new MajikLicenseInputError(`${path} contains a circular structure`);
   seen.add(value);
   try {
     if (Array.isArray(value)) {
-      assertDenseArray(value, path, value.length);
+      assertDenseArray(value, path, limits.maxNodes);
       for (let index = 0; index < value.length; index += 1) {
-        assertNoSecretMaterial(value[index], `${path}[${index}]`, seen);
+        assertNoSecretMaterial(value[index], limits, budget, `${path}[${index}]`, seen, depth + 1);
       }
       return;
     }
     const record = assertPlainRecord(value, path);
-    for (const key of Reflect.ownKeys(record)) {
-      if (typeof key !== "string") throw new MajikLicenseInputError(`${path} must not contain symbol keys`);
-      const normalized = key.replace(/[-_]/g, "").toLowerCase();
-      if (SECRET_FIELD_NAMES.has(normalized)) {
-        throw new MajikLicenseInputError("License documents must never contain private keys, recovery material, or secrets", {
-          context: { path: `${path}.${key}`.slice(0, 256) },
+    const keys = Reflect.ownKeys(record);
+    if (keys.length > limits.maxNodes) {
+      throw new MajikLicenseInputError(`${path} has too many object properties`);
+    }
+    for (const rawKey of keys) {
+      if (typeof rawKey !== "string") {
+        throw new MajikLicenseInputError(`${path} must not contain symbol keys`);
+      }
+      consumeBytes(rawKey, path, budget);
+      const normalized = rawKey.replace(/[-_]/g, "").toLowerCase();
+      if (SECRET_FIELD_PATTERNS.some((pattern) => pattern.test(normalized))) {
+        throw new MajikLicenseInputError("License documents must never contain private keys, recovery material, credentials, or secrets", {
+          context: { path: `${path}.${rawKey}`.slice(0, 256) },
         });
       }
-      const descriptor = Object.getOwnPropertyDescriptor(record, key);
+      const descriptor = Object.getOwnPropertyDescriptor(record, rawKey);
       if (!descriptor || !descriptor.enumerable || !("value" in descriptor) || descriptor.get || descriptor.set) {
         throw new MajikLicenseInputError(`${path} must contain enumerable data properties only`);
       }
-      assertNoSecretMaterial(descriptor.value, `${path}.${key}`, seen);
+      assertNoSecretMaterial(descriptor.value, limits, budget, `${path}.${rawKey}`, seen, depth + 1);
     }
   } finally {
     seen.delete(value);
@@ -84,7 +132,7 @@ function validateFinalizationAttestation(value: unknown): FinalizationAttestatio
 /** Structural V1 document validation only; does not establish issuer trust or signature validity. */
 export function validateLicenseDocumentV1(input: unknown, overrides: Partial<LicenseLimits> = {}): MjklicDocumentV1 {
   const limits = resolveLicenseLimits(overrides);
-  assertNoSecretMaterial(input);
+  assertNoSecretMaterial(input, limits, { nodesRemaining: limits.maxNodes, bytesRemaining: limits.maxDocumentBytes });
   const document = assertPlainRecord(input, "document");
   assertExactKeys(document, ["format", "protocolVersion", "containerVersion", "payload", "proofs"], "document");
   if (document.format !== "MJKLIC") throw new MajikLicenseInputError("Document format must be MJKLIC");
