@@ -1,4 +1,4 @@
-import { MajikLicenseError, MajikLicenseConfigurationError, MajikLicenseParseError, MajikLicenseLimitError } from "../core/errors/index.js";
+import { MajikLicenseError, MajikLicenseInputError, MajikLicenseConfigurationError, MajikLicenseParseError, MajikLicenseLimitError } from "../core/errors/index.js";
 import { resolveLicenseLimits, type LicenseLimits } from "../core/limits.js";
 import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import { MajikLicense } from "../core/model/majik-license.js";
