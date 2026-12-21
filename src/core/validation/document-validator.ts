@@ -69,7 +69,9 @@ function assertNoSecretMaterial(
     const record = assertPlainRecord(value, path);
     const keys = Reflect.ownKeys(record);
     if (keys.length > limits.maxNodes) {
-      throw new MajikLicenseLimitError(`${path} has too many object properties`, {\n        context: { path: path.slice(0, 256), maximumProperties: limits.maxNodes },\n      });
+      throw new MajikLicenseLimitError(`${path} has too many object properties`, {
+        context: { path: path.slice(0, 256), maximumProperties: limits.maxNodes },
+      });
     }
     for (const rawKey of keys) {
       if (typeof rawKey !== "string") {
