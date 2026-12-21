@@ -1,0 +1,101 @@
+# MajikLicense Threat Model
+
+**Status:** Initial threat-model baseline. Must be reviewed and expanded before a stable protocol release.
+
+## 1. Assets
+
+- Issuer private signing keys and delegated signing keys.
+- End-user account signing keys and device private keys.
+- License payload integrity and issuer/subject authorization proofs.
+- Subject identities and account-to-key bindings.
+- Entitlements, limits, validity periods, and audience restrictions.
+- Revocation and activation state supplied by trusted services.
+- Application-side enforcement decisions and cached verification state.
+
+## 2. Trust boundaries
+
+1. **License file boundary:** `.mjklic`, JSON and CBOR input are attacker-controlled until parsed and verified.
+2. **Issuer trust boundary:** a license's own issuer name, key, or fingerprint does not establish trust. The verifier must receive trusted issuer configuration through a separate authenticated channel.
+3. **Subject trust boundary:** subject IDs and public-key hints in a license are claims. They become bound to the grant only after validating the issuer's signature and applying the caller's account/identity policy.
+4. **Device boundary:** device metadata can be spoofed. A device key proves possession only if its private key is adequately protected and challenge freshness is enforced.
+5. **Application boundary:** the SDK runs in the publisher's process. An attacker who controls that process may alter code, memory, time, API results, or call paths.
+6. **Network boundary:** activation and revocation services may be unavailable, intercepted, stale, or misconfigured. Their responses require authentication and freshness checks.
+
+## 3. Adversaries and capabilities
+
+Assume an attacker may:
+
+- Edit, truncate, replace, replay, copy, or re-encode a license file.
+- Supply malformed or resource-exhausting JSON/CBOR input.
+- Substitute issuer/subject keys, signatures, algorithms, schema versions, or signer order.
+- Copy a license to another account or device.
+- Replay activation requests or device challenges.
+- Manipulate the local system clock and potentially restore old application state.
+- Patch the client binary, hook runtime methods, alter memory, or bypass local feature checks.
+- Control a client machine without access to properly protected issuer keys.
+
+The base threat model does not assume the attacker can break the selected signature algorithms or obtain a properly protected issuer private key. Key compromise is addressed through rotation, delegation, revocation, and incident procedures.
+
+## 4. Required security properties
+
+- Any change to a security-relevant payload field must invalidate the issuer signature.
+- Verification must reject an issuer not present in the configured trust set or accepted delegation chain.
+- An embedded key must never self-authorize an issuer or subject.
+- Required issuer/recipient signatures and role policies must be enforced exactly.
+- Algorithm sets and protocol versions must be explicit and downgrade-resistant.
+- JSON and CBOR representations of the same payload must produce the same canonical signed bytes.
+- Parsers must enforce hard bounds before expensive processing and reject ambiguous encodings.
+- Subject and audience matching must be explicit; a valid signature does not imply a matching user or product.
+- Replay-sensitive operations must use nonces/challenges and server-side state where applicable.
+- Device binding must rely on proof of possession of a device key; hardware properties are supplementary signals.
+- Offline and revocation freshness trade-offs must be documented and configurable, never silently assumed.
+
+## 5. Threats and mitigations
+
+| Threat | Planned mitigation | Residual limitation |
+|---|---|---|
+| Payload tampering | Canonical payload authenticated by issuer signature | Does not prevent patching client verification code |
+| Forged issuer | Independently configured trusted issuer keys/delegation | Trust provisioning can itself be compromised |
+| Embedded-key substitution | Resolve signer keys through trusted config/resolver | Resolver and application config must be protected |
+| Subject substitution | Issuer-signed subject binding; expected account/key check | Account recovery and key replacement require policy |
+| License sharing | Account binding, device-key binding, activation limits | Keys can be exported if platform storage is weak; collusion remains possible |
+| Signature stripping | Required signer policy and exact role/count checks | Optional acceptance policy is intentionally weaker |
+| Algorithm downgrade | Explicit algorithm policy; reject unsupported/weak sets | Future algorithm migration needs versioned policy |
+| JSON/CBOR ambiguity | Strict parsers, duplicate-key rejection, deterministic canonicalization | Parser implementation must be tested across runtimes |
+| Resource exhaustion | Byte, count, string, depth, and signature-count limits | Applications must still limit concurrency and frequency |
+| Replay | Challenge nonce, expiry, server-side activation state | Offline operation cannot provide immediate global replay prevention |
+| Clock rollback | Signed validity plus trusted time/lease policy | Fully offline clients cannot reliably know current wall-clock time |
+| Revocation bypass | Authenticated, freshness-bounded revocation evidence | Offline clients may only enforce last-known status or short leases |
+| Device spoofing | Device key proof-of-possession; attestation where available | Compromised OS/process may still impersonate the device |
+| Local guard bypass | `protect()` as defense in depth; server-side authorization | A hostile user controlling the process can patch local enforcement |
+| Issuer key compromise | Offline root, delegated keys, rotation and revocation | Already-issued offline licenses may remain usable until expiry/refresh |
+
+## 6. Device identity policy
+
+A device binding should use a device-specific asymmetric keypair. The private key should be stored in a platform-protected, preferably non-exportable facility where available. Each proof should cover a fresh verifier challenge, license ID, audience, and purpose to prevent replay across contexts.
+
+OS version, architecture, CPU model, motherboard information, disk identifiers, and similar attributes may be included as optional risk signals or attestation evidence. They are not cryptographic secrets and must not be represented as unforgeable identity. Hashing an attacker-controlled hardware identifier does not make it trustworthy.
+
+## 7. `protect()` security boundary
+
+`protect()` only gates callbacks routed through the returned wrapper. It cannot prevent the application from being patched, the wrapper from being removed, the underlying callback from being called directly, or verification methods from being monkey-patched. It must never be marketed as maximum or tamper-proof protection.
+
+Publishers should:
+
+- Use `protect()` to centralize entitlement checks at feature/action boundaries.
+- Avoid relying on it as the only control for valuable server-side resources.
+- Enforce high-value operations on a trusted backend.
+- Use short-lived authorization leases/challenges for sensitive offline-capable actions.
+- Treat runtime integrity and anti-debugging controls as supplementary and platform-specific.
+
+## 8. Error and logging policy
+
+- Invalid files and failed verification must fail closed by default for protected entitlements.
+- Network unavailability must follow an explicit offline/grace policy.
+- Error objects should carry stable codes and bounded, non-sensitive context.
+- Do not log private keys, recovery phrases, raw device identifiers, full subject records, or unbounded attacker-controlled input.
+- Avoid distinguishable error behavior that leaks unnecessary trust or account details to untrusted callers.
+
+## 9. Security review gates
+
+Before stable release, review canonicalization, parser behavior, signer-role policy, trust provisioning, key rotation, device proof, offline validity, revocation freshness, and app integration. Run adversarial tests and independent review of cryptographic integration. Repository tests are necessary but are not a substitute for a cryptographic audit or application penetration test.

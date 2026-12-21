@@ -1,0 +1,142 @@
+# MajikLicense Development and Security Checklist
+
+Use this checklist to track work across the design, implementation, hardening, and release phases. Items are intentionally unchecked at repository initialization.
+
+## Repository and design foundation
+
+- [ ] Confirm provider-neutral scope and public terminology.
+- [ ] Confirm `.mjklic` as the canonical extension.
+- [ ] Review and approve `MJKLIC_SPEC.md` before treating it as normative.
+- [ ] Review the architecture and module boundaries.
+- [ ] Review the threat model and residual-risk statements.
+- [ ] Define the versioning and deprecation policy.
+- [ ] Define supported runtimes and compatibility targets.
+- [ ] Record unresolved design decisions in the spec or architecture document.
+
+## Domain model and API
+
+- [ ] Issuer model and issuer key identifiers are explicit.
+- [ ] Audience/product identifier is distinct from issuer identity.
+- [ ] Single-subject licenses are supported.
+- [ ] Multi-subject licenses are supported with deterministic ordering and uniqueness rules.
+- [ ] Common and subject-scoped entitlements have unambiguous merge semantics.
+- [ ] Entitlements and constraints are generic and provider-neutral.
+- [ ] Recipient acceptance policy supports `none`, `all`, and threshold semantics or an explicitly approved alternative.
+- [ ] `MajikLicense` is an immutable validated model.
+- [ ] `MajikLicenseFactory` has one clear construction/parsing responsibility.
+- [ ] Issuer, verifier, and app integration APIs have separate responsibilities.
+- [ ] Async cryptographic operations have accurately typed Promise-based APIs.
+- [ ] Detailed, boolean, and throwing verification behaviors are documented.
+- [ ] `protect()` semantics and bypass limitations are documented.
+
+## Cryptography and trust
+
+- [ ] All security-relevant claims are inside the canonical signed payload or authenticated evidence.
+- [ ] Issuer signature is mandatory for issued licenses.
+- [ ] Trusted issuer keys are resolved independently of the license file.
+- [ ] Embedded public keys cannot self-establish trust.
+- [ ] Subject/account key binding is verified against expected context.
+- [ ] Recipient signatures are counted by subject identity and role, not raw signature count.
+- [ ] Signatures use explicit license-specific domain separation.
+- [ ] Required algorithms are enforced; no silent downgrade/fallback is permitted.
+- [ ] Majik Signature is used through a narrow adapter; cryptographic primitives are not duplicated.
+- [ ] Majik Key is used through a narrow identity/key adapter; private key material never enters a license file.
+- [ ] Issuer key rotation, delegation, compromise, and revocation are specified.
+- [ ] Hybrid/post-quantum profile and dependency versions are recorded in test vectors and documentation.
+
+## JSON, CBOR, and `.mjklic` serialization
+
+- [ ] JSON parser rejects duplicate keys and malformed types.
+- [ ] JSON live-object inputs reject dangerous inherited/accessor-backed structures.
+- [ ] CBOR parser rejects duplicate map keys, unsupported encodings, and trailing data.
+- [ ] CBOR encoding is deterministic for the signed payload.
+- [ ] JSON and CBOR map to identical normalized payloads and canonical signed bytes.
+- [ ] Byte-string encodings in JSON are canonical and strictly validated.
+- [ ] Container, payload, and signature protocol versions are independent and explicit.
+- [ ] Unknown critical fields/extensions fail closed.
+- [ ] Unknown optional extensions follow a documented preservation/canonicalization rule.
+- [ ] `.mjklic` framing and magic/version rules are documented and tested.
+- [ ] Parsing never implies authenticity or active-license status.
+
+## Bounded input and graceful errors
+
+- [ ] Total input byte limit is enforced before parsing.
+- [ ] Payload byte limit is enforced.
+- [ ] Subject count limit is enforced.
+- [ ] Signature/proof count limit is enforced.
+- [ ] Entitlement/constraint collection limits are enforced.
+- [ ] String and extension size limits are enforced.
+- [ ] Nesting/depth limits are enforced.
+- [ ] Duplicate IDs, duplicate subjects, and duplicate signer proofs are rejected.
+- [ ] Date/time formats and validity intervals are strictly checked.
+- [ ] Typed errors have stable codes and categories.
+- [ ] Error messages do not expose keys, recovery phrases, raw sensitive subject data, or unbounded hostile input.
+- [ ] Expected invalidity is distinguishable from unexpected programming/runtime errors.
+
+## Device, account, and runtime enforcement
+
+- [ ] Device binding uses a device public key and proof of possession where required.
+- [ ] Device challenges are nonce-based, scoped, and replay-resistant.
+- [ ] Private device keys use platform-protected storage when available.
+- [ ] Hardware/OS fingerprints are supplementary signals, not sole trust anchors.
+- [ ] Device replacement and reactivation behavior is documented.
+- [ ] Offline verification and trusted-time limitations are explicit.
+- [ ] Revocation evidence is authenticated and freshness-bounded.
+- [ ] `protect()` checks entitlements at documented action boundaries.
+- [ ] Verification caching/lease freshness has a defined upper bound.
+- [ ] Client-side checks are not represented as unpatchable DRM.
+- [ ] High-value server-side operations enforce authorization independently.
+
+## Unit tests — Vitest is mandatory
+
+- [ ] Vitest is configured as the unit-test runner when implementation begins.
+- [ ] Every public API has success and failure tests.
+- [ ] Factory creation validates all invariants.
+- [ ] JSON round-trip tests pass.
+- [ ] CBOR round-trip tests pass.
+- [ ] JSON-to-CBOR and CBOR-to-JSON equivalence tests pass.
+- [ ] Canonical payload vectors are stable and reproducible.
+- [ ] One-subject and multi-subject tests pass.
+- [ ] Recipient acceptance `none`, `all`, and threshold tests pass.
+- [ ] Valid issuer signature tests pass.
+- [ ] Wrong/unknown/expired issuer key tests fail as expected.
+- [ ] Missing, altered, duplicated, or role-mismatched signatures fail.
+- [ ] Audience, subject, entitlement, validity, and constraint tests pass.
+- [ ] Device proof and activation tests cover valid and invalid cases.
+- [ ] Revocation and offline-grace behavior tests pass.
+- [ ] Error codes and safe error context are asserted.
+
+## Adversarial and security-focused testing — release gate
+
+- [ ] Flip each security-relevant payload field and confirm signature failure.
+- [ ] Replace issuer ID, issuer key ID, public key, or signature.
+- [ ] Substitute one subject for another or alter subject-key binding.
+- [ ] Strip issuer or recipient signatures.
+- [ ] Add duplicate or unexpected signer records.
+- [ ] Attempt signer-role confusion and threshold-count manipulation.
+- [ ] Attempt algorithm downgrade and unsupported-algorithm fallback.
+- [ ] Attempt cross-protocol/cross-purpose signature reuse.
+- [ ] Attempt old-version fallback after current-version parse/verification failure.
+- [ ] Feed malformed JSON, duplicate keys, invalid Unicode, and extreme numeric values.
+- [ ] Feed malformed CBOR, duplicate map keys, indefinite lengths where disallowed, and trailing bytes.
+- [ ] Test byte, count, string, nesting, and signature limits at boundary and boundary + 1.
+- [ ] Test sparse arrays, inherited properties, accessors, and unexpected object prototypes.
+- [ ] Test replayed activation/device challenges and stale responses.
+- [ ] Test clock rollback, expired/not-yet-valid documents, and stale offline leases.
+- [ ] Test revoked licenses and stale/unavailable revocation services.
+- [ ] Test device metadata spoofing and device-key substitution.
+- [ ] Test corrupted, truncated, concatenated, and ambiguous `.mjklic` containers.
+- [ ] Run fuzz/property-based tests against parsers and canonicalization.
+- [ ] Run differential tests against published test vectors and, where possible, another implementation.
+- [ ] Review all remaining findings and explicitly document residual risks.
+
+## Documentation and release
+
+- [ ] `MJKLIC_SPEC.md` matches the implementation and includes conformance vectors.
+- [ ] API reference documents async behavior, trust inputs, errors, and limits.
+- [ ] Security documentation describes threat assumptions and residual limitations.
+- [ ] Examples do not embed issuer private keys in client applications.
+- [ ] Package exports expose only intended public APIs.
+- [ ] Runtime and dependency support matrix is documented.
+- [ ] Release and key-rotation procedures are documented.
+- [ ] CI workflows are designed and reviewed in a separate, explicit change; no CI workflow is part of the initial design PR.

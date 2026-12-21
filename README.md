@@ -1,9 +1,50 @@
 # MajikLicense
 
-A provider-neutral, cryptographically verifiable software licensing SDK.
+**A provider-neutral, cryptographically verifiable software licensing SDK.**
 
-The project is being initialized in a documentation-first design phase. Its goals include issuer-authenticated license documents, support for one or many end users, JSON and CBOR serialization, and verification through trusted publisher keys.
+MajikLicense is intended for software publishers that need to create, issue, distribute, parse, serialize, and verify portable license documents for one or many end users. It is not a Majikah-product licensing service and does not assume that Majikah is the issuer.
 
-The canonical license file extension is `.mjklic`.
+The canonical license-file extension is **`.mjklic`**.
 
-See the project planning and protocol documentation in the initial design pull request. No runtime implementation or CI workflows are part of the bootstrap commit.
+> **Project status: design and specification phase.** This repository is being initialized around architecture, protocol, threat-model, and quality requirements before runtime implementation begins. Protocol and API proposals in this repository are not yet stable or production-ready.
+
+## Goals
+
+- Support independent issuers and software providers.
+- Support licenses addressed to one subject or multiple subjects.
+- Authenticate the complete license payload so that changes to issuer, subjects, audience, entitlements, validity, or constraints are detectable.
+- Use Majik Key for key identity and management and Majik Signature for hybrid/post-quantum signature operations, behind clean adapters.
+- Support creation/factory workflows and strict parsing and serialization to JSON and CBOR.
+- Provide detailed verification results, boolean convenience verification, and throwing verification APIs.
+- Offer an optional app-runtime helper for entitlement checks and guarded feature execution.
+- Use bounded inputs, deterministic serialization, structured errors, and DRY validation/encoding primitives.
+- Require Vitest unit tests, including adversarial and security-focused test suites.
+
+## Non-goals and security boundaries
+
+MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity provider, certificate authority, trusted clock, device-attestation service, payment processor, or revocation server. Local verification can detect unauthorized document changes and verify configured trust relationships, but it cannot make a hostile client process unpatchable. `protect()` is defense in depth; publishers must enforce sensitive server-side operations independently.
+
+## Planning documents
+
+- [Master plan](MASTERPLAN.md)
+- [Architecture and API design](docs/ARCHITECTURE.md)
+- [Threat model](docs/THREAT_MODEL.md)
+- [MJKLIC protocol specification](MJKLIC_SPEC.md)
+- [Roadmap](ROADMAP.md)
+- [Development and security checklist](CHECKLIST.md)
+
+## Design baseline
+
+1. The **issuer** is the entity that authorizes a license and signs the license grant.
+2. A **subject** is an end user, account, organization member, or other recipient identified according to the publisher's policy. A license may contain one or many subjects.
+3. The issuer signature is mandatory. Recipient signatures are a separate, configurable acceptance/proof-of-possession policy; they are not assumed to be mandatory for every licensing model.
+4. The license payload is canonicalized and signed as a whole. Verification uses independently configured issuer trust, not keys trusted merely because they appear inside an untrusted file.
+5. Product/application identity is represented as an audience constraint, separately from the issuer's cryptographic identity.
+6. Majik Key and Majik Signature are used through adapters so the licensing domain remains provider-neutral and testable.
+7. Public APIs distinguish parsing, cryptographic verification, policy evaluation, and runtime feature gating.
+
+## Proposed package
+
+`@majikah/majik-license`
+
+The package name is a distribution namespace only. The SDK's issuer, subject, audience, entitlement, and trust models must remain usable by third-party software providers.
