@@ -32,6 +32,10 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Separate MJKLIC protocol, payload schema, container, and Majik Signature profile versioning.
 - [ ] Define version-specific V1 types, handler, validator, canonicalization, proof semantics, and wire mapping.
 - [ ] Define public-key binding and subject proof-of-possession provider contracts; explicitly prohibit private-key export/serialization.
+- [ ] Define issuer-controlled multi-algorithm policy, Hybrid Standard default, and exact required-algorithm semantics.
+- [ ] Define signature-expiration mapping from `validity.expiresAt` to Majik Signature `validUntil`, including the unset/no-expiration case.
+- [ ] Define pending/finalized license states and mandatory issuer-seal finalization after acceptance requirements are satisfied.
+- [ ] Define how a finalized license is superseded/revoked rather than edited.
 - [ ] Add API contract tests and type-level usage tests.
 
 **Exit:** public API review is complete and domain model decisions are recorded.
@@ -46,6 +50,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Implement deterministic CBOR document parser/serializer.
 - [ ] Implement `.mjklic` framing and explicit protocol/schema/container version dispatch.
 - [ ] Ensure selected-version parse failures never fall back to another version.
+- [ ] Serialize and parse the Majik Signature V2 multi-signature policy, selected algorithm IDs, `validUntil`, and envelope seal in deterministic CBOR.
 - [ ] Add a serializer/parser secret-material exclusion test suite for JSON, CBOR, and binary output.
 - [ ] Add JSON/CBOR round-trip and cross-representation equivalence tests.
 - [ ] Publish first canonicalization and serialization vectors.
@@ -60,10 +65,16 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Implement Majik Key identity adapter.
 - [ ] Implement issuer descriptor and trusted-key resolution interfaces.
 - [ ] Implement issuer signing and mandatory issuer proof.
+- [ ] Resolve issuer-selected algorithms from the installed Majik Signature registry; default to Hybrid Standard and require explicit opt-in for experimental algorithms.
+- [ ] Establish the V2 envelope policy with `algorithms.mode: "issuer"`; bind the exact algorithm set chosen by the issuer's first signature.
+- [ ] Require every selected algorithm component for issuer and recipient signatures; fail when any required Majik Key keypair is unavailable.
+- [ ] Map license `validity.expiresAt` to the signed `validUntil` field on every required signature; omit it when no expiration is configured.
 - [ ] Implement authenticated subject enrollment and nonce-based proof of possession before issuing any key-bound license.
 - [ ] Bind only verified public-key descriptors/fingerprints into the issuer-signed payload; never export subject private keys.
 - [ ] Define issuer key rotation/delegation baseline.
-- [ ] Implement optional recipient acceptance policies.
+- [ ] Implement optional recipient acceptance policies and keep the license pending until required signatures are collected.
+- [ ] Finalize by applying the Majik Signature V2 envelope seal with the trusted issuer signer ID; automatically finalize when recipient acceptance is `none`.
+- [ ] Prohibit signature appends or in-place claim changes after finalization; amendments create a new license ID.
 - [ ] Test missing/wrong issuer, invalid signatures, role mismatches, and algorithm downgrade attempts.
 
 **Exit:** valid issued licenses verify only against independently configured issuer trust and required signer policy.
@@ -75,6 +86,10 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Implement detailed verification result model.
 - [ ] Implement `MajikLicenseVerifier.verify()` and throwing `verifyOrThrow()` convenience APIs.
 - [ ] Enforce audience, subject, validity, entitlements, and constraints.
+- [ ] Verify the issuer-selected exact algorithm set and every algorithm-specific signature.
+- [ ] Enforce `validUntil` expiration and payload/record expiration consistency, while treating an omitted expiry as no signature expiration.
+- [ ] Require a present, valid envelope seal and verify `sealedBy` against the trusted issuer; separately verify all signatures and policy.
+- [ ] Reject unsealed pending licenses as inactive.
 - [ ] Implement account-key binding checks.
 - [ ] Implement activation/session proof-of-possession checks according to the signed subject proof policy.
 - [ ] Enforce nonce freshness, purpose/context binding, expiry, and single-use challenge tracking for online verification.
