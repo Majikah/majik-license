@@ -45,6 +45,19 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Recipient signatures are counted by subject identity and role, not raw signature count.
 - [ ] Signatures use explicit license-specific domain separation.
 - [ ] Required algorithms are enforced; no silent downgrade/fallback is permitted.
+- [ ] Default issuer signature profile is Majik Signature Hybrid Standard (Ed25519 + ML-DSA-87).
+- [ ] Issuers can select any supported, registered signature-purpose algorithm set; the supported set is discovered dynamically from Majik Signature, not duplicated in MajikLicense.
+- [ ] Experimental algorithms require explicit issuer opt-in.
+- [ ] Majik Signature V2 envelope policy uses `algorithms.mode: "issuer"`; the issuer's first signature fixes the exact required algorithm set for every later signer.
+- [ ] Every selected algorithm component is required (AND semantics); no subset, OR, fallback, or silent downgrade can satisfy the policy.
+- [ ] Issuer and recipient Majik Keys are checked for every required keypair before signing; missing keypairs fail without reducing the set.
+- [ ] MJKLIC `validity.expiresAt` is mapped exactly to signed Majik Signature `validUntil` on every required signature; if unset, `validUntil` is omitted and no signature expiry is applied.
+- [ ] Payload expiry and every signature record's `validUntil` must match; mismatch fails closed.
+- [ ] Every finalized license has a valid Majik Signature V2 envelope seal applied by the issuer after required acceptance is complete.
+- [ ] The verifier checks seal presence/integrity and then independently verifies issuer/recipient signatures, issuer trust, policy, and payload.
+- [ ] `sealedBy` matches the independently trusted issuer signer; seal metadata alone is not accepted as identity proof.
+- [ ] Sealed envelopes reject further signature appends; amendments are new license IDs, not in-place edits.
+- [ ] Documentation states that the V2 seal is a hash-based integrity commitment, not physical write protection or a new digital signature.
 - [ ] Majik Signature is used through a narrow adapter; cryptographic primitives are not duplicated.
 - [ ] Majik Key is used through a narrow identity/key adapter; private key material never enters a license file.
 - [ ] `.mjklic` files contain no issuer or subject private keys, KEM/key-agreement secret keys, seeds, mnemonics, recovery phrases, passphrases, unlocked account exports, symmetric keys, or derived secrets.
@@ -113,6 +126,13 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Recipient acceptance `none`, `all`, and threshold tests pass.
 - [ ] Valid issuer signature tests pass.
 - [ ] Wrong/unknown/expired issuer key tests fail as expected.
+- [ ] Default Hybrid Standard signing and custom multi-algorithm combinations pass.
+- [ ] Each selected algorithm is verified; one invalid or missing component makes the signature invalid.
+- [ ] Unsupported/non-signature algorithm IDs and unapproved experimental algorithms are rejected.
+- [ ] Signers missing one of the issuer-required Majik Key keypairs fail without silent fallback.
+- [ ] `validUntil` tests cover absent expiry, future expiry, expiry boundary, expired signature, and payload/signature mismatch.
+- [ ] Finalization tests cover immediate seal for acceptance `none`, pending unsealed state for `all`/`threshold`, and rejection before acceptance policy is satisfied.
+- [ ] Seal tests cover valid seal, missing seal, modified envelope, incorrect `sealedBy`, post-seal append rejection, and separate signature verification.
 - [ ] Missing, altered, duplicated, or role-mismatched signatures fail.
 - [ ] Audience, subject, entitlement, validity, and constraint tests pass.
 - [ ] Device proof and activation tests cover valid and invalid cases.
@@ -130,7 +150,9 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Strip issuer or recipient signatures.
 - [ ] Add duplicate or unexpected signer records.
 - [ ] Attempt signer-role confusion and threshold-count manipulation.
-- [ ] Attempt algorithm downgrade and unsupported-algorithm fallback.
+- [ ] Attempt algorithm downgrade, algorithm-set subset substitution, unsupported-algorithm fallback, mixed signer algorithm sets, and partial hybrid signatures.
+- [ ] Attempt to bypass expiry by removing/changing `validUntil`, mismatching it with payload `expiresAt`, changing the verifier clock, or reusing an expired signature.
+- [ ] Attempt finalization before recipient acceptance, removing an acceptance proof, modifying an envelope after seal, changing `sealedBy`, and recomputing the unkeyed seal over an altered envelope; ensure the issuer signature and signed acceptance policy still reject unauthorized changes.
 - [ ] Attempt cross-protocol/cross-purpose signature reuse.
 - [ ] Attempt old-version fallback after current-version parse/verification failure.
 - [ ] Attempt to inject private keys, secret keys, seeds, mnemonics, recovery phrases, passphrases, or derived secrets through payloads, extensions, and proof objects.
