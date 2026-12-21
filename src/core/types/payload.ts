@@ -10,6 +10,7 @@ import type { LicenseRelationship, RevocationReference } from "./revocation.js";
 import type { LicenseExtension } from "./extensions.js";
 
 export interface LicensePayloadV1 {
+  readonly schema: "MJKLIC-PAYLOAD";
   readonly schemaVersion: 1;
   readonly licenseId: LicenseId;
   readonly issuer: IssuerDescriptor;
