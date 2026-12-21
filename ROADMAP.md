@@ -4,19 +4,23 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 ## Phase 0 — Repository and design baseline
 
-**Goal:** establish scope, architecture, threat model, protocol direction, and contributor workflow.
+**Goal:** establish scope, architecture, threat model, protocol direction, and contributor workflow.  
+**Status:** Complete — architectural direction approved; protocol/API remain draft pending later phase gates.
 
 - [x] Merge the initial documentation-only PR.
-- [ ] Review provider-neutral product scope and terminology.
-- [ ] Approve the separation between issuer authorization and recipient acceptance.
-- [ ] Review the single/multiple-subject model.
-- [ ] Review `MajikLicenseDraft`, `MajikLicense`, factory, issuer, verifier, and runtime responsibilities.
-- [ ] Review `MJKLIC_SPEC.md` open decisions.
-- [ ] Review the protocol-handler layout against the Majik Signature SDK.
-- [ ] Approve private-key exclusion and subject proof-of-possession policy boundaries.
-- [ ] Confirm no CI workflow is introduced in this phase.
+- [x] Review provider-neutral product scope and terminology.
+- [x] Approve the separation between issuer authorization and recipient acceptance.
+- [x] Review the single/multiple-subject model.
+- [x] Review MajikLicenseDraft, MajikLicense, factory, issuer, recipient, verifier, and runtime responsibilities.
+- [x] Review MJKLIC_SPEC.md open decisions and assign unresolved work to later phases.
+- [x] Review the protocol-handler layout against the Majik Signature SDK.
+- [x] Approve private-key exclusion and subject proof-of-possession policy boundaries.
+- [x] Establish the contributor pull-request review workflow.
+- [x] Confirm no runtime implementation or CI workflow is introduced in this phase.
 
-**Exit:** design owners agree on the first protocol and public API proposal.
+**Closure record:** [Phase 0 design baseline closure](docs/PHASE_0_CLOSURE.md).
+
+**Exit:** met. The provider-neutral scope, trust boundaries, subject model, public responsibility boundaries, V1 protocol direction, security principles, and contributor workflow are documented and approved as the baseline for Phase 1. This does not freeze public TypeScript signatures or the wire format.
 
 ## Phase 1 — API contracts and domain model
 
