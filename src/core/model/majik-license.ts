@@ -1,7 +1,7 @@
 import { MajikLicenseLimitError } from "../errors/index.js";
 import type { LicenseLimits } from "../limits.js";
 import { DEFAULT_LICENSE_LIMITS } from "../limits.js";
-import type { CborValue } from "../cbor/types.js";
+import { MJKLIC_V1_CBOR_OPTIONS, type CborValue } from "../cbor/types.js";
 import type { LicenseDocumentCodecs } from "../../factory/types.js";
 import type { MjklicDocumentV1, LicenseLifecycleState } from "../types/document.js";
 import type { EntitlementGrant } from "../types/entitlement.js";
@@ -61,7 +61,7 @@ export class MajikLicense {
   }
 
   toCBOR(): Uint8Array {
-    const bytes = this.#codecs.cbor.encode(this.#document as unknown as CborValue);
+    const bytes = this.#codecs.cbor.encode(this.#document as unknown as CborValue, MJKLIC_V1_CBOR_OPTIONS);
     if (!(bytes instanceof Uint8Array)) throw new TypeError("CBOR codec must return Uint8Array");
     if (bytes.byteLength > this.#limits.maxDocumentBytes) {
       throw new MajikLicenseLimitError("Encoded MJKLIC document exceeds the configured size limit", {
