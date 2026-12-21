@@ -231,22 +231,36 @@ The initial implementation should not guess container semantics at runtime. Unkn
 
 ## 9. Factory, parsing, and serialization contract
 
+The public model distinguishes an unsigned issuance draft from an issued license document. A MajikLicenseDraft contains validated claims but is not signed or authorized. MajikLicenseIssuer.issue(draft) returns a MajikLicense carrying the issuer proof. A parsed MajikLicense is not considered authentic or active until a configured verifier completes verification.
+
 Proposed API direction:
 
-```typescript
-const draft = MajikLicense.createDraft(input);
-const issued = await issuer.issue(draft);
+    const draft = MajikLicenseFactory.createDraft(input);
+    const license = await issuer.issue(draft);
 
-const json = issued.toJSON();
-const cbor = issued.toCBOR();
+    // Object form, JSON text, CBOR bytes, and full .mjklic container:
+    const jsonObject = license.toJSON();
+    const jsonText = license.stringifyJSON();
+    const cborBytes = license.toCBOR();
+    const mjklicBytes = license.toBytes();
 
-const fromJson = MajikLicense.fromJSON(json);
-const fromCbor = MajikLicense.fromCBOR(cbor);
-```
+    const fromObject = MajikLicenseFactory.fromJSON(jsonObject);
+    const fromText = MajikLicenseFactory.parseJSON(jsonText);
+    const fromCbor = MajikLicenseFactory.parseCBOR(cborBytes);
+    const fromContainer = MajikLicenseFactory.parse(mjklicBytes, {
+      format: "mjklic",
+    });
 
-A dedicated `MajikLicenseFactory` may own `createDraft`, `fromJSON`, `fromCBOR`, and `fromBytes`. Static helpers on `MajikLicense` should delegate to the same factory/codec implementation to avoid duplicate behavior.
+Method semantics:
 
-Parsing guarantees structural validity only. It must not report a license as authentic or active until verification has completed.
+- createDraft(input) validates issuance claims but does not create a signed license.
+- fromJSON(input) accepts an already-decoded JSON-compatible object; parseJSON(text) accepts JSON text.
+- parseCBOR(bytes) accepts a deterministic CBOR document representation.
+- parse(bytes, { format }) parses binary input using an explicit "cbor" or "mjklic" format when detection is not unambiguous.
+- toJSON() returns a JSON-compatible object; stringifyJSON() returns JSON text.
+- toCBOR() emits the deterministic CBOR document representation; toBytes() emits the complete versioned .mjklic container representation. The final framing decision determines whether these byte sequences differ.
+
+The factory owns the shared validation and codec path. Any convenience entry points added to other classes must delegate to it rather than implementing separate parsers or serializers. Parsing guarantees structural validity only; it must not report a license as authentic or active until verification has completed.
 
 ## 10. Verification contract
 
@@ -264,13 +278,11 @@ Verification should produce a structured result with separate outcomes for:
 
 Proposed convenience methods:
 
-```typescript
-const detailed = await verifier.verifyDetailed(input);
-const valid = await verifier.verify(input); // Promise<boolean>
-await verifier.verifyAndThrow(input);        // Promise<void>
-```
+    const detailed = await verifier.verifyDetailed(input);
+    const valid = await verifier.verify(input); // Promise<boolean>
+    await verifier.verifyOrThrow(input);         // Promise<void>
 
-Ordinary invalidity should be represented by a result in the detailed API. `verifyAndThrow` should throw a typed `MajikLicenseVerificationError` with a stable code. Unexpected programmer/runtime errors should not be silently converted into `false`.
+Ordinary invalidity should be represented by a result in the detailed API. verifyOrThrow should throw a typed MajikLicenseVerificationError with a stable code. Unexpected programmer/runtime errors should not be silently converted into false. The application-side MajikLicenseRuntime should expose the same verification naming and delegate to this verifier rather than duplicating its logic.
 
 ## 11. Bounded input and parser hardening
 
