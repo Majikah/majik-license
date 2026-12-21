@@ -11,17 +11,21 @@ function uniqueStrings(values: readonly string[], field: string): void {
   }
 }
 
-function validateEntitlement(value: unknown, field: string, expectedScope: "license" | string): EntitlementGrant {
+type ExpectedEntitlementScope =
+  | { readonly kind: "license" }
+  | { readonly kind: "subject"; readonly subjectId: string };
+
+function validateEntitlement(value: unknown, field: string, expectedScope: ExpectedEntitlementScope): EntitlementGrant {
   const item = assertPlainRecord(value, field);
   assertExactKeys(item, ["name", "scope", "value", "quantity", "unit"], field);
   assertString(item.name, `${field}.name`, 256);
   const scope = assertPlainRecord(item.scope, `${field}.scope`);
-  if (expectedScope === "license") {
+  if (expectedScope.kind === "license") {
     assertExactKeys(scope, ["kind"], `${field}.scope`);
     if (scope.kind !== "license") throw new MajikLicenseInputError(`${field} must be license-scoped`);
   } else {
     assertExactKeys(scope, ["kind", "subjectId"], `${field}.scope`);
-    if (scope.kind !== "subject" || scope.subjectId !== expectedScope) {
+    if (scope.kind !== "subject" || scope.subjectId !== expectedScope.subjectId) {
       throw new MajikLicenseInputError(`${field} must be scoped to its containing subject`);
     }
   }
@@ -86,7 +90,7 @@ function validateSubject(value: unknown, index: number, limits: LicenseLimits): 
     assertDenseArray(subject.entitlements, `${field}.entitlements`, limits.maxEntitlementsPerCollection);
     const names: string[] = [];
     subject.entitlements.forEach((grant, grantIndex) => {
-      const validated = validateEntitlement(grant, `${field}.entitlements[${grantIndex}]`, String(subject.subjectId));
+      const validated = validateEntitlement(grant, `${field}.entitlements[${grantIndex}]`, { kind: "subject", subjectId: String(subject.subjectId) });
       names.push(validated.name);
     });
     uniqueStrings(names, `${field}.entitlements.name`);
@@ -170,8 +174,9 @@ function validateRelationships(value: unknown, licenseId: string): void {
 export function validateLicensePayloadV1(input: unknown, overrides: Partial<LicenseLimits> = {}): LicensePayloadV1 {
   const limits = resolveLicenseLimits(overrides);
   const payload = assertPlainRecord(input, "payload");
-  assertExactKeys(payload, ["schemaVersion", "licenseId", "issuer", "audience", "subjects", "entitlements", "constraints", "validity", "acceptancePolicy", "subjectProofPolicy", "deviceBindingPolicy", "revocation", "relationships", "extensions"], "payload");
+  assertExactKeys(payload, ["schema", "schemaVersion", "licenseId", "issuer", "audience", "subjects", "entitlements", "constraints", "validity", "acceptancePolicy", "subjectProofPolicy", "deviceBindingPolicy", "revocation", "relationships", "extensions"], "payload");
 
+  if (payload.schema !== "MJKLIC-PAYLOAD") throw new MajikLicenseInputError("Payload schema identifier must be MJKLIC-PAYLOAD");
   if (payload.schemaVersion !== 1) throw new MajikLicenseInputError("Unsupported payload schema version");
   assertString(payload.licenseId, "licenseId", 256);
 
@@ -193,7 +198,7 @@ export function validateLicensePayloadV1(input: unknown, overrides: Partial<Lice
   assertDenseArray(payload.entitlements, "entitlements", limits.maxEntitlementsPerCollection);
   const licenseEntitlementNames: string[] = [];
   payload.entitlements.forEach((grant, index) => {
-    licenseEntitlementNames.push(validateEntitlement(grant, `entitlements[${index}]`, "license").name);
+    licenseEntitlementNames.push(validateEntitlement(grant, `entitlements[${index}]`, { kind: "license" }).name);
   });
   uniqueStrings(licenseEntitlementNames, "entitlements.name");
 
