@@ -48,7 +48,8 @@ describe("validateLicensePayloadV1", () => {
     expect(() => validateLicensePayloadV1(duplicateAudience)).toThrow(/unique/);
   });
 
-  it("rejects unsupported schema versions and unknown fields", () => {
+  it("rejects unsupported schema identifiers, schema versions and unknown fields", () => {
+    expect(() => validateLicensePayloadV1({ ...basePayload(), schema: "OTHER" })).toThrow(/schema identifier/);
     expect(() => validateLicensePayloadV1({ ...basePayload(), schemaVersion: 2 })).toThrow(/schema version/);
     expect(() => validateLicensePayloadV1({ ...basePayload(), unexpected: true })).toThrow(/unsupported field/);
   });
@@ -84,6 +85,25 @@ describe("validateLicensePayloadV1", () => {
     ];
     payload.acceptancePolicy = { mode: "all" };
     expect(() => validateLicensePayloadV1(payload)).toThrow(/unique/);
+  });
+
+  it("does not confuse a subject ID equal to 'license' with the license scope", () => {
+    const payload = basePayload();
+    payload.subjects = [{
+      subjectId: "license",
+      acceptanceKeyBindingFingerprint: "fingerprint-license-subject",
+      keyBindings: [{
+        fingerprint: "fingerprint-license-subject",
+        keys: [{ keyId: "ed25519", algorithmId: "classic:ed25519", encoding: "base64url", publicKey: "YWJj" }],
+      }],
+      entitlements: [{
+        name: "subject.feature",
+        scope: { kind: "subject", subjectId: "license" },
+        quantity: 1,
+      }],
+    }];
+    payload.acceptancePolicy = { mode: "all" };
+    expect(validateLicensePayloadV1(payload).subjects[0]?.subjectId).toBe("license");
   });
 
   it("rejects overlapping license-scoped and subject-scoped entitlement names", () => {
