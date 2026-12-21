@@ -1,0 +1,127 @@
+# MajikLicense Roadmap
+
+This roadmap is intentionally phase-gated. The project begins with design and specification, not implementation. Dates are not committed; each phase advances when its exit criteria are met.
+
+## Phase 0 — Repository and design baseline
+
+**Goal:** establish scope, architecture, threat model, protocol direction, and contributor workflow.
+
+- [ ] Merge the initial documentation-only PR.
+- [ ] Review provider-neutral product scope and terminology.
+- [ ] Approve the separation between issuer authorization and recipient acceptance.
+- [ ] Review the single/multiple-subject model.
+- [ ] Review `MajikLicense`, factory, issuer, verifier, and app-facade responsibilities.
+- [ ] Review `MJKLIC_SPEC.md` open decisions.
+- [ ] Confirm no CI workflow is introduced in this phase.
+
+**Exit:** design owners agree on the first protocol and public API proposal.
+
+## Phase 1 — API contracts and domain model
+
+**Goal:** define stable TypeScript contracts before implementing cryptography or file I/O.
+
+- [ ] Define issuer, audience, subject, entitlement, constraint, acceptance, device, validity, and revocation types.
+- [ ] Define `MajikLicense` immutable model semantics.
+- [ ] Define `MajikLicenseFactory` create/parse boundaries.
+- [ ] Define issuer, verifier, and app integration contracts.
+- [ ] Define typed error taxonomy and `Result`/throwing behavior.
+- [ ] Define hard input bounds and configurable stricter limits.
+- [ ] Add API contract tests and type-level usage tests.
+
+**Exit:** public API review is complete and domain model decisions are recorded.
+
+## Phase 2 — Canonical payload and serialization
+
+**Goal:** produce deterministic, bounded and interoperable document bytes.
+
+- [ ] Implement normalized schema validation.
+- [ ] Implement canonical CBOR encoding for signed payloads.
+- [ ] Implement strict JSON parser/serializer.
+- [ ] Implement deterministic CBOR document parser/serializer.
+- [ ] Implement `.mjklic` framing and explicit version dispatch.
+- [ ] Add JSON/CBOR round-trip and cross-representation equivalence tests.
+- [ ] Publish first canonicalization and serialization vectors.
+
+**Exit:** equivalent JSON and CBOR documents resolve to identical signed payload bytes and pass parser hardening tests.
+
+## Phase 3 — Issuer signing and license creation
+
+**Goal:** create issuer-authenticated license grants using Majik cryptographic adapters.
+
+- [ ] Implement Majik Signature adapter.
+- [ ] Implement Majik Key identity adapter.
+- [ ] Implement issuer descriptor and trusted-key resolution interfaces.
+- [ ] Implement issuer signing and mandatory issuer proof.
+- [ ] Define issuer key rotation/delegation baseline.
+- [ ] Implement optional recipient acceptance policies.
+- [ ] Test missing/wrong issuer, invalid signatures, role mismatches, and algorithm downgrade attempts.
+
+**Exit:** valid issued licenses verify only against independently configured issuer trust and required signer policy.
+
+## Phase 4 — Verification and entitlement evaluation
+
+**Goal:** provide deterministic, explainable verification results.
+
+- [ ] Implement detailed verification result model.
+- [ ] Implement boolean `verify()` and throwing `verifyAndThrow()` convenience APIs.
+- [ ] Enforce audience, subject, validity, entitlements, and constraints.
+- [ ] Implement account-key binding checks.
+- [ ] Define clock and offline validity policy.
+- [ ] Define revocation adapter and freshness semantics.
+- [ ] Add full positive/negative verification matrix.
+
+**Exit:** every verification outcome has stable reason codes and policy decisions are reproducible.
+
+## Phase 5 — Device binding and app integration
+
+**Goal:** support optional device possession checks and practical publisher integration.
+
+- [ ] Define device key provider and challenge-response contracts.
+- [ ] Add platform secure-storage integration examples/adapters where supportable.
+- [ ] Define attestation adapter semantics and trust requirements.
+- [ ] Implement `MajikLicenseApp.init()`.
+- [ ] Implement `verify()`, `verifyDetailed()`, and `verifyAndThrow()`.
+- [ ] Implement typed entitlement checks and `protect()` wrapper.
+- [ ] Document wrapper limitations and backend enforcement requirements.
+- [ ] Test device re-registration, cloned metadata, replay, and stale challenges.
+
+**Exit:** reference app integration works without making unsupported tamper-proof claims.
+
+## Phase 6 — Adversarial hardening and interoperability
+
+**Goal:** challenge the protocol and parsers before release.
+
+- [ ] Complete malformed JSON/CBOR and duplicate-key test suites.
+- [ ] Complete resource-boundary and deep-nesting tests.
+- [ ] Run property-based/fuzz tests on parsers and canonicalization.
+- [ ] Run signature stripping, substitution, replay, downgrade, and cross-domain tests.
+- [ ] Run differential JSON/CBOR and independent-vector checks.
+- [ ] Perform security review of key trust, rotation, revocation, device binding, offline use, and `protect()`.
+- [ ] Address findings and document residual risks.
+
+**Exit:** security review findings are triaged and release-blocking issues are closed.
+
+## Phase 7 — Documentation, packaging, and release readiness
+
+**Goal:** prepare a stable public SDK and format.
+
+- [ ] Complete API reference and migration policy.
+- [ ] Finalize `MJKLIC_SPEC.md` and conformance vectors.
+- [ ] Complete README, examples, security policy, and support guidance.
+- [ ] Define package exports and supported runtime matrix.
+- [ ] Add CI only after the project is ready to define and review its workflow requirements.
+- [ ] Complete package smoke tests and dependency/security review.
+- [ ] Publish a release candidate for interoperability feedback.
+
+**Exit:** protocol, package, tests, docs, and release process are approved.
+
+## Phase 8 — Stable release and future extensions
+
+Potential follow-on work:
+
+- [ ] Issuer delegation/certificate infrastructure.
+- [ ] Signed revocation lists and short-lived offline leases.
+- [ ] Reference activation service (separate from the core SDK).
+- [ ] Additional runtimes/language implementations.
+- [ ] License renewal, transfer, reassignment, and seat management workflows.
+- [ ] Additional platform device-attestation adapters.
