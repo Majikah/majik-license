@@ -12,7 +12,11 @@ export function createLicenseCodecs(): LicenseDocumentCodecs {
     cbor,
     json: {
       decode: (text) => JSON.parse(text) as unknown,
-      encode: (value) => JSON.stringify(value),
+      encode: (value) => {
+        const encoded = JSON.stringify(value);
+        if (encoded === undefined) throw new TypeError("JSON codec cannot encode undefined");
+        return encoded;
+      },
     },
   };
 }
