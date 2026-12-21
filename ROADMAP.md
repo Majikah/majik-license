@@ -59,6 +59,10 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 ## Phase 3 — Issuer signing and license creation
 
+- [ ] Implement issuer-side `MajikLicenseIssuer.issue()`, including pending output for `all`/`threshold` and immediate finalization for `none`.
+- [ ] Implement recipient-side `MajikLicenseRecipient.accept()` with issuer-trust verification and purpose-specific acceptance statements.
+- [ ] Implement `MajikLicenseIssuer.collectAcceptance()` to verify and merge one new proof without replacing the current pending state.
+
 **Goal:** create issuer-authenticated license grants using Majik cryptographic adapters.
 
 - [ ] Implement Majik Signature adapter.
@@ -81,6 +85,10 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 **Exit:** valid issued licenses verify only against independently configured issuer trust and required signer policy.
 
 ## Phase 4 — Verification and entitlement evaluation
+
+- [ ] Verify every recipient acceptance statement against its domain-separated canonical bytes, expected subject, signer binding, and exact algorithm set.
+- [ ] Revalidate all issuer and recipient proofs inside `finalize()`; never trust only an earlier collection result.
+- [ ] Count acceptance by distinct subjects rather than raw signature records.
 
 **Goal:** provide deterministic, explainable verification results.
 
@@ -119,6 +127,8 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 **Exit:** reference app integration works without making unsupported tamper-proof claims.
 
 ## Phase 6 — Adversarial hardening and interoperability
+
+- [ ] Test recipient responses based on stale but otherwise identical pending copies, parallel multi-recipient responses, merge preservation, duplicate response rejection, and conflicting signature substitution.
 
 **Goal:** challenge the protocol and parsers before release.
 

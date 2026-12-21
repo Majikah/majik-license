@@ -1,0 +1,280 @@
+# MajikLicense Issuance and Recipient-Acceptance Lifecycle
+
+This document defines the expected end-to-end usage and lifecycle for issuing a .mjklic document, collecting recipient acceptance, and returning a finalized license. It is a design contract for SDK implementation; the APIs and examples below are proposed names and are not yet implemented or frozen.
+
+## 1. Lifecycle at a glance
+
+The workflow is deliberately issuer-first. The publisher authorizes the grant and signs it before the recipient is asked to accept it.
+
+~~~mermaid
+sequenceDiagram
+    participant P as Publisher / Issuer
+    participant R as Recipient Application
+    participant K as Recipient Majik Key
+    participant S as Majik Signature
+    P->>P: Create unsigned MajikLicenseDraft
+    P->>S: Sign canonical license payload
+    S-->>P: Issuer signature + pending envelope
+    P->>R: Send pending .mjklic
+    R->>R: Verify issuer trust, audience, subject and pending state
+    R->>K: Request local acceptance signing
+    K-->>S: Local key handle / signing capability
+    S-->>R: Recipient acceptance signature
+    R-->>P: Return updated pending .mjklic
+    P->>P: Verify and collect acceptance proof
+    P->>P: Revalidate acceptance policy
+    P->>S: Seal envelope and sign finalization attestation
+    S-->>P: Finalized proof bundle
+    P-->>R: Return finalized .mjklic
+    R->>R: Verify finalized license and runtime policy
+~~~
+
+## 2. Lifecycle states
+
+The states below describe the protocol workflow. They are not interchangeable and parsing a file never upgrades its state.
+
+| State | Contents | Meaning |
+|---|---|---|
+| **Draft** | Normalized claims only; no issuer signature | Issuer-local issuance input. Not a license and grants no rights. |
+| **Pending** | Issuer-signed payload and V2 envelope policy; zero or more valid recipient acceptance records; no seal or finalization attestation | Awaiting recipient acceptance or issuer finalization. Never active. |
+| **Ready to finalize** | A pending document whose signed acceptance policy is satisfied | A derived condition, not a separate serialized state. The issuer still has to verify and finalize it. |
+| **Finalized** | Complete V2 envelope seal plus separate issuer-signed finalization attestation | The issuer has closed the signature-collection phase and authenticated the exact sealed-envelope state. |
+| **Verified / usable** | A finalized document that also passes independent trust and runtime checks | Eligible to be treated as valid for the configured audience, subject, time, revocation, and entitlement policy. |
+
+A finalized license can still be expired, revoked, not yet valid, issued by an untrusted issuer, or intended for another audience. Finalization is not a substitute for verification.
+
+### State transitions
+
+- createDraft() creates a Draft.
+- issue() produces Pending when acceptance is all or threshold; for none, the issuer may immediately complete finalization and return Finalized.
+- accept() creates a new immutable Pending document containing the recipient's acceptance record.
+- collectAcceptance() verifies and merges one new recipient proof into the issuer's current Pending document.
+- finalize() rechecks all security conditions, seals, and signs the finalization attestation.
+- verify() validates a Finalized document against independent trust and runtime policy.
+
+Any amendment after finalization is a new license with a new license ID and explicit supersession or revocation metadata. A finalized document is never reopened for more signatures.
+
+## 3. Security meaning of each proof
+
+There are three distinct proof purposes:
+
+1. **Issuer authorization:** the issuer signs the canonical license payload under MJKLIC:LICENSE-PAYLOAD:V1. This proves that the configured issuer authorized the exact claims.
+2. **Recipient acceptance:** each accepting subject signs a canonical acceptance statement under MJKLIC:RECIPIENT-ACCEPTANCE:V1. This proves that the expected subject's designated key accepted the exact issuer-authenticated license context.
+3. **Finalization attestation:** after acceptance is complete, the issuer signs a statement under MJKLIC:FINALIZATION:V1 that commits to the exact sealed envelope and its license context.
+
+The first two record types are stored in the same Majik Signature V2 multi-signature envelope, but they do not sign interchangeable content. The issuer record authenticates the payload; a recipient record authenticates its purpose-specific acceptance statement. The finalization attestation is stored beside the envelope it commits to, avoiding recursive hashing.
+
+The envelope's explicit signer allowlist restricts admission to the issuer and designated recipient signers. Its algorithms.mode = "issuer" policy makes the issuer's exact algorithm set mandatory for every later signer. The issuer's first record carries the V2 envelope-policy commitment; recipient records omit the issuer-only policyHash field. MJKLIC must still verify each record against the correct domain-separated bytes and purpose; envelope membership alone does not prove acceptance.
+
+## 4. Acceptance eligibility and policy
+
+When acceptancePolicy.mode is none, no recipient acceptance key is required and the envelope allowlist contains only the issuer.
+
+When the mode is all or threshold:
+
+- Every subject in the payload must designate one acceptance key binding using acceptanceKeyBindingFingerprint.
+- That fingerprint must resolve to exactly one key binding already authenticated by the issuer-signed payload.
+- The designated binding must include the complete public-key set for every algorithm selected by the issuer.
+- The designated acceptance fingerprints must be unique across subjects. One signer cannot accept on behalf of two subjects.
+- all requires every subject. threshold requires an integer from 1 through the subject count and counts distinct subject IDs only.
+- A recipient cannot introduce a new key, algorithm, subject, entitlement, or payload claim while accepting.
+
+The SDK's enrollment flow establishes the subject-to-key association before issuance. Account authentication is performed by the publisher's identity system; proof of possession proves control of the corresponding private signing key, not legal identity by itself.
+
+## 5. Purpose-specific acceptance statement
+
+Each recipient signature authenticates a deterministic statement with at least these fields:
+
+~~~typescript
+interface RecipientAcceptanceStatementV1 {
+  protocolVersion: 1;
+  payloadSchemaVersion: 1;
+  containerVersion: 1;
+  purpose: "accept-license";
+  licenseId: string;
+  issuerId: string;
+  issuerKeyId: string;
+  payloadDigest: MajikHashJSON;
+  audience: string[];
+  subjectId: string;
+  subjectKeyFingerprint: string;
+  requiredAlgorithms: string[];
+  acceptedAt: string;
+}
+~~~
+
+The signed bytes are:
+
+~~~text
+UTF8("MJKLIC:RECIPIENT-ACCEPTANCE:V1\0") || deterministicAcceptanceStatementBytes
+~~~
+
+payloadDigest is computed from the exact canonical issuer-signed payload. acceptedAt must equal the recipient signature record's timestamp. The verifier reconstructs the same statement from the parsed document and the record, checks that the signer fingerprint equals the subject's designated acceptance key fingerprint, and verifies every required algorithm component.
+
+If the payload has validity.expiresAt, the recipient signature record's validUntil must equal that exact canonical timestamp. If the payload has no expiry, the record omits validUntil, matching the issuer record. Acceptance statements never contain private or secret material.
+
+Recipient acceptance is an agreement proof. It is distinct from enrollment proof of possession and from a fresh activation/session challenge. The latter may be required later by subjectProofPolicy; it is not implied by accepting the license.
+
+## 6. Proposed SDK API
+
+The API below shows the intended responsibility boundaries. Method signatures may be refined during implementation, but the sequence and security requirements are normative design direction.
+
+### 6.1 Publisher / issuer
+
+~~~typescript
+const draft = MajikLicenseFactory.createDraft({
+  licenseId: "lic_01J...",
+  issuer: {
+    issuerId: "publisher.example",
+    keyId: issuerKeyId,
+  },
+  audience: ["com.publisher.desktop"],
+  subjects: [
+    {
+      subjectId: "account_123",
+      identity: { type: "publisher-account", value: "account_123" },
+      acceptanceKeyBindingFingerprint: recipientKeyFingerprint,
+      keyBindings: [recipientEnrolledKeyBinding],
+    },
+  ],
+  entitlements: {
+    features: ["export.pdf", "sync.cloud"],
+    tier: "pro",
+  },
+  validity: {
+    issuedAt: new Date().toISOString(),
+    expiresAt: "2027-12-31T23:59:59.000Z",
+  },
+  acceptancePolicy: { mode: "all" },
+});
+
+// The issuer signs first. For all/threshold, this returns an unsealed Pending license.
+const issued = await issuer.issue(draft, {
+  // Omit to use Hybrid Standard (Ed25519 + ML-DSA-87).
+  signatureAlgorithms: ["classic:ed25519", "pq:ml-dsa-87"],
+});
+
+const pendingBytes = issued.toBytes();
+// Deliver pendingBytes to the intended recipient through the publisher's transport.
+~~~
+
+The example is illustrative. The issuer key and its private material remain on trusted publisher infrastructure. recipientEnrolledKeyBinding contains public descriptors only; it is not an unlocked key export.
+
+### 6.2 Recipient application
+
+~~~typescript
+const pending = MajikLicenseFactory.parse(pendingBytes, { format: "mjklic" });
+
+const recipient = new MajikLicenseRecipient({
+  trustedIssuers: [publisherTrustedIssuer],
+  audience: "com.publisher.desktop",
+});
+
+const acceptedPending = await recipient.accept(pending, {
+  subjectId: "account_123",
+  keyProvider: localMajikKeyProvider,
+});
+
+const responseBytes = acceptedPending.toBytes();
+// Return responseBytes to the publisher. Never send a private key or seed.
+~~~
+
+Before signing, accept() verifies the issuer authorization against independently configured trust, checks the audience and subject derived from the recipient application's authenticated account context, checks the selected acceptance binding and complete algorithm key set, and refuses sealed, expired, malformed, or unauthorized pending documents. Supplying a subject ID does not itself authenticate a real-world identity; the publisher's account system remains responsible for that association. It requests signing through a local key handle/provider and returns a new immutable document.
+
+### 6.3 Issuer collects the response and finalizes
+
+~~~typescript
+const recipientResponse = MajikLicenseFactory.parse(
+  responseBytes,
+  { format: "mjklic" },
+);
+
+// Start from the issuer's current pending document. Do not replace it with
+// the complete untrusted response document.
+const collected = await issuer.collectAcceptance(
+  issued,
+  recipientResponse,
+);
+
+const finalized = await issuer.finalize(collected);
+const finalBytes = finalized.toBytes();
+
+// Return finalBytes to the recipient.
+~~~
+
+collectAcceptance() verifies that the recipient response belongs to the same license and exact issuer-signed payload, that the issuer record and envelope policy are unchanged, and that exactly one new eligible recipient proof is being contributed. The response may be based on an earlier copy of the same pending license, which permits parallel recipient signing; the issuer merges the new verified proof into its current document rather than dropping previously collected records.
+
+finalize() does not trust a prior collection result. It independently validates the original issuer signature, each recipient acceptance statement/signature, subject uniqueness, exact algorithm set, validity, envelope policy, and signed acceptance threshold. It rejects incomplete or already sealed documents. After successful validation, it applies the issuer-only envelope seal and signs the finalization attestation over the exact sealed-envelope digest.
+
+### 6.4 Multiple recipients and threshold acceptance
+
+For multiple subjects, each recipient may sign the same original pending base in parallel. The publisher collects each response one at a time:
+
+~~~typescript
+const responses = await Promise.all([
+  recipientA.accept(pending, { subjectId: "account_A", keyProvider: keyProviderA }),
+  recipientB.accept(pending, { subjectId: "account_B", keyProvider: keyProviderB }),
+]);
+
+let currentPending = pending;
+for (const response of responses) {
+  currentPending = await issuer.collectAcceptance(currentPending, response);
+}
+
+const finalized = await issuer.finalize(currentPending);
+~~~
+
+A response may contribute exactly one new acceptance record. Previously collected records in the response must match the current state if present; the response cannot replace or remove current records. The collection operation rejects duplicates, conflicting replacements, changed payloads, changed issuer authorization, unexpected signer records, and responses that introduce more than one new acceptance proof. The caller should persist the latest collected pending document and use an application-level request/idempotency identifier to safely handle network retries.
+
+For all, finalization waits for every subject. For threshold, finalization may proceed when the required number of distinct subjects has accepted. Any additional proof after finalization is rejected because the envelope is sealed.
+
+### 6.5 Acceptance mode none
+
+When the signed policy is none, no recipient round trip is necessary:
+
+~~~typescript
+const finalized = await issuer.issue(draftWithNoAcceptance, options);
+const finalBytes = finalized.toBytes();
+~~~
+
+The issuer may seal and attest immediately after signing the payload. Its signer allowlist contains only the issuer.
+
+## 7. Mandatory issuer-side revalidation
+
+Every document returned by a recipient is untrusted, regardless of whether the SDK originally created the pending license. The issuer must not trust client-side validation results, a serialized lifecycle flag, a signature count, or an in-memory "already checked" marker.
+
+Before collecting a response, the issuer must verify:
+
+- The strict parser and bounded-input rules.
+- Exact license ID, payload digest, issuer ID/key ID, and canonical issuer signature.
+- Envelope policy integrity, including issuer signer identity, allowlist, and issuer-selected algorithm set.
+- Every existing recipient acceptance record and its purpose-specific statement.
+- That the response adds exactly one new expected signer record and does not replace or alter any existing record.
+- That the signer maps to exactly one subject and the selected acceptance key binding.
+- That acceptedAt, validUntil, and all relevant payload validity fields are consistent.
+
+Before finalization, the issuer repeats all checks against the complete current pending document, evaluates none / all / threshold, and confirms the document is not expired or already sealed. The issuer then seals and attests. This second verification is mandatory even if every response was accepted through collectAcceptance().
+
+## 8. Verification and activation
+
+The final recipient or consuming application parses the finalized file, then uses MajikLicenseVerifier with independently provisioned trusted issuer keys and the expected audience/subject context. Successful verification includes:
+
+1. Strict document and version parsing.
+2. Trusted issuer resolution.
+3. Canonical payload and issuer signature verification.
+4. Envelope signer/algorithm policy verification.
+5. Recipient acceptance statement verification and acceptance-policy evaluation.
+6. Expiry, not-before, subject, audience, entitlement, and constraint checks.
+7. Envelope seal verification.
+8. Finalization-attestation verification and exact payload/envelope/seal digest comparison.
+9. Revocation, trusted-time, offline, and any configured runtime checks.
+
+Only a fully verified finalized license may be treated as usable. An unsealed pending document is never an active license, even when its recipient acceptance policy is already satisfied.
+
+## 9. Failure and immutability rules
+
+The SDK must fail closed for malformed or changed payloads, untrusted issuer keys, unknown signers, wrong subject or audience, wrong acceptance purpose, duplicate acceptance, missing algorithm components, partial hybrid signatures, mismatched expiry, insufficient acceptance threshold, expired documents, missing/invalid seal, or missing/invalid finalization attestation.
+
+A recipient cannot modify claims while accepting. A publisher cannot finalize based on a raw count of signatures. A finalized envelope cannot accept more records. Any correction, renewal, entitlement change, transfer, or other amendment creates a new license ID and uses explicit supersession/revocation semantics.
+
+No .mjklic file or API response may contain issuer or recipient private keys, seeds, mnemonics, recovery phrases, passphrases, unlocked key exports, symmetric keys, or derived secrets. Majik Key remains the local key-management boundary; Majik Signature performs the signing and verification operations through the SDK adapter.
