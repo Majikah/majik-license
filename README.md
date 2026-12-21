@@ -6,7 +6,7 @@ MajikLicense is intended for software publishers that need to create, issue, dis
 
 The canonical license-file extension is **`.mjklic`**.
 
-> **Project status: design and specification phase.** This repository is being initialized around architecture, protocol, threat-model, and quality requirements before runtime implementation begins. Protocol and API proposals in this repository are not yet stable or production-ready.
+> **Project status: Phase 0 design baseline complete; Phase 1 API/domain contract work is next.** The provider-neutral architecture, trust boundaries, protocol direction, and issuance lifecycle are documented. Runtime implementation has not started, and MJKLIC V1 plus the proposed public API remain drafts—not stable or production-ready.
 
 ## Goals
 
@@ -35,6 +35,7 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 - [Threat model](docs/THREAT_MODEL.md)
 - [MJKLIC protocol specification](MJKLIC_SPEC.md)
 - [Roadmap](ROADMAP.md)
+- [Phase 0 design baseline closure](docs/PHASE_0_CLOSURE.md)
 - [Development and security checklist](CHECKLIST.md)
 
 ## Design baseline
