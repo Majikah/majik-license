@@ -43,6 +43,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [x] Define the signed `validity.expiresAt` to Majik Signature `validUntil` mapping and omitted-expiry behavior in the adapter contract.
 - [x] Define pending/finalized states, V2 seal/finalization-attestation types, and issuer-owned lifecycle ports.
 - [ ] Add the explicit issuer-signed activation policy (`none` / `required`) and dedicated sensitive recipient-key issuance result to the public contracts; this follow-up design is documented but not yet implemented.
+- [ ] Reconcile the initial `SubjectProofPolicyV1` scaffold mode for activation with the distinct activation policy; keep session-proof semantics separate.
 - [x] Define signed `supersedes` / `revokes` license relationships; prior finalized files are never edited in place.
 - [x] Scaffold device-proof and revocation-check ports.
 - [x] Add API facade, type-contract, validator, bounds, and CLI unit-test suites.
@@ -128,6 +129,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Enforce `activationPolicy.mode === "none"` without requiring an activation receipt.
 - [ ] Enforce `activationPolicy.mode === "required"` by requiring a separate valid activation receipt before entitlement use.
 - [ ] Verify receipt signature against independently trusted or issuer-delegated activation authority and bind receipt to exact finalized license digest and subject.
+- [ ] Support authenticated first-time recipient key enrollment during activation when the license was issued without a subject key binding; have the signed receipt bind the resulting key fingerprint to the subject/license.
 - [ ] Distinguish finalized, cryptographically verified, activated, and usable states in detailed verification/runtime results.
 - [ ] Implement account-key binding checks.
 - [ ] Implement activation/session proof-of-possession checks according to the signed subject proof policy.
