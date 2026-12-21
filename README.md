@@ -39,7 +39,7 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 
 1. The **issuer** is the entity that authorizes a license and signs the license grant.
 2. A **subject** is an end user, account, organization member, or other recipient identified according to the publisher's policy. A license may contain one or many subjects.
-3. The issuer signature is mandatory. Recipient signatures are a separate, configurable acceptance/proof-of-possession policy; they are not assumed to be mandatory for every licensing model.
+3. The issuer signature is mandatory. Recipient acceptance is a separate configurable policy; subject key proof-of-possession is a separate key-binding/activation policy and is not assumed for every license.
 4. The license payload is canonicalized and signed as a whole. Verification uses independently configured issuer trust, not keys trusted merely because they appear inside an untrusted file.
 5. Product/application identity is represented as an audience constraint, separately from the issuer's cryptographic identity.
 6. Majik Key and Majik Signature are used through adapters so the licensing domain remains provider-neutral and testable.
