@@ -1,6 +1,6 @@
 import { MajikLicenseVerificationError } from "../core/errors/index.js";
 import type { VerificationOptions } from "../core/types/options.js";
-import type { VerificationCheck, VerificationIssue } from "../core/types/result.js";
+import type { VerificationIssue } from "../core/types/result.js";
 import { MajikLicense } from "../core/model/majik-license.js";
 import type { VerificationResult } from "../core/types/result.js";
 import type { LicenseVerificationInput, MajikLicenseVerifierPort } from "./types.js";
@@ -11,18 +11,18 @@ const PENDING_LICENSE_RESULT: VerificationResult = Object.freeze({
   checks: Object.freeze({
     structure: true,
     version: true,
-    "issuer-trust": "not-applicable",
-    "issuer-signature": "not-applicable",
-    "algorithm-policy": "not-applicable",
-    "recipient-acceptance": "not-applicable",
-    validity: "not-applicable",
-    audience: "not-applicable",
-    subject: "not-applicable",
-    constraints: "not-applicable",
+    "issuer-trust": "not-applicable" as const,
+    "issuer-signature": "not-applicable" as const,
+    "algorithm-policy": "not-applicable" as const,
+    "recipient-acceptance": "not-applicable" as const,
+    validity: "not-applicable" as const,
+    audience: "not-applicable" as const,
+    subject: "not-applicable" as const,
+    constraints: "not-applicable" as const,
     seal: false,
     "finalization-attestation": false,
-    revocation: "not-applicable",
-    device: "not-applicable",
+    revocation: "not-applicable" as const,
+    device: "not-applicable" as const,
   }),
   issues: Object.freeze([Object.freeze({
     code: "LICENSE_PENDING",
