@@ -10,4 +10,3 @@ export interface DeviceProofVerifier {
   verify(request: DeviceProofVerificationRequest): Promise<boolean>;
 }
 
-export type { DeviceProofProvider, DeviceProofRequest };
