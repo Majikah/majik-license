@@ -1,4 +1,4 @@
-import { MajikLicenseAuthorizationError, MajikLicensePolicyError, MajikLicenseVerificationError } from "../core/errors/index.js";
+import { MajikLicenseInputError, MajikLicensePolicyError, MajikLicenseVerificationError } from "../core/errors/index.js";
 import type { EntitlementRequirement } from "../core/types/entitlement.js";
 import type { VerificationResult } from "../core/types/result.js";
 import type { MajikLicenseRuntimeOptions, ProtectedCallback } from "./types.js";
@@ -13,6 +13,9 @@ export class MajikLicenseRuntime {
   }
 
   static create(options: MajikLicenseRuntimeOptions): MajikLicenseRuntime {
+    if (!options?.license || !options.verifier) {
+      throw new MajikLicenseInputError("Runtime requires a license and verifier");
+    }
     return new MajikLicenseRuntime(options);
   }
 
@@ -30,23 +33,17 @@ export class MajikLicenseRuntime {
   }
 
   async hasEntitlement(requirement: EntitlementRequirement): Promise<boolean> {
+    this.assertRequirement(requirement);
     const result = await this.verifyDetailed();
     if (!result.valid) return false;
-    if (requirement.subjectId && !this.#options.license.payload.subjects.some((subject) => subject.subjectId === requirement.subjectId)) {
-      return false;
-    }
-    const grants = this.#options.license.getEntitlements(requirement.subjectId);
-    return grants.some((grant) => {
-      if (grant.name !== requirement.name) return false;
-      if (requirement.minimumQuantity !== undefined) return (grant.quantity ?? 0) >= requirement.minimumQuantity;
-      return true;
-    });
+    return this.hasEntitlementAfterVerification(requirement);
   }
 
   async assertEntitlement(requirement: EntitlementRequirement): Promise<void> {
+    this.assertRequirement(requirement);
     const result = await this.verifyDetailed();
     if (!result.valid) throw new MajikLicenseVerificationError(result);
-    if (!await this.hasEntitlementAfterVerification(requirement)) {
+    if (!this.hasEntitlementAfterVerification(requirement)) {
       throw new MajikLicensePolicyError("Required license entitlement is not granted", {
         context: { entitlement: requirement.name, subjectId: requirement.subjectId ?? "" },
       });
@@ -63,7 +60,17 @@ export class MajikLicenseRuntime {
     };
   }
 
-  private async hasEntitlementAfterVerification(requirement: EntitlementRequirement): Promise<boolean> {
+  private assertRequirement(requirement: EntitlementRequirement): void {
+    if (!requirement || typeof requirement.name !== "string" || requirement.name.length === 0) {
+      throw new MajikLicenseInputError("Entitlement requirement must include a name");
+    }
+    if (requirement.minimumQuantity !== undefined &&
+        (!Number.isSafeInteger(requirement.minimumQuantity) || requirement.minimumQuantity < 0)) {
+      throw new MajikLicenseInputError("minimumQuantity must be a non-negative safe integer");
+    }
+  }
+
+  private hasEntitlementAfterVerification(requirement: EntitlementRequirement): boolean {
     if (requirement.subjectId && !this.#options.license.payload.subjects.some((subject) => subject.subjectId === requirement.subjectId)) return false;
     return this.#options.license.getEntitlements(requirement.subjectId).some((grant) => {
       if (grant.name !== requirement.name) return false;

@@ -6,12 +6,18 @@ export type DataRecord = Record<string, unknown>;
 export function isPlainRecord(value: unknown): value is DataRecord {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
+  if (prototype !== Object.prototype && prototype !== null) return false;
+
+  // Do not accept objects whose apparent shape depends on inherited enumerable data.
+  for (const key in value as Record<string, unknown>) {
+    if (!Object.hasOwn(value, key)) return false;
+  }
+  return true;
 }
 
 export function assertPlainRecord(value: unknown, field: string): DataRecord {
   if (!isPlainRecord(value)) {
-    throw new MajikLicenseInputError(`${field} must be a plain object`, {
+    throw new MajikLicenseInputError(`${field} must be a plain object without inherited properties`, {
       context: { field },
     });
   }
@@ -24,11 +30,23 @@ export function assertExactKeys(
   field: string,
 ): void {
   const allowedSet = new Set(allowed);
-  const unexpected = Object.keys(value).filter((key) => !allowedSet.has(key));
-  if (unexpected.length > 0) {
-    throw new MajikLicenseInputError(`${field} contains unsupported field(s)`, {
-      context: { field, unexpected: unexpected.join(",").slice(0, 256) },
-    });
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== "string") {
+      throw new MajikLicenseInputError(`${field} must not contain symbol keys`, {
+        context: { field },
+      });
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor) || descriptor.get || descriptor.set) {
+      throw new MajikLicenseInputError(`${field} must contain enumerable data properties only`, {
+        context: { field, key },
+      });
+    }
+    if (!allowedSet.has(key)) {
+      throw new MajikLicenseInputError(`${field} contains unsupported field(s)`, {
+        context: { field, unexpected: key.slice(0, 128) },
+      });
+    }
   }
 }
 
@@ -91,6 +109,7 @@ export function cloneAndFreezeJson(
   field = "value",
   ancestors = new WeakSet<object>(),
   depth = 0,
+  maximumStringBytes = 16 * 1024,
 ): JsonValue {
   if (depth > maximumDepth) {
     throw new MajikLicenseLimitError(`${field} exceeds the maximum nesting depth`, {
@@ -98,7 +117,15 @@ export function cloneAndFreezeJson(
     });
   }
 
-  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (value === null || typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    if (new TextEncoder().encode(value).byteLength > maximumStringBytes) {
+      throw new MajikLicenseLimitError(`${field} string exceeds the configured byte limit`, {
+        context: { field, maximumStringBytes },
+      });
+    }
+    return value;
+  }
   if (typeof value === "number") {
     if (!Number.isSafeInteger(value)) {
       throw new MajikLicenseInputError(`${field} numbers must be finite safe integers`, {
@@ -128,30 +155,29 @@ export function cloneAndFreezeJson(
             context: { field, index },
           });
         }
-        result.push(cloneAndFreezeJson(value[index], maximumDepth, `${field}[${index}]`, ancestors, depth + 1));
+        result.push(cloneAndFreezeJson(value[index], maximumDepth, `${field}[${index}]`, ancestors, depth + 1, maximumStringBytes));
       }
       return Object.freeze(result);
     }
 
     const record = assertPlainRecord(value, field);
-    if (Object.getOwnPropertySymbols(record).length > 0) {
-      throw new MajikLicenseInputError(`${field} must not contain symbol keys`);
-    }
-
     const result: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
-    for (const key of Object.keys(record)) {
+    for (const key of Reflect.ownKeys(record)) {
+      if (typeof key !== "string") {
+        throw new MajikLicenseInputError(`${field} must not contain symbol keys`);
+      }
       if (key === "__proto__" || key === "prototype" || key === "constructor") {
         throw new MajikLicenseInputError(`${field} contains a forbidden property name`, {
           context: { field },
         });
       }
       const descriptor = Object.getOwnPropertyDescriptor(record, key);
-      if (!descriptor || !("value" in descriptor) || descriptor.get || descriptor.set) {
-        throw new MajikLicenseInputError(`${field} must not contain accessor properties`, {
+      if (!descriptor || !descriptor.enumerable || !("value" in descriptor) || descriptor.get || descriptor.set) {
+        throw new MajikLicenseInputError(`${field} must not contain accessors or non-enumerable properties`, {
           context: { field, key },
         });
       }
-      result[key] = cloneAndFreezeJson(descriptor.value, maximumDepth, `${field}.${key}`, ancestors, depth + 1);
+      result[key] = cloneAndFreezeJson(descriptor.value, maximumDepth, `${field}.${key}`, ancestors, depth + 1, maximumStringBytes);
     }
     return Object.freeze(result);
   } finally {

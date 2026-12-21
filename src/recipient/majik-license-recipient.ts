@@ -13,7 +13,20 @@ export class MajikLicenseRecipient {
 
   accept(pending: MajikLicense, options: RecipientAcceptOptions): Promise<MajikLicense> {
     if (pending.isFinalized) throw new MajikLicenseAuthorizationError("A finalized license cannot accept additional signatures");
-    if (!options.subjectId || !options.keyProvider) throw new MajikLicenseAuthorizationError("Recipient acceptance requires an authenticated subject context and local key provider");
+    if (pending.payload.acceptancePolicy.mode === "none") {
+      throw new MajikLicenseAuthorizationError("This license does not request recipient acceptance");
+    }
+    if (!options?.subjectId || !options.keyProvider) {
+      throw new MajikLicenseAuthorizationError("Recipient acceptance requires an authenticated subject context and local key provider");
+    }
+    const subject = pending.payload.subjects.find((candidate) => candidate.subjectId === options.subjectId);
+    if (!subject || !subject.acceptanceKeyBindingFingerprint) {
+      throw new MajikLicenseAuthorizationError("The subject is not eligible to accept this license");
+    }
+    const binding = subject.keyBindings?.find((candidate) => candidate.fingerprint === subject.acceptanceKeyBindingFingerprint);
+    if (!binding) {
+      throw new MajikLicenseAuthorizationError("The designated acceptance key binding is missing");
+    }
     return this.#port.accept(pending, options);
   }
 }

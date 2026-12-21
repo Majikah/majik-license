@@ -1,6 +1,6 @@
 import { MajikLicenseAuthorizationError, MajikLicenseInputError } from "../core/errors/index.js";
+import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import type { MajikLicense } from "../core/model/majik-license.js";
-import type { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import type { IssueOptions } from "../core/types/options.js";
 import type { MajikLicenseIssuerPort } from "./types.js";
 
@@ -14,12 +14,13 @@ export class MajikLicenseIssuer {
   }
 
   issue(draft: MajikLicenseDraft, options?: IssueOptions): Promise<MajikLicense> {
-    if (!(draft instanceof Object)) throw new MajikLicenseInputError("issue requires a MajikLicenseDraft");
+    if (!(draft instanceof MajikLicenseDraft)) throw new MajikLicenseInputError("issue requires a MajikLicenseDraft created by the factory");
     return this.#port.issue(draft, options);
   }
 
   collectAcceptance(currentPending: MajikLicense, recipientResponse: MajikLicense): Promise<MajikLicense> {
     if (currentPending.isFinalized) throw new MajikLicenseAuthorizationError("Cannot collect acceptance into a finalized license");
+    if (recipientResponse.isFinalized) throw new MajikLicenseAuthorizationError("Recipient response must be an unsealed pending license");
     if (currentPending.payload.licenseId !== recipientResponse.payload.licenseId) {
       throw new MajikLicenseAuthorizationError("Recipient response belongs to a different license");
     }

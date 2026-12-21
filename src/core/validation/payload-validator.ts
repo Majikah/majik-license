@@ -1,11 +1,9 @@
 import { MajikLicenseInputError, MajikLicensePolicyError, MajikLicenseValidityError } from "../errors/index.js";
-import { DEFAULT_LICENSE_LIMITS, resolveLicenseLimits, type LicenseLimits } from "../limits.js";
+import { resolveLicenseLimits, type LicenseLimits } from "../limits.js";
 import { assertCanonicalTimestamp, assertDenseArray, assertExactKeys, assertPlainRecord, assertString, cloneAndFreezeJson } from "./guards.js";
 import type { LicensePayloadV1 } from "../types/payload.js";
 import type { EntitlementGrant } from "../types/entitlement.js";
 import type { LicenseSubject } from "../types/subject.js";
-
-const TEXT_LIMIT = DEFAULT_LICENSE_LIMITS.maxMetadataStringBytes;
 
 function uniqueStrings(values: readonly string[], field: string): void {
   if (new Set(values).size !== values.length) {
@@ -57,6 +55,8 @@ function validateSubject(value: unknown, index: number, limits: LicenseLimits): 
       assertString(item.fingerprint, "keyBinding.fingerprint", 256);
       fingerprints.push(item.fingerprint);
       assertDenseArray(item.keys, "keyBinding.keys", 16, 1);
+      const keyIds: string[] = [];
+      const algorithms: string[] = [];
       item.keys.forEach((key, keyIndex) => {
         const descriptor = assertPlainRecord(key, `keyBinding.keys[${keyIndex}]`);
         assertExactKeys(descriptor, ["keyId", "algorithmId", "encoding", "publicKey"], "keyBinding.key");
@@ -64,7 +64,14 @@ function validateSubject(value: unknown, index: number, limits: LicenseLimits): 
         assertString(descriptor.algorithmId, "keyBinding.key.algorithmId", 128);
         if (descriptor.encoding !== "base64url") throw new MajikLicenseInputError("Public key encoding must be base64url");
         assertString(descriptor.publicKey, "keyBinding.key.publicKey", 16_384);
+        if (!/^[A-Za-z0-9_-]+$/.test(descriptor.publicKey)) {
+          throw new MajikLicenseInputError("Public key value must use unpadded base64url encoding");
+        }
+        keyIds.push(descriptor.keyId);
+        algorithms.push(descriptor.algorithmId);
       });
+      uniqueStrings(keyIds, "keyBinding.keys.keyId");
+      uniqueStrings(algorithms, "keyBinding.keys.algorithmId");
       if (item.enrolledAt !== undefined) assertCanonicalTimestamp(item.enrolledAt, "keyBinding.enrolledAt");
       if (item.enrollmentProofId !== undefined) assertString(item.enrollmentProofId, "keyBinding.enrollmentProofId", 256);
     });
@@ -86,7 +93,7 @@ function validateSubject(value: unknown, index: number, limits: LicenseLimits): 
   }
 
   if (subject.metadata !== undefined) {
-    cloneAndFreezeJson(subject.metadata, limits.maxNestingDepth, `${field}.metadata`);
+    cloneAndFreezeJson(subject.metadata, limits.maxNestingDepth, `${field}.metadata`, new WeakSet<object>(), 0, limits.maxMetadataStringBytes);
   }
   return subject as unknown as LicenseSubject;
 }
@@ -185,6 +192,12 @@ export function validateLicensePayloadV1(input: unknown, overrides: Partial<Lice
       if (constraint.type === "max-devices") {
         assertExactKeys(constraint, ["type", "maximum", "subjectId"], "constraint");
         if (!Number.isSafeInteger(constraint.maximum) || (constraint.maximum as number) < 1) throw new MajikLicenseInputError("max-devices.maximum must be a positive integer");
+        if (constraint.subjectId !== undefined) {
+          assertString(constraint.subjectId, "constraint.subjectId", 256);
+          if (!subjects.some((subject) => subject.subjectId === constraint.subjectId)) {
+            throw new MajikLicensePolicyError("max-devices constraint references an unknown subject");
+          }
+        }
       } else if (constraint.type === "minimum-version" || constraint.type === "maximum-version") {
         assertExactKeys(constraint, ["type", "version"], "constraint");
         assertString(constraint.version, "constraint.version", 128);
@@ -196,7 +209,7 @@ export function validateLicensePayloadV1(input: unknown, overrides: Partial<Lice
       } else if (constraint.type === "custom") {
         assertExactKeys(constraint, ["type", "namespace", "value"], "constraint");
         assertString(constraint.namespace, "constraint.namespace", 256);
-        cloneAndFreezeJson(constraint.value, limits.maxNestingDepth, "constraint.value");
+        cloneAndFreezeJson(constraint.value, limits.maxNestingDepth, "constraint.value", new WeakSet<object>(), 0, limits.maxMetadataStringBytes);
       } else {
         throw new MajikLicenseInputError("Unsupported constraint type");
       }
@@ -256,11 +269,11 @@ export function validateLicensePayloadV1(input: unknown, overrides: Partial<Lice
       assertExactKeys(item, ["namespace", "critical", "value"], "extension");
       assertString(item.namespace, "extension.namespace", 256);
       if (typeof item.critical !== "boolean") throw new MajikLicenseInputError("extension.critical must be boolean");
-      cloneAndFreezeJson(item.value, limits.maxNestingDepth, "extension.value");
+      cloneAndFreezeJson(item.value, limits.maxNestingDepth, "extension.value", new WeakSet<object>(), 0, limits.maxMetadataStringBytes);
       namespaces.push(item.namespace);
     });
     uniqueStrings(namespaces, "extensions.namespace");
   }
 
-  return cloneAndFreezeJson(payload, limits.maxNestingDepth, "payload") as unknown as LicensePayloadV1;
+  return cloneAndFreezeJson(payload, limits.maxNestingDepth, "payload", new WeakSet<object>(), 0, limits.maxMetadataStringBytes) as unknown as LicensePayloadV1;
 }

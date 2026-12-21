@@ -1,4 +1,4 @@
-import type { IsoDateTime, KeyFingerprint } from "./common.js";
+import type { IsoDateTime, JsonObject, KeyFingerprint } from "./common.js";
 
 export interface LicenseDigest {
   readonly algorithm: string;
@@ -21,9 +21,9 @@ export interface RecipientAcceptanceStatementV1 {
   readonly acceptedAt: IsoDateTime;
 }
 
-export interface MajikSignatureEnvelopeV2Data {
+/** JSON-normalized V2 envelope; the CBOR wire mapper handles byte-string conversion. */
+export interface MajikSignatureEnvelopeV2Data extends JsonObject {
   readonly version: 2;
-  readonly [key: string]: unknown;
 }
 
 export interface MajikLicenseFinalizationStatementV1 {
@@ -43,7 +43,7 @@ export interface MajikLicenseFinalizationStatementV1 {
 
 export interface FinalizationAttestationV1 {
   readonly statement: MajikLicenseFinalizationStatementV1;
-  readonly issuerSignature: Readonly<Record<string, unknown>>;
+  readonly issuerSignature: JsonObject;
 }
 
 export interface LicenseProofBundleV1 {

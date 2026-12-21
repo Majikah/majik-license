@@ -7,7 +7,8 @@ export async function readUtf8File(path: string): Promise<string> {
 
 export async function getPackageVersion(): Promise<string> {
   try {
-    const packagePath = new URL("../package.json", import.meta.url);
+    // dist/cli-core/io.js is two levels below the package root.
+    const packagePath = new URL("../../package.json", import.meta.url);
     const text = await readFile(fileURLToPath(packagePath), "utf8");
     const manifest: unknown = JSON.parse(text);
     if (manifest && typeof manifest === "object" &&

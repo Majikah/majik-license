@@ -6,6 +6,7 @@ import type { MajikLicenseIssuer } from "../src/issuer/majik-license-issuer.js";
 import type { MajikLicenseRecipient } from "../src/recipient/majik-license-recipient.js";
 import type { MajikLicenseVerifier } from "../src/verifier/majik-license-verifier.js";
 import type { RecipientAcceptancePolicy } from "../src/core/types/acceptance.js";
+import type { VerificationResult } from "../src/core/types/result.js";
 import type { ProtectedCallback } from "../src/runtime/types.js";
 
 describe("public API type contracts", () => {
@@ -13,12 +14,7 @@ describe("public API type contracts", () => {
     expectTypeOf(MajikLicenseFactory.createDraft).returns.toEqualTypeOf<MajikLicenseDraft>();
     expectTypeOf<ReturnType<MajikLicenseIssuer["issue"]>>().toEqualTypeOf<Promise<MajikLicense>>();
     expectTypeOf<ReturnType<MajikLicenseRecipient["accept"]>>().toEqualTypeOf<Promise<MajikLicense>>();
-    expectTypeOf<ReturnType<MajikLicenseVerifier["verifyDetailed"]>>().toEqualTypeOf<Promise<{
-      valid: boolean;
-      finalized: boolean;
-      checks: Readonly<Record<"structure" | "version" | "issuer-trust" | "issuer-signature" | "algorithm-policy" | "recipient-acceptance" | "validity" | "audience" | "subject" | "constraints" | "seal" | "finalization-attestation" | "revocation" | "device", boolean | "not-applicable">>;
-      issues: readonly { readonly code: string; readonly message: string; readonly check: "structure" | "version" | "issuer-trust" | "issuer-signature" | "algorithm-policy" | "recipient-acceptance" | "validity" | "audience" | "subject" | "constraints" | "seal" | "finalization-attestation" | "revocation" | "device"; readonly context?: Readonly<Record<string, string | number | boolean>> }[];
-    }>>());
+    expectTypeOf<ReturnType<MajikLicenseVerifier["verifyDetailed"]>>().toEqualTypeOf<Promise<VerificationResult>>();
   });
 
   it("keeps callback wrappers asynchronous and type preserving", () => {

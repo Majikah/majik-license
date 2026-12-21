@@ -3,7 +3,20 @@ import { MajikLicensePolicyError, MajikLicenseValidityError } from "../../src/co
 import { validateLicensePayloadV1 } from "../../src/core/validation/payload-validator.js";
 import { MajikLicenseDraft } from "../../src/core/model/majik-license-draft.js";
 
-const basePayload = () => ({
+interface TestPayload {
+  schemaVersion: number;
+  licenseId: string;
+  issuer: Record<string, unknown>;
+  audience: string[];
+  subjects: Array<{ subjectId: string; [key: string]: unknown }>;
+  entitlements: Array<{ name: string; [key: string]: unknown }>;
+  validity: Record<string, string>;
+  acceptancePolicy: { mode: string; [key: string]: unknown };
+  extensions?: Array<Record<string, unknown>>;
+  [key: string]: unknown;
+}
+
+const basePayload = (): TestPayload => ({
   schemaVersion: 1,
   licenseId: "license-001",
   issuer: { issuerId: "publisher.example", keyId: "issuer-key-1", signerId: "issuer-fingerprint" },
@@ -99,6 +112,22 @@ describe("validateLicensePayloadV1", () => {
       value: { decimal: 1.5 },
     }];
     expect(() => validateLicensePayloadV1(payload)).toThrow(/safe integers/);
+  });
+
+  it("rejects accessor and non-enumerable fields instead of ignoring them", () => {
+    const payload = basePayload();
+    Object.defineProperty(payload, "issuer", { enumerable: false, value: payload.issuer });
+    expect(() => validateLicensePayloadV1(payload)).toThrow(/enumerable data properties/);
+  });
+
+  it("enforces caller-configured string byte bounds for metadata", () => {
+    const payload = basePayload();
+    payload.extensions = [{
+      namespace: "publisher.example",
+      critical: false,
+      value: { note: "a".repeat(100) },
+    }];
+    expect(() => validateLicensePayloadV1(payload, { maxMetadataStringBytes: 64 })).toThrow(/byte limit/);
   });
 
   it("returns a deeply immutable draft snapshot instead of retaining caller-owned objects", () => {

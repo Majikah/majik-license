@@ -6,10 +6,11 @@ import { assertExactKeys, assertPlainRecord, assertString, cloneAndFreezeJson } 
 import { validateLicensePayloadV1 } from "./payload-validator.js";
 
 const SECRET_FIELD_NAMES = new Set([
-  "privatekey", "privatekeys", "secretkey", "secretkeys",
-  "mnemonic", "mnemonics", "passphrase", "password",
+  "privatekey", "privatekeys", "privatematerial", "privatekeybytes",
+  "secretkey", "secretkeys", "secretmaterial", "secretbytes",
+  "kemsecretkey", "mnemonic", "mnemonics", "passphrase", "password",
   "recoveryphrase", "recoveryphrases", "seed", "seedphrase",
-  "secret", "symmetric_key", "symmetrickey",
+  "secret", "symmetrickey", "symmetrickeys", "derivedsecret",
 ]);
 
 function assertNoSecretMaterial(value: unknown, path = "document", seen = new WeakSet<object>()): void {
@@ -24,7 +25,8 @@ function assertNoSecretMaterial(value: unknown, path = "document", seen = new We
       return;
     }
     const record = assertPlainRecord(value, path);
-    for (const key of Object.keys(record)) {
+    for (const key of Reflect.ownKeys(record)) {
+      if (typeof key !== "string") throw new MajikLicenseInputError(`${path} must not contain symbol keys`);
       const normalized = key.replace(/[-_]/g, "").toLowerCase();
       if (SECRET_FIELD_NAMES.has(normalized)) {
         throw new MajikLicenseInputError("License documents must never contain private keys, recovery material, or secrets", {
@@ -32,8 +34,8 @@ function assertNoSecretMaterial(value: unknown, path = "document", seen = new We
         });
       }
       const descriptor = Object.getOwnPropertyDescriptor(record, key);
-      if (!descriptor || !("value" in descriptor) || descriptor.get || descriptor.set) {
-        throw new MajikLicenseInputError(`${path} must not contain accessors`);
+      if (!descriptor || !descriptor.enumerable || !("value" in descriptor) || descriptor.get || descriptor.set) {
+        throw new MajikLicenseInputError(`${path} must contain enumerable data properties only`);
       }
       assertNoSecretMaterial(descriptor.value, `${path}.${key}`, seen);
     }
@@ -94,6 +96,7 @@ export function validateLicenseDocumentV1(input: unknown, overrides: Partial<Lic
   const proofs = assertPlainRecord(document.proofs, "proofs");
   assertExactKeys(proofs, ["signatureEnvelope", "finalizationAttestation"], "proofs");
   const envelope = assertPlainRecord(proofs.signatureEnvelope, "proofs.signatureEnvelope");
+  assertExactKeys(envelope, Object.keys(envelope), "proofs.signatureEnvelope");
   if (envelope.version !== 2) throw new MajikLicenseInputError("MJKLIC V1 requires a Majik Signature V2 envelope");
 
   if (proofs.finalizationAttestation !== undefined) {
@@ -110,5 +113,5 @@ export function validateLicenseDocumentV1(input: unknown, overrides: Partial<Lic
     containerVersion: 1,
     payload,
     proofs,
-  }, limits.maxNestingDepth, "document") as unknown as MjklicDocumentV1;
+  }, limits.maxNestingDepth, "document", new WeakSet<object>(), 0, limits.maxMetadataStringBytes) as unknown as MjklicDocumentV1;
 }
