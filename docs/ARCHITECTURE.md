@@ -54,7 +54,7 @@ Publisher's trusted issuance service
        signed .mjklic document
 ```
 
-The issuer private key must never be bundled in a client SDK configuration or distributed with the published application.
+The issuer private key must never be bundled in a client SDK configuration or distributed with the published application. The same exclusion applies to end-user private keys: protocol handlers and adapters receive key handles/providers and must never serialize secret bytes into a license document.
 
 ## 2. Core module responsibilities
 
@@ -78,7 +78,8 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `revocation` | Revocation evidence/check interfaces | Assuming network reachability |
 | `runtime` | Runtime integration, entitlement gating and `protect` | Claiming local code is unpatchable |
 | `adapters/majik-signature` | Map domain operations to Majik Signature | Reimplementing signature primitives |
-| `adapters/majik-key` | Map key identity and public-key descriptors to Majik Key | Persisting private key material in license files |
+| `adapters/majik-key` | Resolve public-key sets/fingerprints and request in-place signing through a user-unlocked key handle | Exporting or persisting private key material |
+| `adapters/majik-envelope` (optional) | Future encrypted challenge transport only when decryption-key possession is explicitly required | Mandatory dependency for ordinary signing-key proof-of-possession |
 
 ### Protocol-versioned implementation model
 
