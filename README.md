@@ -62,7 +62,7 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 
 ## Proposed package
 
-`majik-license`
+`@majikah/majik-license`
 
 The package name is a distribution namespace only. The SDK's issuer, subject, audience, entitlement, and trust models must remain usable by third-party software providers.
 
