@@ -54,7 +54,7 @@ Publisher's trusted issuance service
        signed .mjklic document
 ```
 
-The issuer private key must never be bundled in a client SDK configuration or distributed with the published application.
+The issuer private key must never be bundled in a client SDK configuration or distributed with the published application. The same exclusion applies to end-user private keys: protocol handlers and adapters receive key handles/providers and must never serialize secret bytes into a license document.
 
 ## 2. Core module responsibilities
 
@@ -66,17 +66,47 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `core/canonical` | Deterministic signed-payload bytes and domain separation | Transport formatting |
 | `core/errors` | Error taxonomy, codes, safe metadata | Secret/raw-payload logging |
 | `factory` | Validated construction and parser dispatch | Issuer private-key operations |
-| `protocol/v1` | V1 wire mapping and protocol-specific rules | Cross-version silent fallback |
+| `protocol/protocol-handler.ts` | Version-neutral typed handler contract and shared named-input interfaces | Version-specific payload/wire semantics |
+| `protocol/dispatch.ts` | Inspect declared versions and select exactly one supported handler | Parser retries or downgrade fallback |
+| `protocol/vN` | Version-owned payload types, handler, validator, canonicalization rules, proofs, and wire mapping | Rewriting historical protocol semantics in shared core |
 | `serialization/json` | Strict JSON decode/encode | Signature policy decisions |
 | `serialization/cbor` | Bounded CBOR decode/deterministic encode | Issuer trust decisions |
 | `format/mjklic` | File/container framing and version dispatch | Business entitlement policy |
-| `issuer` | Issuance workflow and issuer signing | Client-side license enforcement |
-| `verifier` | Trust, signature, policy and validity evaluation | Trusting embedded keys by default |
+| `issuer` | Issuance workflow, issuer-first algorithm selection, recipient-signature workflow, finalization and sealing | Client-side license enforcement or private-key export |
+| `verifier` | Trust, exact algorithm-set/signature verification, signed expiry, envelope-seal integrity, policy and validity evaluation | Trusting embedded keys by default or treating a seal as a signer signature |
 | `device` | Device-key proof and attestation interfaces | Treating hardware serials as cryptographic identity |
 | `revocation` | Revocation evidence/check interfaces | Assuming network reachability |
 | `runtime` | Runtime integration, entitlement gating and `protect` | Claiming local code is unpatchable |
-| `adapters/majik-signature` | Map domain operations to Majik Signature | Reimplementing signature primitives |
-| `adapters/majik-key` | Map key identity and public-key descriptors to Majik Key | Persisting private key material in license files |
+| `adapters/majik-signature` | Map domain operations to Majik Signature V2; resolve registered signature algorithms; apply issuer algorithm policy, `validUntil`, and V2 envelope seal operations | Reimplementing signature primitives or silently substituting algorithms |
+| `adapters/majik-key` | Resolve public-key sets/fingerprints and request in-place signing through a user-unlocked key handle | Exporting or persisting private key material |
+| `adapters/majik-envelope` (optional) | Future encrypted challenge transport only when decryption-key possession is explicitly required | Mandatory dependency for ordinary signing-key proof-of-possession |
+
+### Protocol-versioned implementation model
+
+MajikLicense should follow the protocol-handler architecture used by the [Majik Signature SDK](https://github.com/Majikah/majik-signature). The reference implementation separates the shared [ProtocolHandler contract](https://github.com/Majikah/majik-signature/blob/main/src/protocol/protocol-handler.ts), version-specific handlers such as [V2](https://github.com/Majikah/majik-signature/blob/main/src/protocol/v2/handler.ts), and the root [version-dispatching facade](https://github.com/Majikah/majik-signature/blob/main/src/majik-signature.ts).
+
+The planned MajikLicense equivalent is:
+
+```text
+src/protocol/
+  protocol-handler.ts    # version-neutral handler contract
+  dispatch.ts            # strict declared-version dispatch
+  v1/
+    handler.ts           # V1 public operations
+    types.ts             # V1-only public/wire types
+    payload.ts           # V1 normalized payload model
+    validator.ts         # V1 structural and semantic rules
+    canonical.ts         # V1 domain-separated canonical bytes
+    proofs.ts            # V1 issuer, recipient and subject proof rules
+    wire.ts              # V1 JSON/CBOR/container mapping
+  v2/                    # added only when a distinct V2 protocol is designed
+```
+
+The root `MajikLicense` facade should expose the current protocol for ordinary use and explicit version namespaces/handlers for compatibility and advanced workflows (for example, `MajikLicense.v1`). A protocol handler should use named input objects and typed version-specific results. New protocol generations must not mutate old handlers or reinterpret old signed bytes.
+
+Version dispatch must use the declared protocol/container metadata. Once a version is selected, a parse or verification failure is final. Unknown versions, unsupported schema versions, and unsupported signature profiles fail closed; the SDK must never retry the same data under an older version. Shared core code may provide stable primitives (bounded byte readers, deterministic-CBOR helpers, error utilities), but each protocol directory owns its security semantics and canonicalization contract.
+
+The initial implementation only needs V1. The directory shape is an extension boundary, not a requirement to create empty future-version directories before they are designed.
 
 ## 3. Proposed public classes
 
@@ -190,6 +220,48 @@ A license may carry issuer metadata and public-key hints, but those values must 
 
 Majik Key and Majik Signature adapters should be the default first-party integration. Define narrow ports so future providers or externally managed key stores can integrate without changing the license schema.
 
+### Issuer-controlled algorithm policy and signature expiration
+
+MajikLicense must use Majik Signature's live signature-handler registry as the source of truth for supported signature algorithms. Do not duplicate the algorithm list in MajikLicense. The default issuance profile is Majik Signature's Hybrid Standard (Ed25519 + ML-DSA-87). Issuers may explicitly select any non-empty set of supported signature-purpose algorithms available to their key and the installed SDK. Experimental algorithms require an explicit opt-in.
+
+For each license, configure the Majik Signature V2 envelope policy with `algorithms: { mode: "issuer" }`. The issuer must sign first. The exact algorithm IDs used by that first signature become the required set for every later signer in the envelope and are bound by the V2 policy commitment. The verifier compares exact sets and requires every algorithm-specific signature to pass. This is AND semantics, not a choice among alternatives. If a signer lacks any required Majik Key keypair, the operation fails without reducing the algorithm set.
+
+Every MJKLIC V1 envelope must also use `signers: { mode: "allowlist", allowedSigners: [...] }`. The allowlist always contains the issuer; with recipient acceptance disabled it contains only the issuer, and with acceptance enabled it contains only the eligible, issuer-enrolled subject key descriptors. This prevents an unknown signer from being appended while a pending license is being assembled.
+
+The default Hybrid Standard set is used when the issuer supplies no override. Profile names are convenience labels; canonical algorithm IDs are authoritative. Do not hard-code the current list of algorithms or assume that every supported algorithm has the same security level. The issuer is responsible for choosing an appropriate combination and explicitly accepting experimental status where applicable.
+
+MJKLIC's optional `validity.expiresAt` is mapped exactly to Majik Signature V2's signed `validUntil` on the issuer signature and every required signer record. If `expiresAt` is absent, omit `validUntil` entirely and the signature has no time expiry. If present, the timestamps must be the same canonical instant. Majik Signature V2 verifies this expiration as part of signature verification; MJKLIC still independently evaluates `notBefore` and its overall validity policy.
+
+### Subject public-key binding and proof of possession
+
+A license may carry public-key descriptors (and, where offline verification requires them, the public-key bytes) for each subject. These values are public data, never secrets. They become an authenticated subject binding only because the issuer signs the payload after validating the binding.
+
+**Enrollment flow:**
+
+1. The recipient authenticates to the publisher's account/enrollment system. This is the identity-association step; possession of a key alone does not prove a person's legal identity.
+2. The client unlocks the Majik Key locally. The SDK receives a key handle/provider, not exported private-key bytes or a serialized unlocked account.
+3. The issuer creates a fresh, high-entropy, single-use challenge bound to the authenticated subject/account, audience, key fingerprint, requested key IDs/algorithms, purpose, and expiry.
+4. The client signs the domain-separated canonical challenge using the required private signing keys. With a hybrid profile, every required signature component must be present and valid.
+5. The issuer verifies the proof against the submitted public-key set, validates that the key fingerprint matches that set, and only then issues a license whose issuer-signed payload binds those public keys to the subject.
+
+For activation or each-session policies, the runtime requests a new challenge and obtains a new signature proof. Online verifiers must expire and consume challenges server-side to prevent replay. The proof establishes current control of the corresponding private signing key; it does not independently establish legal identity or prevent a key owner from relaying a challenge to another device.
+
+The challenge response is ephemeral protocol evidence and does not need to be stored as private data in the license. The durable license stores only the issuer-authenticated public-key binding and the signed policy describing when proof is required. Recipient acceptance (agreeing to a license or terms) remains separate from possession proof.
+
+**Majik Envelope:** do not make Majik Envelope a mandatory dependency for ordinary proof-of-possession. A signed nonce challenge through Majik Signature is the simpler proof that the subject can access the required signing key. An MJKMSG challenge may be considered as an optional, separate check only when a publisher specifically needs to prove access to ML-KEM/X25519 decryption private keys as well. Encryption of a nonce is not itself proof to the issuer: the recipient must return an authenticated, challenge-bound response, and the verifier must enforce single-use/expiry. MJKMSG is an encryption envelope, not the default identity or signature-proof protocol.
+
+### License finalization and mandatory sealing
+
+Finalization is a distinct lifecycle transition from issuance. `issue()` creates the issuer-signed license and may return an unsealed pending document while recipient acceptance is outstanding. If acceptance mode is `none`, the issuer can finalize immediately. If acceptance mode is `all` or `threshold`, the issuer must wait until the required subject signatures have been collected and verified.
+
+The issuer finalizes by applying Majik Signature V2's envelope-level seal to the complete proof envelope (the `.mjklic` container is custom, so use `MajikSignatureEnvelopeV2.withSeal()` / `verifySeal()`, not assume `MajikSignature.sealFile()` supports it). The seal's `sealedBy` must identify the trusted issuer signer. The issuer then creates a separate Majik Signature V2 signature over a domain-separated finalization statement that commits to the exact sealed-envelope digest and relevant license context. This finalization attestation is stored beside, not inside, the envelope it commits to, avoiding recursive hashing.
+
+The finalization statement should bind the protocol/schema/container versions, license ID, issuer ID, payload digest, canonical sealed-envelope digest (including its seal), seal hash/timestamp/sealer, exact required algorithm set, and finalization timestamp. The issuer signs it with the same exact algorithm set and `validUntil` as the issuer's license signature. The finalization API must reject an incomplete acceptance policy, an envelope without the mandatory issuer proof, or a non-issuer sealer.
+
+A finalized license is immutable at the protocol/API level: the V2 envelope refuses further signature appends, the issuer-signed finalization attestation authenticates the exact sealed-envelope state, and any modification to signed claims or the sealed envelope invalidates the issuer signatures or attestation. The verifier must require the seal and finalization attestation, verify both, and independently verify all signatures and policy. `isSealed` or seal metadata alone is not verification.
+
+Important limitation: Majik Signature's V2 seal is a hash-based integrity commitment, not a new digital signature or physical filesystem lock. A hostile party can still rewrite the file or recompute an unkeyed seal, but cannot make the changed seal/envelope digest match the issuer-signed finalization attestation without the issuer key. The seal and attestation provide tamper evidence, not physical write protection. A finalized license must never be edited in place; a change is represented by a newly issued license with a new ID and explicit supersession/revocation metadata.
+
 ## 6. Multiple subjects
 
 The payload should contain a bounded, deterministically ordered `subjects` collection. Each subject has a stable opaque `subjectId`, an identity descriptor, optional subject-scoped entitlements/constraints, and optional account-key binding.
@@ -244,11 +316,20 @@ src/
     canonical/
     errors/
     limits/
-  protocol/
-    v1/
-  serialization/
-    json/
     cbor/
+    json/
+  protocol/
+    protocol-handler.ts
+    dispatch.ts
+    v1/
+      handler.ts
+      types.ts
+      payload.ts
+      validator.ts
+      canonical.ts
+      proofs.ts
+      wire.ts
+    # v2/ is introduced only with a separately specified protocol generation
   format/
     mjklic/
   factory/
@@ -260,11 +341,13 @@ src/
   adapters/
     majik-key/
     majik-signature/
+    # majik-envelope/ is optional and only for a future decryption-possession policy
   index.ts
 
 test/
   unit/
   protocol/
+    v1/
   serialization/
   security/
   adversarial/

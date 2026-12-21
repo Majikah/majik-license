@@ -10,6 +10,9 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Review the architecture and module boundaries.
 - [ ] Review the threat model and residual-risk statements.
 - [ ] Define the versioning and deprecation policy.
+- [ ] Separate MJKLIC protocol, payload schema, container, and Majik Signature profile versions.
+- [ ] Define the version-neutral protocol handler contract, strict dispatcher, and per-version source layout.
+- [ ] Confirm that unknown versions fail closed and parse/verification failures never fall back to older versions.
 - [ ] Define supported runtimes and compatibility targets.
 - [ ] Record unresolved design decisions in the spec or architecture document.
 
@@ -35,12 +38,34 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Issuer signature is mandatory for issued licenses.
 - [ ] Trusted issuer keys are resolved independently of the license file.
 - [ ] Embedded public keys cannot self-establish trust.
-- [ ] Subject/account key binding is verified against expected context.
+- [ ] Subject/account key binding is authenticated through issuer enrollment and proof of possession of the corresponding private signing key.
+- [ ] Subject proof challenges bind protocol, purpose, subject/account, audience, key fingerprint/key IDs, expiry, and a fresh nonce.
+- [ ] Online proof challenges are single-use and tracked by the verifier; expired, replayed, or context-mismatched proofs fail.
+- [ ] Activation/session proof-of-possession policy is separate from recipient acceptance policy.
 - [ ] Recipient signatures are counted by subject identity and role, not raw signature count.
 - [ ] Signatures use explicit license-specific domain separation.
 - [ ] Required algorithms are enforced; no silent downgrade/fallback is permitted.
+- [ ] Default issuer signature profile is Majik Signature Hybrid Standard (Ed25519 + ML-DSA-87).
+- [ ] Issuers can select any supported, registered signature-purpose algorithm set; the supported set is discovered dynamically from Majik Signature, not duplicated in MajikLicense.
+- [ ] Experimental algorithms require explicit issuer opt-in.
+- [ ] Majik Signature V2 envelope policy uses `algorithms.mode: "issuer"`; the issuer's first signature fixes the exact required algorithm set for every later signer.
+- [ ] Every MJKLIC V1 envelope has an explicit signer allowlist: issuer only for acceptance `none`, or issuer plus exact eligible subject key descriptors for acceptance-enabled licenses.
+- [ ] Every selected algorithm component is required (AND semantics); no subset, OR, fallback, or silent downgrade can satisfy the policy.
+- [ ] Issuer and recipient Majik Keys are checked for every required keypair before signing; missing keypairs fail without reducing the set.
+- [ ] MJKLIC `validity.expiresAt` is mapped exactly to signed Majik Signature `validUntil` on every required signature; if unset, `validUntil` is omitted and no signature expiry is applied.
+- [ ] Payload expiry and every signature record's `validUntil` must match; mismatch fails closed.
+- [ ] Every finalized license has a valid Majik Signature V2 envelope seal applied by the issuer after required acceptance is complete.
+- [ ] Every finalized license has a separate issuer-signed finalization attestation over the exact sealed-envelope digest and license context.
+- [ ] The finalization attestation uses a dedicated MJKLIC domain, the exact issuer-required algorithm set, and the same `validUntil` as the license signature.
+- [ ] The verifier checks seal presence/integrity, verifies the finalization attestation against trusted issuer keys, matches payload/envelope/seal digests, and then independently verifies issuer/recipient signatures, policy, and payload.
+- [ ] `sealedBy` matches the independently trusted issuer signer; seal metadata alone is not accepted as identity proof.
+- [ ] Sealed envelopes reject further signature appends; amendments are new license IDs, not in-place edits.
+- [ ] Documentation states that the V2 seal is a hash-based integrity commitment, not physical write protection or a new digital signature.
 - [ ] Majik Signature is used through a narrow adapter; cryptographic primitives are not duplicated.
 - [ ] Majik Key is used through a narrow identity/key adapter; private key material never enters a license file.
+- [ ] `.mjklic` files contain no issuer or subject private keys, KEM/key-agreement secret keys, seeds, mnemonics, recovery phrases, passphrases, unlocked account exports, symmetric keys, or derived secrets.
+- [ ] Public-key descriptors embedded in a license are covered by the issuer signature; embedding a public key alone never establishes subject or issuer trust.
+- [ ] Majik Key private material is accessed through local key handles/providers and is never exported just to sign a challenge.
 - [ ] Issuer key rotation, delegation, compromise, and revocation are specified.
 - [ ] Hybrid/post-quantum profile and dependency versions are recorded in test vectors and documentation.
 
@@ -52,7 +77,7 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] CBOR encoding is deterministic for the signed payload.
 - [ ] JSON and CBOR map to identical normalized payloads and canonical signed bytes.
 - [ ] Byte-string encodings in JSON are canonical and strictly validated.
-- [ ] Container, payload, and signature protocol versions are independent and explicit.
+- [ ] MJKLIC protocol, payload schema, container, and Majik Signature envelope/profile versions are independent and explicit.
 - [ ] Unknown critical fields/extensions fail closed.
 - [ ] Unknown optional extensions follow a documented preservation/canonicalization rule.
 - [ ] `.mjklic` framing and magic/version rules are documented and tested.
@@ -77,6 +102,10 @@ Use this checklist to track work across the design, implementation, hardening, a
 
 - [ ] Device binding uses a device public key and proof of possession where required.
 - [ ] Device challenges are nonce-based, scoped, and replay-resistant.
+- [ ] Subject enrollment challenges are signed by the claimed user key before the issuer binds the public key to the subject.
+- [ ] Activation/session challenges are verified against the issuer-authenticated public key set in the license.
+- [ ] Hybrid proof policies require every configured signing algorithm component; partial proofs fail.
+- [ ] Majik Envelope is not a required default dependency; any decryption-key possession challenge is optional and separately threat-modeled.
 - [ ] Private device keys use platform-protected storage when available.
 - [ ] Hardware/OS fingerprints are supplementary signals, not sole trust anchors.
 - [ ] Device replacement and reactivation behavior is documented.
@@ -100,9 +129,20 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Recipient acceptance `none`, `all`, and threshold tests pass.
 - [ ] Valid issuer signature tests pass.
 - [ ] Wrong/unknown/expired issuer key tests fail as expected.
+- [ ] Default Hybrid Standard signing and custom multi-algorithm combinations pass.
+- [ ] Each selected algorithm is verified; one invalid or missing component makes the signature invalid.
+- [ ] Unsupported/non-signature algorithm IDs and unapproved experimental algorithms are rejected.
+- [ ] Signers missing one of the issuer-required Majik Key keypairs fail without silent fallback.
+- [ ] `validUntil` tests cover absent expiry, future expiry, expiry boundary, expired signature, and payload/signature mismatch.
+- [ ] Finalization tests cover immediate seal/attestation for acceptance `none`, pending unsealed state for `all`/`threshold`, and rejection before acceptance policy is satisfied.
+- [ ] Seal tests cover valid seal, missing seal, modified envelope, incorrect `sealedBy`, post-seal append rejection, and separate signature verification.
+- [ ] Finalization-attestation tests cover missing/invalid issuer signature, changed seal timestamp/hash, changed envelope digest, changed payload digest, changed finalization time, and expired attestation.
 - [ ] Missing, altered, duplicated, or role-mismatched signatures fail.
 - [ ] Audience, subject, entitlement, validity, and constraint tests pass.
 - [ ] Device proof and activation tests cover valid and invalid cases.
+- [ ] Subject key enrollment proof tests cover valid, wrong-key, mismatched-fingerprint, and missing-key cases.
+- [ ] Subject activation/session proof tests cover nonce replay, challenge expiry, wrong audience/subject/license, and partial hybrid signatures.
+- [ ] Tests confirm no private/secret key material is emitted by toJSON(), stringifyJSON(), toCBOR(), or toBytes().
 - [ ] Revocation and offline-grace behavior tests pass.
 - [ ] Error codes and safe error context are asserted.
 
@@ -114,9 +154,13 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Strip issuer or recipient signatures.
 - [ ] Add duplicate or unexpected signer records.
 - [ ] Attempt signer-role confusion and threshold-count manipulation.
-- [ ] Attempt algorithm downgrade and unsupported-algorithm fallback.
+- [ ] Attempt algorithm downgrade, algorithm-set subset substitution, unsupported-algorithm fallback, mixed signer algorithm sets, and partial hybrid signatures.
+- [ ] Attempt to bypass expiry by removing/changing `validUntil`, mismatching it with payload `expiresAt`, changing the verifier clock, or reusing an expired signature.
+- [ ] Attempt finalization before recipient acceptance, removing an acceptance proof, modifying an envelope after seal, changing `sealedBy`, and recomputing the unkeyed seal over an altered envelope; ensure the issuer-signed finalization attestation and signed acceptance policy reject unauthorized changes.
 - [ ] Attempt cross-protocol/cross-purpose signature reuse.
 - [ ] Attempt old-version fallback after current-version parse/verification failure.
+- [ ] Attempt to inject private keys, secret keys, seeds, mnemonics, recovery phrases, passphrases, or derived secrets through payloads, extensions, and proof objects.
+- [ ] Attempt subject public-key substitution, cross-subject proof reuse, partial hybrid proof, challenge replay, expiry bypass, and purpose/audience/license context substitution.
 - [ ] Feed malformed JSON, duplicate keys, invalid Unicode, and extreme numeric values.
 - [ ] Feed malformed CBOR, duplicate map keys, indefinite lengths where disallowed, and trailing bytes.
 - [ ] Test byte, count, string, nesting, and signature limits at boundary and boundary + 1.
