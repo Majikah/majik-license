@@ -1,6 +1,6 @@
 import { MajikLicenseConfigurationError, MajikLicenseLimitError } from "../errors/index.js";
 import type { LicenseLimits } from "../limits.js";
-import { DEFAULT_LICENSE_LIMITS, resolveLicenseLimits } from "../limits.js";
+import { resolveLicenseLimits } from "../limits.js";
 import { MJKLIC_V1_CBOR_OPTIONS, type CborValue } from "../cbor/types.js";
 import type { LicenseDocumentCodecs } from "../../factory/types.js";
 import type { MjklicDocumentV1, LicenseLifecycleState } from "../types/document.js";
