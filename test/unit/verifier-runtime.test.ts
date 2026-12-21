@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { MajikLicenseInputError, MajikLicensePolicyError, MajikLicenseVerificationError } from "../../src/core/errors/index.js";
 import { MajikLicenseRuntime } from "../../src/runtime/majik-license-runtime.js";
 import { MajikLicenseVerifier } from "../../src/verifier/majik-license-verifier.js";
-import { createPendingLicense, validVerificationResult } from "../fixtures/license.js";
+import { createFinalizedLicense, createPendingLicense, validVerificationResult } from "../fixtures/license.js";
 
 describe("MajikLicenseVerifier facade", () => {
   it("exposes detailed, boolean, and throwing verification consistently", async () => {
     const result = validVerificationResult();
     const port = { verifyDetailed: vi.fn(async () => result) };
     const verifier = new MajikLicenseVerifier(port);
-    const license = createPendingLicense();
+    const license = createFinalizedLicense();
 
     expect(await verifier.verifyDetailed(license)).toBe(result);
     expect(await verifier.verify(license)).toBe(true);
@@ -17,11 +17,23 @@ describe("MajikLicenseVerifier facade", () => {
     expect(port.verifyDetailed).toHaveBeenCalledTimes(3);
   });
 
+  it("rejects structurally pending licenses without delegating to a verifier port", async () => {
+    const verifyDetailed = vi.fn(async () => validVerificationResult());
+    const verifier = new MajikLicenseVerifier({ verifyDetailed });
+    const pending = createPendingLicense();
+    const result = await verifier.verifyDetailed(pending);
+    expect(result.valid).toBe(false);
+    expect(result.finalized).toBe(false);
+    expect(result.issues[0]?.code).toBe("LICENSE_PENDING");
+    expect(await verifier.verify(pending)).toBe(false);
+    expect(verifyDetailed).not.toHaveBeenCalled();
+  });
+
   it("throws a typed error only when the detailed result is invalid", async () => {
     const port = { verifyDetailed: vi.fn(async () => validVerificationResult(false)) };
     const verifier = new MajikLicenseVerifier(port);
-    await expect(verifier.verify(createPendingLicense())).resolves.toBe(false);
-    await expect(verifier.verifyOrThrow(createPendingLicense())).rejects.toBeInstanceOf(MajikLicenseVerificationError);
+    await expect(verifier.verify(createFinalizedLicense())).resolves.toBe(false);
+    await expect(verifier.verifyOrThrow(createFinalizedLicense())).rejects.toBeInstanceOf(MajikLicenseVerificationError);
   });
 });
 
@@ -42,7 +54,7 @@ describe("MajikLicenseRuntime", () => {
 
   it("fails closed when license verification fails", async () => {
     const runtime = MajikLicenseRuntime.create({
-      license: createPendingLicense(),
+      license: createFinalizedLicense(),
       verifier: new MajikLicenseVerifier({
         verifyDetailed: vi.fn(async () => validVerificationResult(false)),
       }),
