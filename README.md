@@ -21,12 +21,13 @@ The canonical license-file extension is **`.mjklic`**.
 - Offer an optional app-runtime helper for entitlement checks and guarded feature execution.
 - Use bounded inputs, deterministic serialization, structured errors, and DRY validation/encoding primitives.
 - Use a protocol-versioned architecture with isolated version handlers, strict version dispatch, and no silent downgrade/fallback.
-- Never include private keys or recovery material in `.mjklic` files; use public-key bindings and challenge-response proof of possession when subject key control must be checked.
+- Never include private keys or recovery material in `.mjklic` files. Recipient acceptance and activation are independent issuer policies; the issuer can require no co-signature and can independently choose whether activation is disabled or mandatory.
+- Prefer recipient-side Majik Key generation. An explicit issuer-generated provisioning method may return a mnemonic in a separate sensitive response, never in the license bytes, for separately authenticated delivery.
 - Require Vitest unit tests, including adversarial and security-focused test suites.
 
 ## Non-goals and security boundaries
 
-MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity provider, certificate authority, trusted clock, device-attestation service, payment processor, or revocation server. A license file may contain issuer-authenticated public keys and signature proofs, but never private keys, seeds, mnemonics, passphrases, or unlocked key exports. Proof of possession demonstrates control of a corresponding private key at a point in time; it does not independently prove legal identity. Local verification can detect unauthorized document changes and verify configured trust relationships, but it cannot make a hostile client process unpatchable. `protect()` is defense in depth; publishers must enforce sensitive server-side operations independently.
+MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity provider, certificate authority, trusted clock, device-attestation service, payment processor, activation backend, or revocation server. A `.mjklic` file may contain issuer-authenticated public keys, signed activation policy, and public signature proofs, but never private keys, seeds, mnemonics, passphrases, or unlocked key exports. The only planned SDK response containing recipient recovery material is the explicit, sensitive issuer-provisioning result; it is separate from the license and carries publisher-custody risk. Recipient-side key generation is preferred. Proof of possession demonstrates control of a corresponding private key at a point in time; it does not independently prove legal identity. Local verification can detect unauthorized document changes and verify configured trust relationships, but it cannot make a hostile client process unpatchable. `protect()` is defense in depth; publishers must enforce sensitive server-side operations independently.
 
 ## Planning documents
 
@@ -37,6 +38,7 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 - [Master plan](MASTERPLAN.md)
 - [Architecture and API design](docs/ARCHITECTURE.md)
 - [Issuance and recipient-acceptance lifecycle](docs/ISSUANCE_LIFECYCLE.md)
+- [Activation and recipient key provisioning](docs/ACTIVATION_AND_KEY_PROVISIONING.md)
 - [Threat model](docs/THREAT_MODEL.md)
 - [MJKLIC protocol specification](MJKLIC_SPEC.md)
 - [Roadmap](ROADMAP.md)
@@ -46,7 +48,7 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 
 1. The **issuer** is the entity that authorizes a license and signs the license grant.
 2. A **subject** is an end user, account, organization member, or other recipient identified according to the publisher's policy. A license may contain one or many subjects.
-3. The issuer signature is mandatory. Recipient acceptance is a separate configurable policy; subject key proof-of-possession is a separate enrollment/activation policy and is not assumed for every license.
+3. The issuer signature is mandatory. Recipient acceptance is a separate configurable policy. Activation is another explicit issuer-signed policy (`none` or `required`); subject key proof-of-possession and device binding remain independent.
 4. The license payload is canonicalized and signed as a whole. Verification uses independently configured issuer trust, not keys trusted merely because they appear inside an untrusted file.
 5. Product/application identity is represented as an audience constraint, separately from the issuer's cryptographic identity.
 6. MJKLIC protocol version, payload schema version, container version, and Majik Signature profile version are distinct; each protocol generation has its own isolated handler.
@@ -57,8 +59,9 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 11. Optional `validity.expiresAt` maps to each required Majik Signature `validUntil`; when unset, no signature expiration is added.
 12. A license is not finalized until its recipient-acceptance policy is satisfied, the issuer applies a valid Majik Signature V2 envelope seal, and the issuer signs a separate attestation over the exact sealed envelope.
 13. The Commander CLI and TypeScript API use the same factory, service facades, protocol handlers, and adapters. CLI commands are an alternate interface, not a second implementation.
-14. No .mjklic document or API response may contain private keys, secret KEM/key-agreement keys, seeds, mnemonics, passphrases, recovery phrases, unlocked key exports, symmetric keys, or derived secrets.
-15. Local verification and `protect()` wrappers are defense in depth, not DRM. High-value authorization must be enforced by a trusted publisher service.
+14. No `.mjklic` document, ordinary API response, or adapter result may contain private keys, secret KEM/key-agreement keys, seeds, mnemonics, passphrases, recovery phrases, unlocked key exports, symmetric keys, or derived secrets. The explicit `issueWithGeneratedRecipientKey()` result is a separately typed, sensitive exception and must never serialize the mnemonic with the license.
+15. Finalization does not imply activation: when activation is required, a separate trusted activation receipt must be verified before entitlements are granted.
+16. Local verification and `protect()` wrappers are defense in depth, not DRM. High-value authorization must be enforced by a trusted publisher service.
 
 ## Proposed package
 
