@@ -2,7 +2,10 @@
 
 **File extension:** `.mjklic`  
 **Proposed media type:** `application/vnd.majikah.mjklic` (registration/status to be confirmed)  
-**Specification version:** 0.1 (design draft)  
+**Specification version:** 0.2 (design draft)  
+**Proposed current protocol:** MJKLIC V1  
+**Proposed payload schema:** 1  
+**Proposed container version:** 1  
 **Status:** Not stable; wire details and test vectors remain open.
 
 ## 1. Purpose and scope
@@ -39,13 +42,22 @@ The outer document is conceptually:
 ```typescript
 interface MjklicDocumentV1 {
   format: "MJKLIC";
+  protocolVersion: 1;
   containerVersion: 1;
-  payload: MajikLicensePayloadV1;
+  payload: MajikLicensePayloadV1; // schemaVersion: 1
   proofs: LicenseProofBundleV1;
 }
 ```
 
-The `payload` contains the immutable licensing claims. `proofs` contain the cryptographic signature envelope and any protocol-defined authenticated evidence. The exact wire map and framing are to be frozen only after implementation-independent review and test vectors.
+The `payload` contains the immutable licensing claims. `proofs` contain the cryptographic signature envelope and protocol-defined authenticated evidence. The version fields are deliberately separate: `protocolVersion` selects MJKLIC V1 processing/security semantics; `payload.schemaVersion` selects the logical payload structure; `containerVersion` selects the outer file framing/encoding. The Majik Signature envelope/profile version used inside `proofs` is independently versioned by that dependency. Exact wire framing is to be frozen only after implementation-independent review and test vectors.
+
+### 3.1 Private-key exclusion — mandatory
+
+A `.mjklic` file MUST NOT contain private or secret key material of any kind. This includes issuer or subject private signing keys, private KEM/key-agreement keys, secret seeds, mnemonic/recovery phrases, passphrases, unlocked account exports, symmetric content keys, derived shared secrets, or reusable activation secrets. This prohibition applies to the payload, proof bundle, extension values, metadata, and every serialization form (JSON, CBOR, and binary container).
+
+A file MAY contain public keys, public-key fingerprints, algorithm/key identifiers, issuer signatures, recipient signatures, and other public verification evidence. Public keys are not trusted merely because they are embedded: an issuer signature must authenticate the subject-to-public-key association, and issuer authenticity must still be checked against independently configured issuer trust.
+
+Parsers and serializers MUST use an explicit allowlisted schema, reject unknown secret-bearing fields and reserved private-key property names at every security-relevant level, and never serialize a Majik Key private-key export. The SDK should pass a Majik Key handle/provider to cryptographic adapters and request sign/decrypt operations without exporting secret bytes.
 
 ## 4. Proposed payload schema
 
@@ -75,6 +87,16 @@ interface MajikLicensePayloadV1 {
     keyBinding?: {
       provider: "majik-key" | "external";
       keyFingerprint: string;
+      publicKeys?: Array<{
+        keyId: string;
+        algorithmId: string;
+        publicKey: string; // canonical Base64url; public material only
+      }>;
+      enrollmentProof?: {
+        method: "signature";
+        profileId: string;
+        verifiedAt: string;
+      };
     };
     entitlements?: EntitlementSetV1;
     constraints?: LicenseConstraintsV1;
@@ -92,6 +114,12 @@ interface MajikLicensePayloadV1 {
   acceptancePolicy: {
     mode: "none" | "all" | "threshold";
     threshold?: number;
+  };
+
+  subjectProofPolicy?: {
+    mode: "none" | "activation" | "each-session";
+    method: "signature";
+    requiredKeyIds?: string[];
   };
 
   devicePolicy?: {
@@ -151,6 +179,36 @@ Acceptance proofs must bind the license ID, canonical payload digest, subject ID
 
 Recipient acceptance is not equivalent to issuer authorization. A subject cannot create or expand its own entitlement by signing arbitrary data.
 
+### 4.5 Subject key binding and proof of possession
+
+Subject key binding answers a different question from issuer authorization and recipient acceptance:
+
+- The issuer signature proves that an authorized issuer granted the license and authenticated the subject/key-binding claims.
+- Enrollment proof of possession establishes that the enrolling client could use the private signing key corresponding to the submitted public key at issuance time.
+- An activation/session proof establishes that the subject can currently use the corresponding private key.
+- Recipient acceptance establishes agreement/acceptance when that separate policy is enabled.
+
+When a publisher binds a Majik Key to a subject, the issuer MUST verify an enrollment proof before issuing a license containing that binding. The issuer (or its trusted enrollment service) MUST first authenticate the account/subject using the publisher's identity system. It then issues a fresh, cryptographically random, single-use challenge scoped to the subject/account, requested key fingerprint and key IDs, license audience, proof purpose, challenge ID, and expiry. The unlocked Majik Key signs the canonical, domain-separated challenge using the required signing-key profile. The issuer verifies every required signature component against the proposed public keys and checks the claimed Majik Key fingerprint/key-set relationship through the Majik Key adapter. Only then may it sign the subject/key association into the license payload.
+
+A challenge should commit to at least:
+
+- MJKLIC protocol identifier and protocol version.
+- A distinct purpose string (for example, `MJKLIC:SUBJECT-KEY-POSSESSION:V1`).
+- A fresh challenge ID and at least 32 bytes of cryptographically random nonce material.
+- Subject/account ID, audience, and license ID when one has already been allocated.
+- The public-key/key-set fingerprint and the required algorithm/key IDs.
+- Issued-at and short expiry times; online verifiers also keep one-time consumption state.
+
+At activation or each session, the runtime may require a new signature over a fresh challenge. The response is verified against the issuer-authenticated public keys in the license (or against a trusted resolver result whose binding to the license is checked). The challenge response is transient protocol evidence; it does not require embedding private material or a reusable secret in the file. Online services MUST reject expired, mismatched, or previously consumed challenge IDs.
+
+The `subjectProofPolicy` controls runtime proof frequency and is separate from `acceptancePolicy`. For a multi-subject license, each subject has an independent key binding and proof result; a verifier must not satisfy one subject's requirement with another subject's signature.
+
+A successful proof establishes control of the corresponding private signing key at the time of proof. It does NOT, by itself, prove a person's legal identity, exclusive ownership, account entitlement, or freedom from key-sharing/relay. The issuer's account-authentication and enrollment process supplies the identity association; the challenge proves key control.
+
+The public-key bytes MAY be embedded in the license to support offline proof verification. If they are omitted, a trusted resolver must supply them and prove that the returned key set matches the issuer-signed fingerprint/binding. Embedded public keys are public values, but their association with a subject is trusted only because the issuer signed that association.
+
+**Majik Envelope is not required for the default proof.** A Majik Signature challenge-response is the simplest proof that the subject can access the required signing key. A separate MJKMSG encrypted challenge MAY be added by a future policy if a publisher specifically needs proof that the subject can also access ML-KEM/X25519 decryption private keys. Encrypting a nonce alone does not prove decryption to the issuer; the recipient must return a fresh authenticated response bound to that challenge, and the verifier must enforce single-use/expiry. Such a feature should remain optional and should not make MJKLIC depend on Majik Envelope by default.
+
 ## 5. Canonical signed payload
 
 All security-relevant claims must be inside the canonical payload or authenticated by a separately specified proof. The canonical payload must include at least:
@@ -175,7 +233,7 @@ UTF8("MJKLIC:LICENSE-PAYLOAD:V1\\0") || canonicalPayloadBytes
 
 The exact prefix and encoding must be fixed in the final spec and test vectors. Majik Signature should perform the cryptographic signing and verification; MJKLIC must not reimplement signature primitives.
 
-The preferred canonical representation is deterministic CBOR for the normalized payload. Both JSON and CBOR input paths must normalize into the same payload and produce exactly the same canonical bytes. JSON whitespace and object-property order must not affect verification.
+The preferred canonical representation is deterministic CBOR for the normalized payload. Both JSON and CBOR input paths must normalize into the same payload and produce exactly the same canonical bytes. JSON whitespace and object-property order must not affect verification. The canonical signing input is version-specific and includes a MJKLIC protocol V1 domain separator; a future protocol generation may not silently reuse V1 signing semantics.
 
 ## 6. Signature and trust model
 
@@ -202,6 +260,10 @@ The issuer's accepted algorithm set must be explicit and policy-enforced. The in
 
 Issuer key IDs must support rotation. Trust configuration may accept multiple active keys, time-bounded keys, or a signed delegation chain rooted in a separately trusted authority. Root and delegated-key lifecycle requirements remain an open design item for the first stable release.
 
+### 6.5 Subject proof signatures
+
+Subject proof signatures use the Majik Signature adapter with an explicitly required, algorithm-aware signer descriptor. The exact signature profile and all required algorithm IDs are part of verifier policy and the challenge context. If a hybrid profile is selected, all required classical and post-quantum components must verify; a partial proof is invalid. A subject public key embedded in the license is usable for this check only after the license's issuer signature and issuer trust have been verified.
+
 ## 7. JSON representation
 
 JSON is the human-inspectable interchange representation. It must:
@@ -219,6 +281,7 @@ Pretty-printing and key ordering are not signed. The normalized canonical payloa
 
 CBOR is the preferred binary representation. The container must use deterministic encoding for the signed payload and have explicit format/container version markers. The final specification must define:
 
+- How the declared `protocolVersion`, `payload.schemaVersion`, and `containerVersion` are encoded and validated.
 - Whether a magic prefix is used before the CBOR item.
 - Integer/map keys or text keys and their canonical ordering.
 - Definite-length/indefinite-length rules.
@@ -319,15 +382,27 @@ Extensions must be namespaced by provider and bounded. Unknown non-critical exte
 
 ## 15. Versioning and compatibility
 
-Container version, payload schema version, and underlying Majik Signature protocol version are distinct. A new signature-library protocol version must not automatically require a new MJKLIC payload version. Parsers dispatch explicitly by declared version and never retry failed verification under an older version.
+MJKLIC uses independent version dimensions:
 
-New required semantics require a new payload schema version. Historical signed bytes must remain reproducible for verification. Migration helpers may translate representation but must never imply that an old license has been reissued or newly authorized.
+- **MJKLIC protocol version:** defines the licensing protocol's security semantics, domain separation, proof rules, and verification behavior.
+- **Payload schema version:** defines the logical claim structure and field encoding for a given protocol generation.
+- **Container version:** defines the outer `.mjklic` framing and serialization representation.
+- **Majik Signature protocol/profile version:** defines the signature engine's own envelope and algorithm representation; it is a dependency-level version, not an MJKLIC version.
+
+A schema-only change that preserves all protocol semantics may use a new schema version when explicitly specified as compatible. A change to signature meaning, challenge transcripts, issuer/subject proof semantics, canonical signed bytes, trust interpretation, or downgrade rules requires a new MJKLIC protocol version. A new Majik Signature protocol version does not automatically require a new MJKLIC protocol version; the adapter must map it explicitly and maintain the required verification profile.
+
+The root facade dispatches from explicit, validated version declarations and uses one version-specific handler. A selected parser/handler failure is final. Unknown protocol, schema, or container versions MUST fail with typed unsupported-version errors. Implementations MUST NOT retry failed parsing or verification using an older protocol, weaker algorithm set, or alternate schema. There is no silent downgrade or fallback.
+
+Historical signed bytes and their original canonicalization rules must remain reproducible for verification. Migration helpers may translate a representation but must never imply that an old license has been reissued, re-signed, or newly authorized.
 
 ## 16. Required conformance vectors
 
 Before the specification is stable, publish vectors for:
 
 - Minimal one-subject license.
+- Version dispatch for every supported protocol/schema/container combination, including unknown-version and no-fallback failures.
+- License-file scans proving that no private/secret key material or secret-bearing fields are serialized.
+- Subject key enrollment proof, activation/session proof, wrong-key, partial-hybrid-proof, expiry, context mismatch, and replay cases.
 - Multi-subject license.
 - Recipient acceptance `none`, `all`, and threshold policies.
 - Hybrid issuer signature and any supported recipient signature profile.
@@ -343,6 +418,9 @@ Before the specification is stable, publish vectors for:
 
 - Final `.mjklic` framing and magic bytes.
 - Exact canonical CBOR profile and JSON duplicate-key parser strategy.
+- Exact MJKLIC V1 protocol dispatch fields and wire layout, independent of payload schema and container versions.
+- Final subject key-binding schema, embedded-public-key versus trusted-resolver policy, and issuer enrollment attestation fields.
+- Required subject proof frequency and whether any deployment needs optional encrypted proof of ML-KEM/X25519 decryption-key access.
 - Whether signature proofs are a nested Majik Signature V2 envelope or a MJKLIC-defined proof array backed by that library.
 - Issuer key delegation and rotation format.
 - Subject entitlement inheritance and override rules.
