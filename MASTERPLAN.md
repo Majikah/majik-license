@@ -94,8 +94,8 @@ Method semantics must remain explicit:
 ### Issuance and verification operations
 
 - MajikLicenseIssuer.issue(draft, options?) returns Promise<MajikLicense>. It selects the issuer's required signature algorithms; omission defaults to Hybrid Standard.
-- MajikLicenseIssuer.finalize(pendingLicense) returns Promise<MajikLicense> after all required recipient acceptance proofs are present and applies the mandatory issuer seal. With acceptance mode `none`, issue() may finalize and seal immediately.
-- MajikLicenseVerifier.verify(input) returns Promise<boolean> and rejects unsealed or invalidly sealed documents.
+- MajikLicenseIssuer.finalize(pendingLicense) returns Promise<MajikLicense> after all required recipient acceptance proofs are present, applies the mandatory envelope seal, and signs a finalization attestation over the exact sealed envelope. With acceptance mode `none`, issue() may finalize and seal immediately.
+- MajikLicenseVerifier.verify(input) returns Promise<boolean> and rejects unsealed documents, invalid seals, or missing/invalid issuer finalization attestations.
 - MajikLicenseVerifier.verifyDetailed(input) returns Promise<LicenseVerificationResult>.
 - MajikLicenseVerifier.verifyOrThrow(input) returns Promise<void> and throws a typed verification error on invalidity.
 
@@ -164,7 +164,8 @@ protect() may check a required entitlement and run a callback only when the loca
 - Use the Majik Signature V2 issuer algorithm policy so the issuer's first signature fixes the exact mandatory algorithm set for all signatures in that license. Every component is required; never apply OR semantics or silently fall back.
 - Map `validity.expiresAt` to Majik Signature's signed `validUntil` for the issuer and every required signer record. When unset, omit `validUntil` (no signature expiration).
 - Every finalized license must have a verified Majik Signature V2 envelope seal applied by the issuer after acceptance requirements are satisfied. Unsealed licenses remain pending and cannot be activated.
-- Verify the seal separately from the issuer/recipient signatures. The seal is a hash-based integrity commitment, not another digital signature or physical write protection; the issuer signature and trust policy remain the source of authenticity.
+- Every finalized license must also carry a separate issuer-signed finalization attestation over the exact sealed-envelope digest and finalization context. This authenticates the seal timestamp/state and prevents unauthorized seal recomputation.
+- Verify the seal separately from the issuer/recipient signatures, then verify the finalization attestation using the trusted issuer key. The seal is a hash-based integrity commitment, not another digital signature or physical write protection; the attestation and license signatures provide authenticated integrity.
 - Never serialize, export, embed, or distribute issuer or end-user private keys in a `.mjklic` file. The format may carry public keys, public-key fingerprints, algorithm/key identifiers, and public signature proofs only.
 - Majik Key private material must remain inside the user's unlocked key-management boundary. The SDK should request signing operations through a narrow provider/adapter and must not ask callers to place a private key, seed, mnemonic, recovery phrase, or passphrase into a license object.
 - Use Majik Key for Majik identity/key material through an adapter; do not couple domain objects to a concrete unlocked key instance.
@@ -174,7 +175,7 @@ protect() may check a required entitlement and run a callback only when the loca
 - Use explicit domain separation for license payload signatures and subject proof-of-possession challenges to prevent cross-protocol and cross-purpose signature reuse.
 - Use fresh, high-entropy, one-time nonces for enrollment and runtime proof challenges; bind challenge ID, subject ID, license ID where available, audience, key fingerprint, purpose, and expiry. Online verifiers must track challenge consumption.
 - Enforce the issuer's exact required algorithms and signer roles; never silently fall back to weaker algorithms or older protocol versions.
-- Finalize licenses only after acceptance policy satisfaction, seal the proof envelope, and require a valid seal before treating a license as final.
+- Finalize licenses only after acceptance policy satisfaction, seal the proof envelope, sign the separate finalization statement with the issuer, and require both a valid seal and valid finalization attestation before treating a license as final.
 - Define offline verification and revocation freshness as explicit policy choices, not implicit booleans.
 
 ## 7. Serialization baseline
