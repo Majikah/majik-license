@@ -18,11 +18,13 @@ The canonical license-file extension is **`.mjklic`**.
 - Provide detailed verification results, boolean convenience verification, and throwing verification APIs.
 - Offer an optional app-runtime helper for entitlement checks and guarded feature execution.
 - Use bounded inputs, deterministic serialization, structured errors, and DRY validation/encoding primitives.
+- Use a protocol-versioned architecture with isolated version handlers, strict version dispatch, and no silent downgrade/fallback.
+- Never include private keys or recovery material in `.mjklic` files; use public-key bindings and challenge-response proof of possession when subject key control must be checked.
 - Require Vitest unit tests, including adversarial and security-focused test suites.
 
 ## Non-goals and security boundaries
 
-MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity provider, certificate authority, trusted clock, device-attestation service, payment processor, or revocation server. Local verification can detect unauthorized document changes and verify configured trust relationships, but it cannot make a hostile client process unpatchable. `protect()` is defense in depth; publishers must enforce sensitive server-side operations independently.
+MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity provider, certificate authority, trusted clock, device-attestation service, payment processor, or revocation server. A license file may contain issuer-authenticated public keys and signature proofs, but never private keys, seeds, mnemonics, passphrases, or unlocked key exports. Proof of possession demonstrates control of a corresponding private key at a point in time; it does not independently prove legal identity. Local verification can detect unauthorized document changes and verify configured trust relationships, but it cannot make a hostile client process unpatchable. `protect()` is defense in depth; publishers must enforce sensitive server-side operations independently.
 
 ## Planning documents
 
@@ -41,7 +43,9 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 4. The license payload is canonicalized and signed as a whole. Verification uses independently configured issuer trust, not keys trusted merely because they appear inside an untrusted file.
 5. Product/application identity is represented as an audience constraint, separately from the issuer's cryptographic identity.
 6. Majik Key and Majik Signature are used through adapters so the licensing domain remains provider-neutral and testable.
-7. Public APIs distinguish parsing, cryptographic verification, policy evaluation, and runtime feature gating.
+7. Protocol version, payload schema version, container version, and Majik Signature profile version are distinct; each protocol generation has its own handler and wire rules.
+8. Subject key bindings are established through authenticated enrollment and a nonce-based signature proof. Activation/session proofs may be required separately from recipient acceptance.
+9. Public APIs distinguish parsing, cryptographic verification, policy evaluation, and runtime feature gating.
 
 ## Proposed package
 
