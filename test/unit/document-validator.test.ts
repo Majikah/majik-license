@@ -6,6 +6,7 @@ const document = () => ({
   protocolVersion: 1,
   containerVersion: 1,
   payload: {
+    schema: "MJKLIC-PAYLOAD",
     schemaVersion: 1,
     licenseId: "license-001",
     issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
