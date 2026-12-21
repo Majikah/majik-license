@@ -25,44 +25,57 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 ## Phase 1 — API contracts and domain model
 
-**Goal:** define stable TypeScript contracts before implementing cryptography or file I/O.
+**Goal:** establish the complete, typed library scaffold and public API/domain contracts before implementing cryptographic operations or the concrete wire codec.
 
-- [ ] Define issuer, audience, subject, entitlement, constraint, acceptance, device, validity, and revocation types.
-- [ ] Define `MajikLicense` immutable model semantics.
-- [ ] Define `MajikLicenseFactory` create/parse boundaries.
-- [ ] Define issuer, verifier, and `MajikLicenseRuntime` integration contracts.
-- [ ] Define typed error taxonomy and `Result`/throwing behavior.
-- [ ] Define hard input bounds and configurable stricter limits.
-- [ ] Define the version-neutral protocol handler contract and explicit dispatcher.
-- [ ] Separate MJKLIC protocol, payload schema, container, and Majik Signature profile versioning.
-- [ ] Define version-specific V1 types, handler, validator, canonicalization, proof semantics, and wire mapping.
-- [ ] Define public-key binding and subject proof-of-possession provider contracts; explicitly prohibit private-key export/serialization.
-- [ ] Define issuer-controlled multi-algorithm policy, Hybrid Standard default, and exact required-algorithm semantics.
-- [ ] Define signature-expiration mapping from `validity.expiresAt` to Majik Signature `validUntil`, including the unset/no-expiration case.
-- [ ] Define pending/finalized license states, mandatory issuer-seal finalization, and the issuer-signed finalization attestation over the exact sealed-envelope digest.
-- [ ] Define how a finalized license is superseded/revoked rather than edited.
-- [ ] Add API contract tests and type-level usage tests.
+**Status:** Scaffold complete. Concrete deterministic-CBOR encoding/parsing and signing/verification operations remain in later phases.
 
-**Exit:** public API review is complete and domain model decisions are recorded.
+- [x] Define issuer, audience, subject, entitlement, constraint, acceptance, device, validity, revocation, extension, and license-relationship types.
+- [x] Define immutable `MajikLicenseDraft` and `MajikLicense` model semantics, including pending/finalized structural states.
+- [x] Define `MajikLicenseFactory` draft construction, JSON normalization, CBOR parsing, and binary format boundaries.
+- [x] Define issuer, recipient, verifier, and `MajikLicenseRuntime` classes with explicit dependency-injected ports.
+- [x] Define typed error subclasses, stable error codes/categories, detailed verification results, `Result`, boolean, and throwing behaviors.
+- [x] Define protocol hard ceilings and application-configurable stricter limits.
+- [x] Define the version-neutral protocol-handler contract and strict dispatcher.
+- [x] Separate MJKLIC protocol, payload schema, container, and Majik Signature profile versioning.
+- [x] Define version-specific V1 types, handler, validator, canonicalization port, proof semantics, and wire interfaces.
+- [x] Define public-key binding and subject proof-of-possession provider contracts; explicitly prohibit private-key export/serialization.
+- [x] Define issuer-controlled algorithm policy, Hybrid Standard default, exact required-algorithm semantics, and explicit experimental opt-in.
+- [x] Define the signed `validity.expiresAt` to Majik Signature `validUntil` mapping and omitted-expiry behavior in the adapter contract.
+- [x] Define pending/finalized states, V2 seal/finalization-attestation types, and issuer-owned lifecycle ports.
+- [x] Define signed `supersedes` / `revokes` license relationships; prior finalized files are never edited in place.
+- [x] Scaffold device-proof and revocation-check ports.
+- [x] Add API facade, type-contract, validator, bounds, and CLI unit-test suites.
+- [x] Define the Node.js CLI runtime baseline and package exports/binaries.
+- [x] Scaffold Commander commands with injectable operation handlers:
+  - [x] `draft validate` — operational Phase 1 validation command.
+  - [x] `issue`, `accept`, `collect`, and `finalize` — command contracts for Phase 3.
+  - [x] `inspect` — command contract for Phase 2.
+  - [x] `verify` and `entitlements` — command contracts for Phase 4.
+- [x] Update package description, search keywords, repository URL, executable aliases, exports, and npm scripts.
 
-## Phase 2 — Canonical payload and serialization
+**Exit:** met for API/domain scaffolding. The `src/` responsibility tree, exported TypeScript contracts, dependency ports, validators, and tests are present. Runtime cryptographic operations, deterministic-CBOR codec implementation, and later CLI command execution follow their roadmap phases.
 
-**Goal:** produce deterministic, bounded and interoperable document bytes.
+## Phase 2 — Canonical payload and CBOR serialization
 
-- [ ] Implement normalized schema validation.
-- [ ] Implement canonical CBOR encoding for signed payloads.
-- [ ] Implement strict JSON parser/serializer.
-- [ ] Implement deterministic CBOR document parser/serializer.
-- [ ] Implement `.mjklic` framing and explicit protocol/schema/container version dispatch.
+**Goal:** implement the normative CBOR data model and interoperable, bounded `.mjklic` files. JSON remains secondary.
+
+- [ ] Implement the concrete RFC 8949 core-deterministic CBOR encoder and decoder.
+- [ ] Prove preferred serialization, definite lengths, bytewise lexicographic map-key ordering, text-only map keys, no tags, and rejection of indefinite-length items.
+- [ ] Reject duplicate map keys, trailing bytes, malformed encodings, unsupported CBOR values, and invalid document/version tuples before cryptographic work.
+- [ ] Implement V1 `.mjklic` as exactly one top-level CBOR document item; do not add ZIP, JSON wrapping, an external magic prefix, or unapproved framing.
+- [ ] Implement strict JSON parsing/serialization as a secondary interchange form, including duplicate-key detection and canonical Base64url normalization.
+- [ ] Implement the V1 proof-envelope mapping between Majik Signature V2 normalized records and CBOR map/byte-string fields.
 - [ ] Ensure selected-version parse failures never fall back to another version.
-- [ ] Serialize and parse the Majik Signature V2 multi-signature policy, selected algorithm IDs, `validUntil`, envelope seal, and separate finalization attestation in deterministic CBOR.
-- [ ] Add a serializer/parser secret-material exclusion test suite for JSON, CBOR, and binary output.
+- [ ] Add serializer/parser secret-material exclusion tests for JSON, CBOR, and binary output.
 - [ ] Add JSON/CBOR round-trip and cross-representation equivalence tests.
-- [ ] Publish first canonicalization and serialization vectors.
+- [ ] Publish independent canonicalization, parser, and serialization vectors.
+- [ ] Implement CLI `inspect` using the same factory and CBOR parser as the library.
 
-**Exit:** equivalent JSON and CBOR documents resolve to identical signed payload bytes and pass parser hardening tests.
+**Exit:** equivalent JSON and CBOR documents resolve to identical canonical signed payload bytes; deterministic encoding and strict parser behavior pass independent conformance vectors.
 
 ## Phase 3 — Issuer signing and license creation
+
+- [ ] Implement CLI `issue`, `accept`, `collect`, and `finalize` by calling the same issuer/recipient facades and local Majik Key providers.
 
 - [ ] Implement issuer-side `MajikLicenseIssuer.issue()`, including pending output for `all`/`threshold` and immediate finalization for `none`.
 - [ ] Implement recipient-side `MajikLicenseRecipient.accept()` with issuer-trust verification and purpose-specific acceptance statements.
@@ -90,6 +103,8 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 **Exit:** valid issued licenses verify only against independently configured issuer trust and required signer policy.
 
 ## Phase 4 — Verification and entitlement evaluation
+
+- [ ] Implement CLI `verify` and `entitlements` using the verifier/runtime APIs and independently configured public trust stores.
 
 - [ ] Verify every recipient acceptance statement against its domain-separated canonical bytes, expected subject, signer binding, and exact algorithm set.
 - [ ] Revalidate all issuer and recipient proofs inside `finalize()`; never trust only an earlier collection result.
