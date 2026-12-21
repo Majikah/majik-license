@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { validateLicenseDocumentV1 } from "../../src/core/validation/document-validator.js";
+import { MajikLicenseLimitError } from "../../src/core/errors/index.js";
 
 const document = () => ({
   format: "MJKLIC",
@@ -39,6 +40,11 @@ describe("validateLicenseDocumentV1", () => {
     const value = document();
     value.proofs.signatureEnvelope.privateKey = "not-allowed";
     expect(() => validateLicenseDocumentV1(value)).toThrow(/must never contain/);
+  });
+
+  it("bounds recursive scans by node count and nesting depth", () => {
+    expect(() => validateLicenseDocumentV1(document(), { maxNodes: 4 })).toThrow(MajikLicenseLimitError);
+    expect(() => validateLicenseDocumentV1(document(), { maxNestingDepth: 2 })).toThrow(MajikLicenseLimitError);
   });
 
   it("rejects mismatched finalization license context", () => {
