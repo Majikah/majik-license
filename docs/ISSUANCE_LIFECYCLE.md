@@ -248,7 +248,7 @@ For publishers that require a zero-setup recipient experience, a dedicated, opt-
 
 ~~~typescript
 const result = await issuer.issueWithGeneratedRecipientKey(draft, {
-  recipientKeyProvider: provisioningKeyProvider,
+  recipientKeyProvisioner,
 });
 
 const licenseBytes = result.license.toBytes();
@@ -257,7 +257,7 @@ const mnemonic = result.recipientProvisioning.takeMnemonic();
 // Deliver licenseBytes and mnemonic through separate authenticated channels.
 ~~~
 
-The proposed GeneratedRecipientKeyIssueResult is not the ordinary issue() result. It contains a MajikLicense and a separate OneTimeRecipientProvisioningMaterial with the public-key fingerprint, recovery-profile ID, and one-time mnemonic accessor. Only public key data is included in the license. The mnemonic is never included in .mjklic, JSON/CBOR serialization, generic adapter results, logs, or CLI arguments.
+The proposed method accepts a dedicated RecipientKeyProvisioningProvider, separate from the standard MajikKeyProvider used for local key lookup and signing. GeneratedRecipientKeyIssueResult is not the ordinary issue() result. It contains a MajikLicense and a separate OneTimeRecipientProvisioningMaterial with the public-key fingerprint, recovery-profile ID, and one-time mnemonic accessor. Only public key data is included in the license. The mnemonic is never included in .mjklic, JSON/CBOR serialization, generic adapter results, logs, or CLI arguments.
 
 This initial convenience operation is restricted to acceptancePolicy.mode === "none", so it can return a finalized license without bypassing a recipient acceptance requirement. The publisher temporarily has custody of the generated recovery secret; this is an explicit trust trade-off, not the preferred high-assurance mode. Recipient-side key generation with only the public key sent to the issuer remains the recommended default.
 
