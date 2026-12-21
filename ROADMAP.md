@@ -10,7 +10,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Review provider-neutral product scope and terminology.
 - [ ] Approve the separation between issuer authorization and recipient acceptance.
 - [ ] Review the single/multiple-subject model.
-- [ ] Review `MajikLicense`, factory, issuer, verifier, and app-facade responsibilities.
+- [ ] Review `MajikLicenseDraft`, `MajikLicense`, factory, issuer, verifier, and runtime responsibilities.
 - [ ] Review `MJKLIC_SPEC.md` open decisions.
 - [ ] Confirm no CI workflow is introduced in this phase.
 
@@ -23,7 +23,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Define issuer, audience, subject, entitlement, constraint, acceptance, device, validity, and revocation types.
 - [ ] Define `MajikLicense` immutable model semantics.
 - [ ] Define `MajikLicenseFactory` create/parse boundaries.
-- [ ] Define issuer, verifier, and app integration contracts.
+- [ ] Define issuer, verifier, and `MajikLicenseRuntime` integration contracts.
 - [ ] Define typed error taxonomy and `Result`/throwing behavior.
 - [ ] Define hard input bounds and configurable stricter limits.
 - [ ] Add API contract tests and type-level usage tests.
@@ -63,7 +63,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 **Goal:** provide deterministic, explainable verification results.
 
 - [ ] Implement detailed verification result model.
-- [ ] Implement boolean `verify()` and throwing `verifyAndThrow()` convenience APIs.
+- [ ] Implement `MajikLicenseVerifier.verify()` and throwing `verifyOrThrow()` convenience APIs.
 - [ ] Enforce audience, subject, validity, entitlements, and constraints.
 - [ ] Implement account-key binding checks.
 - [ ] Define clock and offline validity policy.
@@ -79,8 +79,8 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Define device key provider and challenge-response contracts.
 - [ ] Add platform secure-storage integration examples/adapters where supportable.
 - [ ] Define attestation adapter semantics and trust requirements.
-- [ ] Implement `MajikLicenseApp.init()`.
-- [ ] Implement `verify()`, `verifyDetailed()`, and `verifyAndThrow()`.
+- [ ] Implement `MajikLicenseRuntime.create()`.
+- [ ] Expose `verify()`, `verifyDetailed()`, and `verifyOrThrow()` through the runtime, delegating to `MajikLicenseVerifier`.
 - [ ] Implement typed entitlement checks and `protect()` wrapper.
 - [ ] Document wrapper limitations and backend enforcement requirements.
 - [ ] Test device re-registration, cloned metadata, replay, and stale challenges.
