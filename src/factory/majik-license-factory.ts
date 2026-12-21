@@ -46,7 +46,10 @@ export class MajikLicenseFactory {
 
   parseCBOR(bytes: Uint8Array): MajikLicense {
     if (!(bytes instanceof Uint8Array)) throw new MajikLicenseParseError("CBOR input must be Uint8Array");
-    if (bytes.byteLength === 0 || bytes.byteLength > this.#limits.maxDocumentBytes) {
+    if (bytes.byteLength === 0) {
+      throw new MajikLicenseParseError("CBOR document must not be empty");
+    }
+    if (bytes.byteLength > this.#limits.maxDocumentBytes) {
       throw new MajikLicenseLimitError("CBOR document exceeds the configured size limit");
     }
     try {
