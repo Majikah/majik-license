@@ -45,6 +45,29 @@ describe("MajikLicenseProtocolDispatcher", () => {
     })).toThrow(MajikLicenseUnsupportedVersionError);
   });
 
+  it("snapshots supported-version declarations so caller mutation cannot change dispatch", () => {
+    const mutableSchemas = [1];
+    const mutableContainers = [1];
+    const mutableHandler: ProtocolHandler = {
+      ...handler,
+      supportedPayloadSchemaVersions: mutableSchemas,
+      supportedContainerVersions: mutableContainers,
+    };
+    const dispatcher = new MajikLicenseProtocolDispatcher([mutableHandler]);
+    mutableSchemas.push(2);
+    mutableContainers[0] = 2;
+    expect(dispatcher.require({
+      protocolVersion: 1,
+      payloadSchemaVersion: 1,
+      containerVersion: 1,
+    })).toBeDefined();
+    expect(() => dispatcher.require({
+      protocolVersion: 1,
+      payloadSchemaVersion: 2,
+      containerVersion: 1,
+    })).toThrow(MajikLicenseUnsupportedVersionError);
+  });
+
   it("rejects duplicate handler registrations", () => {
     expect(() => new MajikLicenseProtocolDispatcher([handler, handler])).toThrow(MajikLicenseInputError);
   });
