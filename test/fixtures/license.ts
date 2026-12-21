@@ -27,6 +27,7 @@ export function createPendingDocument(acceptanceMode: "none" | "all" = "none") {
     protocolVersion: 1 as const,
     containerVersion: 1 as const,
     payload: {
+      schema: "MJKLIC-PAYLOAD" as const,
       schemaVersion: 1 as const,
       licenseId: "license-001",
       issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
