@@ -1,6 +1,6 @@
 # MajikLicense Master Plan
 
-**Status:** Phase 0 design baseline complete — Phase 1 API/domain contracts next; not yet implemented  
+**Status:** Phase 1 API/domain scaffold complete — Phase 2 deterministic-CBOR implementation next; cryptographic runtime operations remain unimplemented  
 **Canonical extension:** `.mjklic`  
 **Proposed package:** `@majikah/majik-license`
 
@@ -17,7 +17,7 @@ The long-term cryptographic foundation is Majik Key plus Majik Signature, using 
 - **Subject-flexible:** a license can address one subject or multiple subjects, with optional account-key binding and recipient acceptance policies.
 - **Payload integrity:** all security-relevant license claims are included in the canonical signed payload or are separately authenticated evidence.
 - **Explicit trust:** embedded public keys are data, not trust anchors. Expected issuer keys must be provided through a trusted application configuration, key registry, or verified delegation chain.
-- **Portable and protocol-versioned:** every `.mjklic` declares its MJKLIC protocol version, payload schema version, and container version independently. JSON is suitable for inspection/interchange; deterministic CBOR is the preferred binary representation.
+- **Portable and protocol-versioned:** every `.mjklic` is one normative RFC 8949 core-deterministic CBOR data item. Protocol, payload schema, and container versions are independent. JSON is a secondary inspection/interchange representation, not the binary license format.
 - **Strict and bounded:** parsers reject malformed, ambiguous, oversized, deeply nested, duplicate, or unsupported structures before expensive cryptographic work.
 - **DRY:** one schema/validation source, shared canonicalization, shared bounds, shared signature adapters, and consistent error mapping.
 - **Test-first security:** every protocol and verification feature receives unit, negative, adversarial, and security-focused tests.
@@ -57,7 +57,7 @@ Device binding should primarily use a device-specific keypair and proof of posse
 
 ## 4. Proposed public surface
 
-The following names are design targets, not frozen API contracts. The public API should distinguish an unsigned issuance draft, an issued license document, issuer-side operations, standalone verification, and application-side runtime integration.
+The following Phase 1 classes and TypeScript contracts are scaffolded and exported. Their public signatures are the implementation baseline; protocol behavior and concrete crypto/codec operations remain gated by later phases. The public API distinguishes unsigned drafts, issued documents, issuer/recipient operations, standalone verification, and application-side runtime integration.
 
 - **MajikLicenseDraft:** validated but unsigned issuance input. It is not an issued license and must not be treated as authorization.
 - **MajikLicense:** immutable issued-document model carrying the license payload and proof bundle. Parsing it does not establish authenticity; verification remains a separate operation.
@@ -145,7 +145,41 @@ create() should construct the runtime and its configuration without silently per
 
 protect() may check a required entitlement and run a callback only when the local validation policy passes. The wrapper should preserve callback argument types and return a promise, and should use bounded verification caching/leases so expensive signature verification or attestation is not repeated unnecessarily. The SDK must explicitly warn that callers can patch out a local guard or call an unwrapped implementation directly. High-value server operations need server-side authorization.
 
-## 6. Cryptographic and payload baseline
+## 6. CLI integration
+
+MajikLicense ships a Commander-based CLI using the same service facades, factories, protocol handlers, and adapters as the TypeScript library. The CLI is an alternate interface to the SDK, not a second licensing implementation.
+
+Package binaries:
+
+- `mjklic`
+- `majik-license`
+
+The command surface is:
+
+| Command | Purpose | Delivery phase |
+|---|---|---|
+| `mjklic draft validate <input>` | Validate an unsigned JSON draft without issuing it | Phase 1 scaffold |
+| `mjklic issue <draft> --issuer-key <path> --output <file>` | Create an issuer-signed pending license | Phase 3 |
+| `mjklic accept <pending> --subject <id> --key <path> --output <file>` | Locally sign recipient acceptance | Phase 3 |
+| `mjklic collect <current-pending> <response> --output <file>` | Validate and merge a recipient response | Phase 3 |
+| `mjklic finalize <pending> --issuer-key <path> --output <file>` | Revalidate, seal, and attest | Phase 3 |
+| `mjklic inspect <file>` | Parse and display CBOR-based license data | Phase 2 |
+| `mjklic verify <file> --trust-store <path>` | Verify issuer trust, signatures, validity, and policy | Phase 4 |
+| `mjklic entitlements <file> --trust-store <path> [--subject <id>]` | Display effective entitlements after verification against independent issuer trust | Phase 4 |
+
+The Phase 1 scaffold implements `draft validate` and registers the other commands with injectable handlers. Commands whose underlying operation belongs to a later phase return a typed `PHASE_NOT_IMPLEMENTED` result instead of implying that the operation succeeded.
+
+Security requirements:
+
+- CLI handlers call the same SDK facades as programmatic consumers.
+- `.mjklic` file input/output is CBOR-based; JSON is used for draft input and human-readable output only.
+- Private-key bytes, mnemonics, recovery phrases, and passphrases MUST NOT be accepted as command-line arguments.
+- Issuer trust stores contain independently provisioned public trust data; a license file never establishes its own issuer trust.
+- Local key operations use Majik Key key handles/providers. The CLI must not export private-key bytes to pass them between commands.
+- CLI output must not claim verification or activation unless the corresponding verifier has completed successfully.
+
+The intended CLI workflow and implementation status are documented in [docs/CLI.md](docs/CLI.md).
+## 7. Cryptographic and payload baseline
 
 - Use Majik Signature V2 as the signature engine through an adapter; do not duplicate signature algorithms, signature verification, expiry handling, or envelope sealing.
 - Resolve selectable signature algorithms dynamically from Majik Signature's signature-handler registry. Default to Hybrid Standard (Ed25519 + ML-DSA-87); allow issuer-selected non-empty combinations of supported signature-purpose algorithms, with explicit opt-in for experimental algorithms.
@@ -167,18 +201,19 @@ protect() may check a required entitlement and run a callback only when the loca
 - Finalize licenses only after acceptance policy satisfaction, seal the proof envelope, sign the separate finalization statement with the issuer, and require both a valid seal and valid finalization attestation before treating a license as final.
 - Define offline verification and revocation freshness as explicit policy choices, not implicit booleans.
 
-## 7. Serialization baseline
+## 8. Serialization baseline
 
-- JSON representation: readable, versioned, strictly parsed, and safe to round-trip.
-- Keep MJKLIC protocol version, payload schema version, container version, and Majik Signature envelope/profile version as separate fields with separate compatibility rules.
-- Dispatch to exactly one version-specific parser/handler from declared version information; reject unknown versions and never retry a failed parse or verification as another protocol.
-- CBOR representation: deterministic/canonical CBOR; preferred `.mjklic` binary representation.
-- JSON and CBOR must map to the same normalized payload and the same canonical signed bytes.
-- The signature must authenticate the canonical payload, not the incidental whitespace or property order of an outer JSON rendering.
-- Duplicate keys, invalid encodings, trailing bytes, unrecognized critical fields, and unsupported container versions must be rejected.
-- Binary fields in JSON must use one defined canonical encoding (for example, canonical Base64url without padding) and be validated strictly.
+- **Normative binary format:** V1 `.mjklic` is exactly one top-level CBOR document item. It has no ZIP wrapper, JSON-text wrapper, external magic prefix, or additional container framing.
+- **Deterministic profile:** use RFC 8949 core deterministic encoding requirements: preferred serialization, definite-length items, and map-key ordering by bytewise lexicographic order of deterministic key encodings.
+- **Map keys and data model:** map keys are text strings only. MJKLIC V1 numeric claims are safe integers; floating-point values are not part of the license data model. Tags are not used.
+- **Strict decoding:** reject duplicate map keys, tags, indefinite-length items, malformed encodings, trailing bytes, unsupported versions, and unrecognized critical fields.
+- Keep MJKLIC protocol version, payload schema version, container version, and Majik Signature envelope/profile version as separate declarations.
+- JSON is a secondary strict interchange/inspection representation. It must normalize to the same model and signed payload bytes, but JSON text is never embedded in a `.mjklic` file.
+- `toCBOR()` and `toBytes()` return the same bytes for V1; `parseCBOR()` and `parse(..., { format: "mjklic" })` read the same top-level item.
+- Binary key/signature fields use CBOR byte strings in the wire mapping and canonical unpadded Base64url in JSON-facing normalized values; the exact Majik Signature V2 field mapping is a Phase 2 codec task.
+- The concrete `cbor-x` integration must be proven against independent RFC 8949 core-deterministic vectors. The package encoder is an implementation detail, not the normative definition.
 
-## 8. Quality and security baseline
+## 9. Quality and security baseline
 
 - TypeScript strict mode and public API types.
 - Vitest as the mandatory unit-test framework.
@@ -189,18 +224,20 @@ protect() may check a required entitlement and run a callback only when the loca
 - Fuzz/property-based testing to be evaluated for parser and canonicalization hardening.
 - Security review of trust assumptions, secret handling, algorithm agility/experimental opt-in, expiry, sealing/finalization, key rotation, revocation, device binding, and local enforcement limitations before stable release.
 
-## 9. Scope boundaries
+## 10. Scope boundaries
 
 The core SDK should not operate an account database, payment system, activation backend, telemetry service, identity provider, hardware-attestation backend, or global revocation service. It may define interfaces/adapters for these services. Reference server components may be considered separately after the core protocol stabilizes.
 
-## 10. Definition of done for the design phase
+## 11. Definition of done for the Phase 1 scaffold
 
 **Phase 0 result:** Complete. See [the Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) and [contributor guide](CONTRIBUTING.md). This closes the repository/design-baseline phase only; the MJKLIC V1 draft and proposed API remain subject to Phase 1 contract work, Phase 2 wire/conformance work, and the later implementation/security gates.
 
 
-- Architecture, API responsibilities, trust model, and threat model are documented.
-- `MJKLIC_SPEC.md` defines the draft payload, signature semantics, JSON/CBOR representation, extension behavior, versioning, bounds, and verification requirements.
-- Open decisions are tracked explicitly rather than silently assumed.
-- Roadmap and development/security checklist are established.
-- PR template requires tests, security considerations, and compatibility review.
-- No runtime implementation or CI workflow is introduced in this initial documentation-only phase.
+- Domain and protocol types, immutable document/draft models, factory boundaries, error taxonomy, hard input limits, and validation contracts are scaffolded under `src/`.
+- Issuer, recipient, verifier, runtime, Majik Key, Majik Signature, device, and revocation responsibilities have explicit classes or typed ports.
+- The V1 protocol handler, strict dispatcher, payload/document validators, proof types, and wire interfaces are present.
+- The normative V1 `.mjklic` representation is one RFC 8949 core-deterministic CBOR item; the concrete codec and interoperability vectors remain Phase 2.
+- Commander CLI entrypoints, injectable command handlers, package binaries, CLI type contracts, and Vitest command tests are present. Only draft validation is operational in this scaffold.
+- Vitest unit, facade, type-contract, and CLI test suites are added. Actual execution results must be recorded by the contributor running them; this PR does not claim they passed.
+- Package metadata, exports, scripts, Node runtime baseline, and CLI binaries are defined.
+- No CI workflow is introduced.

@@ -1,0 +1,75 @@
+# MajikLicense CLI
+
+MajikLicense provides a Commander-based command-line interface alongside its TypeScript API. The CLI is an alternate entrypoint to the same library services and adapters, not a separate licensing implementation.
+
+## Executables
+
+The package publishes two aliases for the same CLI:
+
+- `mjklic`
+- `majik-license`
+
+Start with:
+
+```sh
+npx mjklic --help
+npx mjklic --version
+```
+
+## Command surface and phase status
+
+### Draft validation
+
+```sh
+mjklic draft validate ./license-draft.json
+mjklic draft validate ./license-draft.json --json
+```
+
+**Phase 1 operational command.** Reads an unsigned JSON draft, validates it through `MajikLicenseFactory.createDraft()`, and prints a bounded summary. It does not issue a license, sign claims, or prove an issuer's authority. The Phase 2 strict JSON parser will enforce duplicate object key rejection before this command is used as an interoperable signing input.
+
+### Issuance and recipient acceptance
+
+```sh
+mjklic issue ./license-draft.json --issuer-key ./issuer-key-ref --output ./pending.mjklic
+mjklic accept ./pending.mjklic --subject subject-123 --key ./recipient-key-ref --output ./accepted.mjklic
+mjklic collect ./pending.mjklic ./accepted.mjklic --output ./collected.mjklic
+mjklic finalize ./collected.mjklic --issuer-key ./issuer-key-ref --output ./final.mjklic
+```
+
+**Phase 3 command contracts.** The options and injectable handlers are scaffolded. Their signing, acceptance, response collection, revalidation, envelope sealing and finalization-attestation operations are not yet implemented. In the current Phase 1 build these commands return `PHASE_NOT_IMPLEMENTED`, not success.
+
+### Inspection and verification
+
+```sh
+mjklic inspect ./final.mjklic
+mjklic inspect ./final.mjklic --json
+mjklic verify ./final.mjklic --trust-store ./publisher-trust.json --audience com.publisher.desktop
+mjklic entitlements ./final.mjklic --trust-store ./publisher-trust.json --audience com.publisher.desktop --subject subject-123
+```
+
+- `inspect` is a **Phase 2** command contract. It will parse CBOR and display untrusted document claims; inspection is not verification.
+- `verify` is a **Phase 4** command contract. It requires an independently provisioned trust store and expected application context.
+- `entitlements` is a **Phase 4** command contract. It requires the same independent issuer trust configuration and must display entitlements only after successful verification.
+
+These commands are currently registered but return `PHASE_NOT_IMPLEMENTED`.
+
+## Output and exit behavior
+
+- Pass `--json` for machine-readable command results where the command exposes the option.
+- A successful operation sets exit code `0`.
+- A command operation failure sets exit code `1`.
+- Commander usage/argument errors set exit code `2`.
+- An unimplemented command returns a typed `PHASE_NOT_IMPLEMENTED` failure; it never prints a success message or creates an output file.
+
+The CLI's program factory and runner are exported from `majik-license/cli`. Tests use injected command handlers so routing and required options can be checked without spawning subprocesses or using real signing credentials.
+
+## Security rules
+
+- CLI commands must call the library's factory, issuer, recipient, verifier, and runtime services. They must not implement separate licensing or cryptographic logic.
+- The `.mjklic` file is CBOR-based: V1 is one RFC 8949 core-deterministic CBOR item. JSON is a secondary interchange/inspection format and an input format for unsigned drafts.
+- `--issuer-key` and `--key` identify a local Majik Key key handle/provider or encrypted local key reference. They are not passphrase or private-key-byte arguments.
+- Never put private keys, raw key bytes, seeds, mnemonics, passphrases, recovery phrases, or unlocked key exports in shell history or process arguments.
+- The license file cannot establish its own issuer trust. Verification and entitlement commands require independently provisioned public trust.
+- Inspection must clearly mark parsed data as untrusted until verification succeeds.
+- No command may claim activation, validity, or successful verification unless the corresponding service operation has actually completed.
+

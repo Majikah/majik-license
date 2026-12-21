@@ -6,7 +6,7 @@
 **Proposed current protocol:** MJKLIC V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 0 design baseline reviewed; not stable. Wire details, parser behavior, and test vectors remain open.
+**Status:** Phase 1 API/domain scaffold established; V1 selects RFC 8949 core-deterministic CBOR as its normative binary profile. Concrete codec mapping, parser conformance, and test vectors remain open; the specification is not stable.
 
 ## 1. Purpose and scope
 
@@ -44,12 +44,12 @@ interface MjklicDocumentV1 {
   format: "MJKLIC";
   protocolVersion: 1;
   containerVersion: 1;
-  payload: MajikLicensePayloadV1; // schemaVersion: 1
+  payload: MajikLicensePayloadV1; // schema: MJKLIC-PAYLOAD, schemaVersion: 1
   proofs: LicenseProofBundleV1;
 }
 ```
 
-The `payload` contains the immutable licensing claims. `proofs` contain the cryptographic signature envelope and protocol-defined authenticated evidence. MJKLIC V1 uses Majik Signature V2's algorithm-agile multi-signature envelope through the Majik Signature adapter. The version fields are deliberately separate: `protocolVersion` selects MJKLIC V1 processing/security semantics; `payload.schemaVersion` selects the logical payload structure; `containerVersion` selects the outer file framing/encoding; and the embedded Majik Signature protocol/profile version selects the signature-envelope representation and processing rules. Exact MJKLIC framing is to be frozen only after implementation-independent review and test vectors.
+The `payload` contains the immutable licensing claims. `proofs` contain the cryptographic signature envelope and protocol-defined authenticated evidence. MJKLIC V1 uses Majik Signature V2's algorithm-agile multi-signature envelope through the Majik Signature adapter. The version fields are deliberately separate: `protocolVersion` selects MJKLIC V1 processing/security semantics; `payload.schemaVersion` selects the logical payload structure; `containerVersion` selects the outer file framing/encoding; and the embedded Majik Signature protocol/profile version selects the signature-envelope representation and processing rules. V1's normative binary representation is defined in §8; the concrete codec and conformance implementation remain Phase 2 work.
 
 ### 3.1 Private-key exclusion — mandatory
 
@@ -76,7 +76,7 @@ Conceptual proof-bundle shape:
 interface LicenseProofBundleV1 {
   signatureEnvelope: MajikSignatureEnvelopeV2;
   // Absent while pending; required on every finalized license.
-  finalization?: FinalizationAttestationV1;
+  finalizationAttestation?: FinalizationAttestationV1;
 }
 ~~~
 
@@ -88,99 +88,100 @@ The seal is an integrity commitment over the current signature-envelope state; i
 
 ## 4. Proposed payload schema
 
-The following is a logical schema, not yet the final wire schema:
+The Phase 1 TypeScript scaffold defines the following normalized V1 payload shape. It is the logical data model used by the validators and public API. The Phase 2 wire mapper converts only schema-defined binary fields to CBOR byte strings.
 
 ```typescript
 interface MajikLicensePayloadV1 {
   schema: "MJKLIC-PAYLOAD";
   schemaVersion: 1;
-
   licenseId: string;
-
   issuer: {
     issuerId: string;
     keyId: string;
+    signerId: string;
+    displayName?: string;
   };
-
   audience: string[];
+  subjects: LicenseSubjectV1[];
+  entitlements: EntitlementGrantV1[];
+  constraints?: LicenseConstraintV1[];
+  validity: { issuedAt: string; notBefore?: string; expiresAt?: string };
+  acceptancePolicy: RecipientAcceptancePolicyV1;
+  subjectProofPolicy?: SubjectProofPolicyV1;
+  deviceBindingPolicy?: DeviceBindingPolicyV1;
+  revocation?: { revocationId: string; statusUrl?: string };
+  relationships?: LicenseRelationshipV1[];
+  extensions?: LicenseExtensionV1[];
+}
 
-  subjects: Array<{
-    subjectId: string;
-    identity: {
-      type: string;
-      value: string;
-    };
-    role?: string;
-    /** Fingerprint of the one issuer-enrolled key binding authorized to accept this license. */
-    acceptanceKeyBindingFingerprint?: string;
-    keyBindings?: Array<{
-      provider: "majik-key" | "external";
-      keyFingerprint: string;
-      publicKeys?: Array<{
-        keyId: string;
-        algorithmId: string;
-        publicKey: string; // canonical Base64url; public material only
-      }>;
-      enrollmentProof?: {
-        method: "signature";
-        profileId: string;
-        verifiedAt: string;
-      };
+interface LicenseSubjectV1 {
+  subjectId: string;
+  identity?: { type: string; value: string };
+  keyBindings?: Array<{
+    fingerprint: string;
+    keys: Array<{
+      keyId: string;
+      algorithmId: string;
+      encoding: "base64url";
+      publicKey: string;
     }>;
-    entitlements?: EntitlementSetV1;
-    constraints?: LicenseConstraintsV1;
+    enrolledAt?: string;
+    enrollmentProofId?: string;
   }>;
-
-  entitlements: EntitlementSetV1;
-  constraints?: LicenseConstraintsV1;
-
-  validity: {
-    issuedAt: string;
-    notBefore?: string;
-    expiresAt?: string;
-  };
-
-  acceptancePolicy: {
-    mode: "none" | "all" | "threshold";
-    threshold?: number;
-  };
-
-  subjectProofPolicy?: {
-    mode: "none" | "activation" | "each-session";
-    method: "signature";
-    requiredKeyIds?: string[];
-  };
-
-  devicePolicy?: {
-    mode: "none" | "account" | "device" | "account-and-device";
-    maxDevices?: number;
-    requireDeviceProof?: boolean;
-  };
-
-  revocation?: {
-    revocationId: string;
-    statusReference?: string;
-  };
-
-  extensions?: Record<string, unknown>;
+  acceptanceKeyBindingFingerprint?: string;
+  entitlements?: EntitlementGrantV1[];
+  metadata?: Record<string, JsonValue>;
 }
 
-interface EntitlementSetV1 {
-  features?: string[];
-  tier?: string;
-  quantities?: Record<string, number>;
-  licenseType?: string;
-  [providerNamespacedExtension: string]: unknown;
+type EntitlementScopeV1 =
+  | { kind: "license" }
+  | { kind: "subject"; subjectId: string };
+
+interface EntitlementGrantV1 {
+  name: string;
+  scope: EntitlementScopeV1;
+  value?: JsonValue;
+  quantity?: number;
+  unit?: string;
 }
 
-interface LicenseConstraintsV1 {
-  maxUsers?: number;
-  maxDevices?: number;
-  productVersionRange?: string;
-  deployment?: string[];
-  [providerNamespacedExtension: string]: unknown;
+type LicenseConstraintV1 =
+  | { type: "max-devices"; maximum: number; subjectId?: string }
+  | { type: "minimum-version"; version: string }
+  | { type: "maximum-version"; version: string }
+  | { type: "region-allowlist"; regions: string[] }
+  | { type: "custom"; namespace: string; value: JsonValue };
+
+type RecipientAcceptancePolicyV1 =
+  | { mode: "none" }
+  | { mode: "all" }
+  | { mode: "threshold"; threshold: number };
+
+type SubjectProofPolicyV1 =
+  | { mode: "none" }
+  | { mode: "enrollment" }
+  | { mode: "activation" }
+  | { mode: "session"; maxAgeSeconds: number };
+
+type DeviceBindingPolicyV1 =
+  | { mode: "none" }
+  | { mode: "registered-key"; required: true; allowedFingerprints?: string[] };
+
+type LicenseRelationshipV1 =
+  | { kind: "supersedes"; licenseId: string; reason?: string }
+  | { kind: "revokes"; licenseId: string; reason?: string };
+
+interface LicenseExtensionV1 {
+  namespace: string;
+  critical: boolean;
+  value: JsonValue;
 }
+
+type JsonPrimitive = string | number | boolean | null;
+type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 ```
+
+The implementation enforces safe-integer-only numeric values in payloads and JSON metadata. Floating-point values are rejected. Public keys use unpadded Base64url in the normalized model; the CBOR wire mapper converts only schema-defined public-key/signature fields to CBOR byte strings. Secret/private key bytes are never valid values.
 
 ### 4.1 Issuer
 
@@ -387,31 +388,67 @@ Subject proof signatures use the Majik Signature adapter with an explicitly requ
 
 ## 7. JSON representation
 
-JSON is the human-inspectable interchange representation. It must:
+JSON is a secondary human-inspectable interchange representation. It is **not** the normative `.mjklic` binary format and is never embedded as JSON text inside a license file.
 
-- Include an explicit format marker and container/schema versions.
-- Use strict field types and canonical encodings for byte strings.
-- Reject duplicate object keys before values are normalized.
-- Reject accessors, inherited security-relevant properties, sparse arrays, and unexpected object shapes when accepting live JavaScript objects.
+It must:
+
+- Include explicit `format`, `protocolVersion`, `containerVersion`, `payload.schema`, and `payload.schemaVersion` markers.
+- Use strict field types and canonical unpadded Base64url for binary values in JSON-facing normalized representations.
+- Reject duplicate object keys before normalization.
+- Reject accessors, inherited security-relevant properties, sparse/custom arrays, symbol keys, non-finite values, and unexpected live JavaScript object shapes.
 - Reject unsupported critical fields and invalid field combinations.
-- Normalize to the same canonical payload as CBOR.
+- Normalize to the same typed document and canonical signed payload bytes as CBOR.
 
-Pretty-printing and key ordering are not signed. The normalized canonical payload is signed, not the raw JSON text.
+Pretty-printing, whitespace, and JSON object property order are not signed. The canonical payload representation selected by the protocol handler is signed, not raw JSON text. The strict JSON decoder port requires duplicate-key and prototype-sensitive-key rejection; its concrete implementation is a Phase 2 task.
 
 ## 8. CBOR and `.mjklic` representation
 
-CBOR is the preferred binary representation. The container must use deterministic encoding for the signed payload and have explicit format/container version markers. The final specification must define:
+### 8.1 Normative binary representation
 
-- How the declared `protocolVersion`, `payload.schemaVersion`, and `containerVersion` are encoded and validated.
-- Whether a magic prefix is used before the CBOR item.
-- Integer/map keys or text keys and their canonical ordering.
-- Definite-length/indefinite-length rules.
-- Duplicate map-key behavior (reject).
-- Trailing bytes behavior (reject).
-- Embedded signature-envelope representation.
-- Maximum total size and per-section limits.
+MJKLIC V1 uses **RFC 8949 core deterministic CBOR** as its normative binary representation. A `.mjklic` file is exactly one top-level CBOR data item representing the `MjklicDocumentV1` map:
 
-The initial implementation should not guess container semantics at runtime. Unknown versions and ambiguous formats must fail with typed errors.
+```typescript
+interface MjklicDocumentV1 {
+  format: "MJKLIC";
+  protocolVersion: 1;
+  containerVersion: 1;
+  payload: MajikLicensePayloadV1;
+  proofs: LicenseProofBundleV1;
+}
+```
+
+V1 does not add a ZIP wrapper, JSON-text wrapper, external magic prefix, compression layer, or additional framing bytes. The top-level `format`, `protocolVersion`, and `containerVersion` fields identify the document model. V1 implementations MUST NOT infer or auto-detect alternate wrappers.
+
+### 8.2 Deterministic encoding profile
+
+The encoding MUST follow RFC 8949 Section 4.2.1 core deterministic encoding requirements:
+
+- Preferred serialization MUST be used.
+- Indefinite-length byte strings, text strings, arrays, and maps MUST NOT appear.
+- Every map MUST use bytewise lexicographic ordering of each key's deterministic CBOR encoding.
+- MJKLIC map keys are text strings only. Duplicate map keys MUST be rejected.
+- CBOR tags are not used by MJKLIC V1 and MUST be rejected.
+- The document MUST contain exactly one complete CBOR data item. Trailing bytes or concatenated data items MUST be rejected.
+- The MJKLIC claim model uses finite safe integers for numeric claims and metadata; floating-point values are not permitted in V1.
+- Byte strings are permitted only for protocol fields explicitly defined as public binary material, such as public-key and signature bytes in the Majik Signature V2 wire mapping. They MUST NOT contain secret/private key material.
+
+This profile selects RFC 8949 **core deterministic** ordering, not the older length-first ordering. The concrete encoder/decoder implementation is not itself normative; it must prove conformance to this profile.
+
+Normative reference: [RFC 8949, Sections 4.2.1 and 5.6](https://www.rfc-editor.org/rfc/rfc8949.html#section-4.2.1).
+
+### 8.3 Document and signature mapping
+
+The normalized TypeScript model uses canonical unpadded Base64url strings for public-key and signature bytes when exposed through JSON-oriented APIs. The Phase 2 CBOR wire mapper converts only schema-defined binary fields to CBOR byte strings and restores canonical normalized values when decoding. It MUST NOT recursively convert arbitrary application metadata strings to byte strings.
+
+The exact Majik Signature V2 envelope/policy/signature JSON-to-CBOR field mapping is a Phase 2 codec/conformance task. That mapping MUST preserve signer roles, algorithm policy, signature components, expiry, seal, and finalization-attestation semantics. No field may be dropped or inferred from array position.
+
+### 8.4 Parsing and version dispatch
+
+`parseCBOR(bytes)` parses the normative CBOR document. `parse(bytes, { format: "mjklic" })` reads the same V1 byte sequence and applies the container-version dispatcher. `parse(bytes, { format: "cbor" })` is an explicit alias for the same V1 CBOR representation. `toCBOR()` and `toBytes()` return identical bytes for MJKLIC V1.
+
+All decoders MUST enforce input-size/depth/count limits before expensive cryptographic work. Unknown protocol, payload-schema, or container versions fail closed. A selected-version parser failure is final; it MUST NOT retry under another protocol or container version.
+
+The package uses `cbor-x` as the intended Phase 2 implementation dependency. Its defaults alone are not normative: the adapter MUST explicitly enforce this profile, including duplicate-map-key rejection and trailing-data rejection, and pass independent RFC 8949 vectors.
 
 ## 9. Factory, parsing, and serialization contract
 
@@ -442,7 +479,7 @@ Method semantics:
 - parseCBOR(bytes) accepts a deterministic CBOR document representation.
 - parse(bytes, { format }) parses binary input using an explicit "cbor" or "mjklic" format when detection is not unambiguous.
 - toJSON() returns a JSON-compatible object; stringifyJSON() returns JSON text.
-- toCBOR() emits the deterministic CBOR document representation; toBytes() emits the complete versioned .mjklic container representation. The final framing decision determines whether these byte sequences differ.
+- toCBOR() and toBytes() emit identical bytes for MJKLIC V1 because V1 is exactly one top-level deterministic CBOR item with no additional framing.
 
 The factory owns the shared validation and codec path. Any convenience entry points added to other classes must delegate to it rather than implementing separate parsers or serializers. Parsing guarantees structural validity only; it must not report a license as authentic or active until verification has completed.
 
@@ -486,6 +523,7 @@ All parsers must enforce limits before expensive work. Initial proposed hard cei
 | Entitlement entries per collection | 4,096 |
 | Metadata string | 16 KiB UTF-8 |
 | Nesting depth | 16 |
+| Aggregate JSON/document data nodes | 100,000 |
 | Extension namespace entries | 64 |
 
 Application-configured limits may be stricter. They must not silently raise protocol hard ceilings. Exact numeric values remain draft until measured and implemented. Parsers must also reject duplicate IDs, duplicate signer proofs, malformed base encodings, trailing CBOR data, invalid dates, impossible intervals, and unsupported required algorithms.
@@ -546,8 +584,7 @@ The following questions were reviewed during Phase 0 and assigned to later roadm
 
 | Open decision | Roadmap gate | Phase 0 disposition |
 |---|---|---|
-| Final .mjklic magic bytes, framing, and container wire layout | Phase 2 | Defer until bounded codec and interoperability design. |
-| Exact deterministic CBOR profile and JSON duplicate-key parser strategy | Phase 2 | Defer until canonicalization and parser design. |
+| Concrete V1 CBOR codec configuration, signature-envelope byte-string mapping, strict JSON duplicate-key parser implementation, and independent conformance vectors | Phase 2 | The profile is selected in §8: RFC 8949 core deterministic, one top-level item, no external framing, text map keys, no tags/indefinite lengths, and strict duplicate/trailing-data rejection. Implementation proof is deferred. |
 | Final issuer algorithm-selection option, experimental opt-in API, and dependency capability snapshot/pin | Phase 1, implemented in Phase 3 | The exact algorithm policy is agreed; public option and dependency pin are deferred. |
 | Exact MJKLIC dispatch fields and wire representation | Phase 2 | Independent version dimensions and fail-closed behavior are agreed; bytes/layout are deferred. |
 | Final subject-key binding fields, embedded-key versus resolver policy, and enrollment attestation | Phase 1 and Phase 2 | Trust boundary is agreed; schema and wire mapping are deferred. |
@@ -561,6 +598,6 @@ The following questions were reviewed during Phase 0 and assigned to later roadm
 | Stable media type registration and ownership process | Phase 7 | Proposed media type remains provisional. |
 | Supported runtime matrix and dependency compatibility targets | Phase 1 | Requires dependency/runtime capability review; not guessed in Phase 0. |
 
-The pending/ready/finalized lifecycle, issuer-only finalization, and post-issuance recipient-response collection are no longer open design-responsibility questions; they are specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md). Their exact TypeScript contracts remain Phase 1 work.
+The pending/ready/finalized lifecycle, issuer-only finalization, and post-issuance recipient-response collection are specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md). Their public TypeScript facades and dependency-injected ports are scaffolded in Phase 1; concrete cryptographic orchestration remains Phase 3.
 
 These deferred decisions must be resolved before the corresponding implementation/release gate. They do not change the Phase 0 trust boundaries or permit weaker fallback behavior.

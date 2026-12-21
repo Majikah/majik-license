@@ -1,6 +1,6 @@
 # MajikLicense Architecture and API Design
 
-**Status:** Proposed architecture — not yet implemented.
+**Status:** Phase 1 source/API scaffold implemented. Concrete deterministic-CBOR encoding and cryptographic issue/accept/finalize/verify operations remain in Phases 2–4.
 
 ## 1. Layered architecture
 
@@ -69,8 +69,8 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `protocol/protocol-handler.ts` | Version-neutral typed handler contract and shared named-input interfaces | Version-specific payload/wire semantics |
 | `protocol/dispatch.ts` | Inspect declared versions and select exactly one supported handler | Parser retries or downgrade fallback |
 | `protocol/vN` | Version-owned payload types, handler, validator, canonicalization rules, proofs, and wire mapping | Rewriting historical protocol semantics in shared core |
-| `serialization/json` | Strict JSON decode/encode | Signature policy decisions |
-| `serialization/cbor` | Bounded CBOR decode/deterministic encode | Issuer trust decisions |
+| `serialization/json` | Strict JSON codec port for secondary interchange/inspection | Duplicate-key-safe concrete parser implementation (Phase 2) |
+| `core/cbor` and `format/mjklic` | Explicit RFC 8949 core-deterministic CBOR codec port and V1 single-item document boundary | Concrete `cbor-x` codec and conformance (Phase 2); no trust decisions |
 | `format/mjklic` | File/container framing and version dispatch | Business entitlement policy |
 | `issuer` | Issuance workflow, issuer-first algorithm selection, recipient-signature workflow, finalization and sealing | Client-side license enforcement or private-key export |
 | `verifier` | Trust, exact algorithm-set/signature verification, signed expiry, envelope-seal integrity, policy and validity evaluation | Trusting embedded keys by default or treating a seal as a signer signature |
@@ -345,53 +345,91 @@ Use a base `MajikLicenseError` with stable `code`, `category`, and safe context.
 
 Malformed untrusted data should not leak raw secret material, enormous input fragments, or sensitive subject data into messages/logging. Verification APIs should distinguish expected invalidity from unexpected programmer/runtime failures.
 
-## 9. Suggested source layout (future implementation)
+## 9. Phase 1 source layout
+
+This is the implemented Phase 1 scaffold. Protocol-specific validation and canonicalization remain isolated within their version handler. The directories below are real source boundaries; a file marked as a port is an explicit dependency-injection contract, not a claim that its external implementation is already present.
 
 ```text
 src/
-  core/
-    model/
-    schema/
-    validation/
-    canonical/
-    errors/
-    limits/
-    cbor/
-    json/
-  protocol/
-    protocol-handler.ts
-    dispatch.ts
-    v1/
-      handler.ts
-      types.ts
-      payload.ts
-      validator.ts
-      canonical.ts
-      proofs.ts
-      wire.ts
-    # v2/ is introduced only with a separately specified protocol generation
-  format/
-    mjklic/
-  factory/
-  issuer/
-  verifier/
-  device/
-  revocation/
-  runtime/
   adapters/
-    majik-key/
-    majik-signature/
-    # majik-envelope/ is optional and only for a future decryption-possession policy
-  index.ts
+    majik-key/                 # public key identity and local key-handle signing port
+    majik-signature/           # algorithm resolution, sign/append/verify/seal port
+  cli-core/                    # Commander program, injectable handlers, safe I/O/output
+  cli.ts                       # executable bootstrap for both package binaries
+  core/
+    cbor/                      # RFC 8949 core-deterministic codec contract/options
+    errors/                    # base SDK error and typed subclasses
+    limits.ts                  # protocol hard ceilings and stricter caller limits
+    model/                     # immutable draft/document and lifecycle models
+    schema/                    # version descriptors and V1 schema constants
+    types/                     # issuer, subject, entitlement, proof, policy and document types
+    validation/                # safe object guards and V1 payload/document validators
+  device/                      # device proof provider/verifier contracts
+  factory/                     # shared validated draft/document construction and parse facade
+  format/
+    mjklic/                    # V1 CBOR document/container boundary
+  issuer/                      # issuer issue/collect/finalize facade and operation port
+  protocol/
+    protocol-handler.ts        # version-neutral protocol contract
+    dispatch.ts                # strict version dispatcher; no fallback
+    v1/
+      canonical.ts             # V1 canonicalizer port and domain identifiers
+      handler.ts               # V1 handler
+      payload.ts
+      proofs.ts
+      types.ts
+      validator.ts
+      wire.ts                  # V1 wire mapping contract
+  recipient/                   # recipient acceptance facade and local key provider port
+  revocation/                  # revocation status/check provider contracts
+  runtime/                     # verifier-backed entitlement/protected-callback facade
+  serialization/
+    json/                      # strict secondary JSON codec contract
+  verifier/                    # detailed/boolean/throwing verification facade
+  majik-license.ts             # named public class exports
+  index.ts                     # package root exports
 
 test/
-  unit/
-  protocol/
-    v1/
-  serialization/
-  security/
-  adversarial/
-  fixtures/
+  cli/                         # Commander command-routing tests
+  fixtures/                    # reusable V1 documents and injected test codecs
+  unit/                        # validator, bounds, errors, facade, CBOR-port tests
+  type-contracts.test.ts       # compile-time public API assertions
 ```
 
-This is an initial logical layout, not a requirement to create empty implementation directories in the documentation PR.
+The scaffold intentionally does not create empty V2 protocol directories. V2 must be added only when its security semantics are designed. The V1 protocol directory owns its historical canonicalization and proof rules.
+
+## 10. CLI architecture and command surface
+
+The CLI is a first-class package interface implemented with Commander. It uses the same factory, issuer/recipient/verifier/runtime facades, protocol handlers, and adapters as programmatic consumers; it must not implement a second licensing stack.
+
+Package binaries:
+
+- `mjklic`
+- `majik-license`
+
+The command surface is:
+
+| Command | Current scaffold status | Owning implementation phase |
+|---|---|---|
+| `draft validate <input>` | Operational; validates unsigned JSON draft claims | Phase 1 |
+| `issue <draft> --issuer-key <ref> --output <file>` | Typed command handler, not implemented | Phase 3 |
+| `accept <pending> --subject <id> --key <ref> --output <file>` | Typed command handler, not implemented | Phase 3 |
+| `collect <current-pending> <response> --output <file>` | Typed command handler, not implemented | Phase 3 |
+| `finalize <pending> --issuer-key <ref> --output <file>` | Typed command handler, not implemented | Phase 3 |
+| `inspect <file>` | Typed command handler, not implemented | Phase 2 |
+| `verify <file> --trust-store <path>` | Typed command handler, not implemented | Phase 4 |
+| `entitlements <file> --trust-store <path>` | Typed command handler, not implemented | Phase 4 |
+
+`createProgram()` builds an injectable Commander tree for testing. `runProgram()` centralizes argument parsing and exit handling. Operations that belong to later phases return a typed `PHASE_NOT_IMPLEMENTED` result; they never print a success result before an operation exists.
+
+CLI security requirements:
+
+- The CLI delegates to library services; it must not duplicate schema validation, trust decisions, signature policy, or entitlement logic.
+- `.mjklic` input/output is deterministic CBOR. JSON is a secondary representation and is currently used as the unsigned-draft input format.
+- `inspect` may display untrusted parsed claims but must clearly distinguish inspection from verification.
+- `verify` and `entitlements` require independently provisioned issuer public-key trust; the license file cannot establish its own trust anchor.
+- Key options identify a local Majik Key provider/key handle or encrypted local key reference. Passphrases, raw private-key bytes, seeds, and recovery phrases must never be command-line arguments.
+- CLI JSON output is machine-readable only; it must not imply validity, activation, or successful verification unless those operations actually completed.
+- CLI tests route commands through injected handlers without spawning subprocesses or requiring real signing credentials.
+
+See [docs/CLI.md](CLI.md) for usage examples and implementation status.

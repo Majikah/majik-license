@@ -1,0 +1,19 @@
+export * from "./protocol-handler.js";
+export * from "./dispatch.js";
+
+export { MajikLicenseV1Handler } from "./v1/handler.js";
+export { createV1Payload } from "./v1/payload.js";
+export { validateV1Payload, validateV1Document } from "./v1/validator.js";
+export {
+  MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+  MJKLIC_V1_ACCEPTANCE_DOMAIN,
+  MJKLIC_V1_FINALIZATION_DOMAIN,
+} from "./v1/canonical.js";
+export {
+  RECIPIENT_ACCEPTANCE_PURPOSE,
+  FINALIZATION_PURPOSE,
+} from "./v1/proofs.js";
+export type {
+  MjklicV1WireDocument,
+  MjklicV1WireCodec,
+} from "./v1/wire.js";

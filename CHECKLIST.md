@@ -13,7 +13,7 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [x] Separate MJKLIC protocol, payload schema, container, and Majik Signature profile versions.
 - [x] Define the version-neutral protocol handler contract, strict dispatcher, and per-version source layout.
 - [x] Confirm that unknown versions fail closed and parse/verification failures never fall back to older versions.
-- [ ] Define supported runtimes and compatibility targets (Phase 1 dependency/runtime audit).
+- [x] Define the initial Node.js CLI/test baseline (Node >=22.12.0); the broader multi-runtime support matrix remains a Phase 7 release decision.
 - [x] Record unresolved design decisions and their downstream phase gates.
 - [x] Document the contributor workflow.
 - [x] Confirm that no CI workflow is introduced in Phase 0.
@@ -22,22 +22,30 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 
 ## Phase 1 — Domain model and API contracts
 
-- [ ] Issuer model and issuer key identifiers are explicit.
-- [ ] Audience/product identifier is distinct from issuer identity.
-- [ ] Single-subject licenses are supported.
-- [ ] Multi-subject licenses are supported with deterministic ordering and uniqueness rules.
-- [ ] Common and subject-scoped entitlements have unambiguous merge semantics.
-- [ ] Entitlements and constraints are generic and provider-neutral.
-- [ ] Recipient acceptance policy supports `none`, `all`, and threshold semantics or an explicitly approved alternative.
-- [ ] `MajikLicense` is an immutable validated model.
-- [ ] `MajikLicenseFactory` has one clear construction/parsing responsibility.
-- [ ] Issuer, recipient, verifier, and app integration APIs have separate responsibilities.
-- [ ] `MajikLicenseRecipient.accept()` verifies issuer authorization and signs a purpose-specific acceptance statement.
-- [ ] `MajikLicenseIssuer.collectAcceptance()` verifies and merges one new acceptance proof without trusting/replacing its current pending state.
-- [ ] `MajikLicenseIssuer.finalize()` independently revalidates all proofs and acceptance requirements before sealing.
-- [ ] Async cryptographic operations have accurately typed Promise-based APIs.
-- [ ] Detailed, boolean, and throwing verification behaviors are documented.
-- [ ] `protect()` semantics and bypass limitations are documented.
+- [x] Issuer model and issuer key identifiers are explicit.
+- [x] Audience/product identifier is distinct from issuer identity.
+- [x] Single-subject licenses are supported.
+- [x] Multi-subject licenses are supported with deterministic ordering and unique subject identifiers.
+- [x] License-scoped and subject-scoped entitlements are explicit; overlapping names are rejected until precedence semantics are formally approved.
+- [x] Entitlements and constraints are generic and provider-neutral.
+- [x] Recipient acceptance policy supports `none`, `all`, and threshold semantics.
+- [x] `MajikLicenseDraft` is a validated unsigned input; `MajikLicense` is an immutable issued-document model.
+- [x] `MajikLicenseFactory` has one validated construction and document-parsing responsibility.
+- [x] Issuer, recipient, verifier, and runtime facades expose separate dependency-injected operation ports.
+- [x] `MajikLicenseRecipient.accept()` rejects finalized/non-acceptance/unknown-subject cases before delegation to the local signing port.
+- [x] `MajikLicenseIssuer.collectAcceptance()` rejects finalized states and mismatched license IDs before delegation to issuer-side response verification/merge.
+- [x] `MajikLicenseIssuer.finalize()` exposes a separate issuer-controlled finalization boundary; full cryptographic revalidation belongs to the concrete issuer service implementation.
+- [x] Async operations have accurately typed Promise-based APIs.
+- [x] Detailed, boolean, and throwing verification behaviors are scaffolded.
+- [x] `protect()` preserves callback argument/result types and delegates authorization to verifier/entitlement checks.
+- [x] Typed error subclasses, stable codes/categories, verification issues, and result contracts are scaffolded.
+- [x] Version-neutral protocol handler, strict dispatcher, and V1 handler contracts are scaffolded.
+- [x] Protocol hard limits and stricter application-level overrides are scaffolded.
+- [x] Device proof and revocation-check ports are scaffolded.
+- [x] Signed `supersedes` / `revokes` relationship metadata is modeled and validated.
+- [x] Vitest validator, bounds, errors, document, dispatcher, CBOR-port, facade, CLI, and public type-contract test files are added.
+
+**Phase 1 implementation boundary:** the checked items mean the domain contracts, public facades, validators, module layout, and test suites are scaffolded. They do **not** mean cryptographic issue/accept/collect/finalize, concrete CBOR parsing/encoding, or production verification have been implemented; those remain Phase 2–4 work. Test files are added but have not been run as part of this PR.
 
 ## Cryptography and trust
 
@@ -79,19 +87,40 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Issuer key rotation, delegation, compromise, and revocation are specified.
 - [ ] Hybrid/post-quantum profile and dependency versions are recorded in test vectors and documentation.
 
+## CLI and package scaffold
+
+- [x] Use Commander with exported, injectable `createProgram()` and `runProgram()`.
+- [x] Provide `mjklic` and `majik-license` executable aliases.
+- [x] Register draft validation, issue, accept, collect, finalize, inspect, verify, and entitlements commands.
+- [x] Implement Phase 1 `draft validate` through the shared library draft validator.
+- [x] Define typed, injectable command handlers so each command delegates to the same SDK service layer.
+- [x] Keep passphrases, private-key bytes, seeds, and recovery material out of CLI arguments.
+- [x] Require future key operations to use local Majik Key providers/key handles.
+- [x] Update package description, keywords, repository URL, exports, binary aliases, and npm scripts.
+- [x] Set the initial Node.js CLI/test baseline to Node >=22.12.0.
+- [ ] Implement CBOR document inspection (`inspect`) (Phase 2).
+- [ ] Implement `issue`, `accept`, `collect`, and `finalize` (Phase 3).
+- [ ] Implement `verify` and `entitlements` (Phase 4).
+
 ## JSON, CBOR, and `.mjklic` serialization
 
-- [ ] JSON parser rejects duplicate keys and malformed types.
-- [ ] JSON live-object inputs reject dangerous inherited/accessor-backed structures.
-- [ ] CBOR parser rejects duplicate map keys, unsupported encodings, and trailing data.
-- [ ] CBOR encoding is deterministic for the signed payload.
-- [ ] JSON and CBOR map to identical normalized payloads and canonical signed bytes.
-- [ ] Byte-string encodings in JSON are canonical and strictly validated.
-- [ ] MJKLIC protocol, payload schema, container, and Majik Signature envelope/profile versions are independent and explicit.
-- [ ] Unknown critical fields/extensions fail closed.
-- [ ] Unknown optional extensions follow a documented preservation/canonicalization rule.
-- [ ] `.mjklic` framing and magic/version rules are documented and tested.
-- [ ] Parsing never implies authenticity or active-license status.
+- [x] Select RFC 8949 core deterministic CBOR as the normative V1 binary profile.
+- [x] Define V1 `.mjklic` as exactly one top-level CBOR data item with no ZIP, JSON wrapper, external magic prefix, or extra framing.
+- [x] Define text-only CBOR map keys and bytewise lexicographic ordering of deterministic key encodings.
+- [x] Define rejection of tags, indefinite-length items, duplicate map keys, and trailing bytes.
+- [x] Define safe-integer-only numeric claims (no floating-point values in the MJKLIC V1 claim model).
+- [x] Define `toCBOR()` and `toBytes()` as identical bytes for V1.
+- [x] Define JSON as secondary interchange/inspection; JSON is not embedded in `.mjklic`.
+- [x] Require explicit encoder/decoder port options for the selected deterministic-CBOR profile.
+- [x] Require the strict JSON decoder port to reject duplicate object keys and prototype-sensitive keys.
+- [ ] Implement/test the concrete `cbor-x` codec against independent deterministic-CBOR vectors (Phase 2).
+- [ ] Implement concrete strict JSON duplicate-key parsing and wire normalization (Phase 2).
+- [ ] Verify JSON and CBOR map to identical canonical signed payload bytes (Phase 2).
+- [ ] Verify schema-defined public-key/signature CBOR byte-string mappings and secret-material exclusion (Phase 2).
+- [x] Keep MJKLIC protocol, payload schema, container, and Majik Signature envelope/profile versions independent and explicit.
+- [ ] Test unknown critical fields/extensions and version dispatch against conformance vectors (Phase 2).
+- [ ] Test .mjklic encoding/decoding and strict parser behavior (Phase 2).
+- [x] Keep parsing distinct from authenticity and active-license status.
 
 ## Bounded input and graceful errors
 
@@ -128,8 +157,9 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 
 ## Unit tests — Vitest is mandatory
 
-- [ ] Vitest is configured as the unit-test runner when implementation begins.
-- [ ] Every public API has success and failure tests.
+- [x] Vitest is already configured as the unit-test runner.
+- [x] Initial public API facade, validation, limit, error, document, protocol-dispatch, CBOR-port, CLI, and type-contract test files are added.
+- [ ] Execute the full public API success/failure suite and record results before merge.
 - [ ] Factory creation validates all invariants.
 - [ ] JSON round-trip tests pass.
 - [ ] CBOR round-trip tests pass.
@@ -160,6 +190,10 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Revocation and offline-grace behavior tests pass.
 - [ ] Error codes and safe error context are asserted.
 
+- [ ] Run and record `npm run typecheck`.
+- [ ] Run and record `npm run typecheck:test`.
+- [ ] Run and record `npm test`.
+- [ ] Run and record `npm run build`.
 ## Adversarial and security-focused testing — release gate
 
 - [ ] Flip each security-relevant payload field and confirm signature failure.

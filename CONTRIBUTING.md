@@ -1,6 +1,6 @@
 # Contributing to MajikLicense
 
-MajikLicense is being developed through phase-gated design and implementation. The repository is provider-neutral: contributions must not assume that Majikah is the issuer or that a publisher uses a particular account, product, or entitlement system.
+MajikLicense is developed through phase-gated design and implementation. Phase 1 provides the typed library scaffold and Commander CLI contracts; concrete CBOR encoding/parsing and cryptographic operations remain in later phases. The repository is provider-neutral: contributions must not assume that Majikah is the issuer or that a publisher uses a particular account, product, or entitlement system.
 
 ## Before making a change
 
@@ -38,9 +38,9 @@ MajikLicense is being developed through phase-gated design and implementation. T
 
 ## Validation expectations
 
-Every pull request must state the validation actually performed. Examples include Markdown/link review, diff inspection, type checks, unit tests, adversarial tests, or interoperability vectors. Do not claim a test, build, cryptographic verification, or manual review was performed unless it was actually run.
+Every pull request must state the validation actually performed. Do not claim a test, build, cryptographic verification, or manual review was performed unless it was actually run. The package provides `npm run typecheck`, `npm run typecheck:test`, `npm test`, `npm run test:unit`, `npm run test:contracts`, `npm run test:cli`, and `npm run build`. This Phase 1 PR adds the initial test suites but does not claim they passed; execution results must be recorded by whoever runs them.
 
-For documentation-only changes, review consistency across the README, Master Plan, specification, architecture, lifecycle, threat model, roadmap, and checklist as applicable.
+For documentation-only changes, review consistency across the README, Master Plan, specification, architecture, lifecycle, threat model, roadmap, and checklist as applicable. For source changes, review exported declarations, TypeScript contracts, runtime compatibility, error behavior, and relevant Vitest coverage.
 
 ## CI policy
 
