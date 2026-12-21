@@ -128,12 +128,17 @@ respective roadmap phases. Passphrases and secret key bytes are never CLI argume
 
   program
     .command("entitlements <input>")
-    .description("Show entitlements after successful verification.")
+    .description("Show entitlements after successful verification against trusted issuer keys.")
+    .requiredOption("--trust-store <path>", "Trusted issuer public-key configuration; not sourced from the license.")
+    .option("--audience <id>", "Expected application/product audience.")
     .option("--subject <id>", "Subject whose effective entitlements should be listed.")
     .option("--json", "Print a machine-readable result.")
-    .action(async (inputPath: string, commandOptions: { subject?: string; json?: boolean }) => {
+    .action(async (inputPath: string, commandOptions: { trustStore: string; audience?: string; subject?: string; json?: boolean }) => {
       await execute(() => handlers.entitlements({
-        inputPath, subjectId: commandOptions.subject,
+        inputPath,
+        trustStorePath: commandOptions.trustStore,
+        audience: commandOptions.audience,
+        subjectId: commandOptions.subject,
       }), Boolean(commandOptions.json));
     });
 
