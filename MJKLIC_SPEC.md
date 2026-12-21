@@ -57,7 +57,7 @@ A `.mjklic` file MUST NOT contain private or secret key material of any kind. Th
 
 A file MAY contain public keys, public-key fingerprints, algorithm/key identifiers, issuer signatures, recipient signatures, and other public verification evidence. Public keys are not trusted merely because they are embedded: an issuer signature must authenticate the subject-to-public-key association, and issuer authenticity must still be checked against independently configured issuer trust.
 
-Parsers and serializers MUST use an explicit allowlisted schema, reject unknown secret-bearing fields and reserved private-key property names at every security-relevant level, and never serialize a Majik Key private-key export. The SDK should pass a Majik Key handle/provider to cryptographic adapters and request sign/decrypt operations without exporting secret bytes.
+Parsers and serializers MUST use an explicit allowlisted schema, reject unknown or reserved private-key/secret property names at every security-relevant level, and never serialize a Majik Key private-key export. Extension data is public metadata only: an extension MUST NOT carry private keys, seeds, recovery material, passphrases, or reusable secrets. Extensions must use documented, bounded schemas; arbitrary opaque key/account exports are not valid extension values. Because an SDK cannot reliably infer whether arbitrary application-defined text is secret, extension authors and issuers remain responsible for supplying only public data. The SDK should pass a Majik Key handle/provider to cryptographic adapters and request sign/decrypt operations without exporting secret bytes.
 
 ## 4. Proposed payload schema
 
@@ -84,7 +84,7 @@ interface MajikLicensePayloadV1 {
       value: string;
     };
     role?: string;
-    keyBinding?: {
+    keyBindings?: Array<{
       provider: "majik-key" | "external";
       keyFingerprint: string;
       publicKeys?: Array<{
@@ -97,7 +97,7 @@ interface MajikLicensePayloadV1 {
         profileId: string;
         verifiedAt: string;
       };
-    };
+    }>;
     entitlements?: EntitlementSetV1;
     constraints?: LicenseConstraintsV1;
   }>;
@@ -380,7 +380,7 @@ A subject's account-key binding can use a Majik Key fingerprint or provider-spec
 
 ## 14. Extensions and unknown fields
 
-Extensions must be namespaced by provider and bounded. Unknown non-critical extensions may be preserved only if canonicalization rules are stable and they do not alter core semantics. Unknown critical extensions must cause verification to fail closed. Core fields must never be reinterpreted by an extension.
+Extensions must be namespaced by provider, bounded, and contain public metadata only. Extensions MUST NOT be used to transport or persist private keys, secret key material, seeds, mnemonics, recovery phrases, passphrases, unlocked account exports, or reusable activation secrets. Unknown non-critical extensions may be preserved only if their schema and canonicalization rules are stable and they do not alter core semantics; implementations should reject opaque extension values that do not conform to a documented public-data schema. Unknown critical extensions must cause verification to fail closed. Core fields must never be reinterpreted by an extension.
 
 ## 15. Versioning and compatibility
 
