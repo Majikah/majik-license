@@ -15,11 +15,18 @@ const handler: ProtocolHandler = {
 describe("MajikLicenseProtocolDispatcher", () => {
   it("dispatches only to the handler for the declared version tuple", () => {
     const dispatcher = new MajikLicenseProtocolDispatcher([handler]);
-    expect(dispatcher.require({
+    const resolved = dispatcher.require({
       protocolVersion: 1,
       payloadSchemaVersion: 1,
       containerVersion: 1,
-    })).toBe(handler);
+    });
+
+    // The dispatcher intentionally returns a defensive snapshot, not the caller's mutable object.
+    expect(resolved).not.toBe(handler);
+    expect(Object.isFrozen(resolved)).toBe(true);
+    expect(resolved.protocolVersion).toBe(1);
+    expect(resolved.validatePayload("payload")).toBe("payload");
+    expect(resolved.canonicalizePayload("payload")).toEqual(new Uint8Array([1]));
   });
 
   it("fails closed for unknown protocol versions", () => {
