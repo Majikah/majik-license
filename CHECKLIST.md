@@ -4,17 +4,19 @@ Use this checklist to track work across the design, implementation, hardening, a
 
 ## Repository and design foundation
 
-- [ ] Confirm provider-neutral scope and public terminology.
-- [ ] Confirm `.mjklic` as the canonical extension.
-- [ ] Review and approve `MJKLIC_SPEC.md` before treating it as normative.
-- [ ] Review the architecture and module boundaries.
-- [ ] Review the threat model and residual-risk statements.
-- [ ] Define the versioning and deprecation policy.
-- [ ] Separate MJKLIC protocol, payload schema, container, and Majik Signature profile versions.
-- [ ] Define the version-neutral protocol handler contract, strict dispatcher, and per-version source layout.
-- [ ] Confirm that unknown versions fail closed and parse/verification failures never fall back to older versions.
-- [ ] Define supported runtimes and compatibility targets.
-- [ ] Record unresolved design decisions in the spec or architecture document.
+Phase 0 is closed by [docs/PHASE_0_CLOSURE.md](docs/PHASE_0_CLOSURE.md). The checks below distinguish the reviewed architectural baseline from work that must remain open until later phases.
+
+- [x] Confirm provider-neutral scope and public terminology.
+- [x] Confirm .mjklic as the canonical extension.
+- [x] Review the MJKLIC V1 design draft and retain its explicit non-stable status pending wire details and conformance vectors.
+- [x] Review the architecture and module boundaries.
+- [x] Review the threat model and residual-risk statements.
+- [ ] Define the complete versioning and deprecation policy for released SDK/protocol versions (Phase 1 / Phase 7).
+- [x] Separate MJKLIC protocol, payload schema, container, and Majik Signature profile versions.
+- [x] Define the version-neutral protocol handler direction, strict dispatcher, and per-version source layout.
+- [x] Confirm that unknown versions fail closed and parse/verification failures never fall back to older versions.
+- [ ] Define supported runtimes and compatibility targets (Phase 1 / Phase 7).
+- [x] Record unresolved design decisions and assign them to later phases in MJKLIC_SPEC.md §17 and [the Phase 0 closure record](docs/PHASE_0_CLOSURE.md).
 
 ## Domain model and API
 
