@@ -1,4 +1,4 @@
-import { MajikLicenseInputError, MajikLicensePolicyError, MajikLicenseValidityError } from "../errors/index.js";
+import { MajikLicenseInputError, MajikLicensePolicyError, MajikLicenseSchemaError, MajikLicenseUnsupportedVersionError, MajikLicenseValidityError } from "../errors/index.js";
 import { resolveLicenseLimits, type LicenseLimits } from "../limits.js";
 import { assertCanonicalTimestamp, assertDenseArray, assertExactKeys, assertPlainRecord, assertString, cloneAndFreezeJson } from "./guards.js";
 import type { LicensePayloadV1 } from "../types/payload.js";
@@ -176,8 +176,8 @@ export function validateLicensePayloadV1(input: unknown, overrides: Partial<Lice
   const payload = assertPlainRecord(input, "payload");
   assertExactKeys(payload, ["schema", "schemaVersion", "licenseId", "issuer", "audience", "subjects", "entitlements", "constraints", "validity", "acceptancePolicy", "subjectProofPolicy", "deviceBindingPolicy", "revocation", "relationships", "extensions"], "payload");
 
-  if (payload.schema !== "MJKLIC-PAYLOAD") throw new MajikLicenseInputError("Payload schema identifier must be MJKLIC-PAYLOAD");
-  if (payload.schemaVersion !== 1) throw new MajikLicenseInputError("Unsupported payload schema version");
+  if (payload.schema !== "MJKLIC-PAYLOAD") throw new MajikLicenseSchemaError("Payload schema identifier must be MJKLIC-PAYLOAD");
+  if (payload.schemaVersion !== 1) throw new MajikLicenseUnsupportedVersionError("Unsupported payload schema version");
   assertString(payload.licenseId, "licenseId", 256);
 
   const issuer = assertPlainRecord(payload.issuer, "issuer");
