@@ -34,7 +34,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Define public-key binding and subject proof-of-possession provider contracts; explicitly prohibit private-key export/serialization.
 - [ ] Define issuer-controlled multi-algorithm policy, Hybrid Standard default, and exact required-algorithm semantics.
 - [ ] Define signature-expiration mapping from `validity.expiresAt` to Majik Signature `validUntil`, including the unset/no-expiration case.
-- [ ] Define pending/finalized license states and mandatory issuer-seal finalization after acceptance requirements are satisfied.
+- [ ] Define pending/finalized license states, mandatory issuer-seal finalization, and the issuer-signed finalization attestation over the exact sealed-envelope digest.
 - [ ] Define how a finalized license is superseded/revoked rather than edited.
 - [ ] Add API contract tests and type-level usage tests.
 
@@ -50,7 +50,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Implement deterministic CBOR document parser/serializer.
 - [ ] Implement `.mjklic` framing and explicit protocol/schema/container version dispatch.
 - [ ] Ensure selected-version parse failures never fall back to another version.
-- [ ] Serialize and parse the Majik Signature V2 multi-signature policy, selected algorithm IDs, `validUntil`, and envelope seal in deterministic CBOR.
+- [ ] Serialize and parse the Majik Signature V2 multi-signature policy, selected algorithm IDs, `validUntil`, envelope seal, and separate finalization attestation in deterministic CBOR.
 - [ ] Add a serializer/parser secret-material exclusion test suite for JSON, CBOR, and binary output.
 - [ ] Add JSON/CBOR round-trip and cross-representation equivalence tests.
 - [ ] Publish first canonicalization and serialization vectors.
@@ -73,7 +73,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Bind only verified public-key descriptors/fingerprints into the issuer-signed payload; never export subject private keys.
 - [ ] Define issuer key rotation/delegation baseline.
 - [ ] Implement optional recipient acceptance policies and keep the license pending until required signatures are collected.
-- [ ] Finalize by applying the Majik Signature V2 envelope seal with the trusted issuer signer ID; automatically finalize when recipient acceptance is `none`.
+- [ ] Finalize by applying the Majik Signature V2 envelope seal with the trusted issuer signer ID, then sign a separate domain-separated finalization statement with the issuer; automatically finalize when recipient acceptance is `none`.
 - [ ] Prohibit signature appends or in-place claim changes after finalization; amendments create a new license ID.
 - [ ] Test missing/wrong issuer, invalid signatures, role mismatches, and algorithm downgrade attempts.
 
@@ -88,7 +88,9 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Enforce audience, subject, validity, entitlements, and constraints.
 - [ ] Verify the issuer-selected exact algorithm set and every algorithm-specific signature.
 - [ ] Enforce `validUntil` expiration and payload/record expiration consistency, while treating an omitted expiry as no signature expiration.
-- [ ] Require a present, valid envelope seal and verify `sealedBy` against the trusted issuer; separately verify all signatures and policy.
+- [ ] Require a present, valid envelope seal and verify `sealedBy` against the trusted issuer.
+- [ ] Verify the issuer-signed finalization attestation and match its payload/envelope/seal digests to the parsed document.
+- [ ] Separately verify all license signatures and policy.
 - [ ] Reject unsealed pending licenses as inactive.
 - [ ] Implement account-key binding checks.
 - [ ] Implement activation/session proof-of-possession checks according to the signed subject proof policy.
