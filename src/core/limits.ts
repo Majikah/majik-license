@@ -9,6 +9,7 @@ export interface LicenseLimits {
   readonly maxMetadataStringBytes: number;
   readonly maxNestingDepth: number;
   readonly maxExtensions: number;
+  readonly maxNodes: number;
 }
 
 export const HARD_LICENSE_LIMITS: LicenseLimits = Object.freeze({
@@ -20,6 +21,7 @@ export const HARD_LICENSE_LIMITS: LicenseLimits = Object.freeze({
   maxMetadataStringBytes: 16 * 1024,
   maxNestingDepth: 16,
   maxExtensions: 64,
+  maxNodes: 100_000,
 });
 
 export const DEFAULT_LICENSE_LIMITS: LicenseLimits = HARD_LICENSE_LIMITS;
