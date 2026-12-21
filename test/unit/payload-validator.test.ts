@@ -4,6 +4,7 @@ import { validateLicensePayloadV1 } from "../../src/core/validation/payload-vali
 import { MajikLicenseDraft } from "../../src/core/model/majik-license-draft.js";
 
 interface TestPayload {
+  schema: string;
   schemaVersion: number;
   licenseId: string;
   issuer: Record<string, unknown>;
@@ -18,6 +19,7 @@ interface TestPayload {
 }
 
 const basePayload = (): TestPayload => ({
+  schema: "MJKLIC-PAYLOAD",
   schemaVersion: 1,
   licenseId: "license-001",
   issuer: { issuerId: "publisher.example", keyId: "issuer-key-1", signerId: "issuer-fingerprint" },
