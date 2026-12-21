@@ -55,8 +55,8 @@ describe("MajikLicenseRuntime", () => {
     const verifier = new MajikLicenseVerifier({ verifyDetailed: vi.fn(async () => validVerificationResult()) });
     expect(() => MajikLicenseRuntime.create({ license: null as never, verifier })).toThrow(MajikLicenseInputError);
     const runtime = MajikLicenseRuntime.create({ license: createPendingLicense(), verifier });
-    expect(() => runtime.hasEntitlement({ name: "feature.premium", minimumQuantity: 1.5 })).toThrow(MajikLicenseInputError);
-    expect(() => runtime.assertEntitlement({ name: "feature.premium", minimumQuantity: -1 })).toThrow(MajikLicenseInputError);
+    await expect(runtime.hasEntitlement({ name: "feature.premium", minimumQuantity: 1.5 })).rejects.toBeInstanceOf(MajikLicenseInputError);
+    await expect(runtime.assertEntitlement({ name: "feature.premium", minimumQuantity: -1 })).rejects.toBeInstanceOf(MajikLicenseInputError);
   });
 
   it("preserves callback arguments/results through the protect wrapper", async () => {
