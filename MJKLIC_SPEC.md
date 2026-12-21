@@ -6,7 +6,7 @@
 **Proposed current protocol:** MJKLIC V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Not stable; wire details and test vectors remain open.
+**Status:** Phase 0 design baseline reviewed; not stable. Wire details, parser behavior, and test vectors remain open.
 
 ## 1. Purpose and scope
 
@@ -31,7 +31,7 @@ The document's authenticity is established by cryptographic proofs over a canoni
 - **Audience:** product/application/service identifier for which the grant is intended.
 - **Entitlement:** a right, feature, tier, quantity, seat, or capability granted by the issuer.
 - **Constraint:** a limit or condition on use, such as time, device count, version, geography, or deployment context.
-- **Recipient acceptance:** optional subject signature/proof that acknowledges or activates a license according to the signed policy.
+- **Recipient acceptance:** optional, purpose-specific subject proof that accepts the exact issuer-authorized grant according to the signed policy. It is distinct from enrollment proof of possession and activation/session proof.
 - **Trust anchor:** issuer public key or delegation root obtained independently of the untrusted license document.
 - **Canonical payload:** deterministic byte representation authenticated by license signatures.
 
@@ -542,20 +542,25 @@ Before the specification is stable, publish vectors for:
 
 ## 17. Open specification decisions
 
-- Final `.mjklic` framing and magic bytes.
-- Exact canonical CBOR profile and JSON duplicate-key parser strategy.
-- Final explicit issuer algorithm-selection API, including experimental-algorithm opt-in and the dependency capability snapshot/release pin.
-- Finalization API/state transitions for pending acceptance, automatic sealing when no acceptance is required, and issuer-only sealing.
-- Whether optional external anchoring of the final seal is required for any deployment.
-- Exact MJKLIC V1 protocol dispatch fields and wire layout, independent of payload schema and container versions.
-- Final subject key-binding schema, embedded-public-key versus trusted-resolver policy, and issuer enrollment attestation fields.
-- Required subject proof frequency and whether any deployment needs optional encrypted proof of ML-KEM/X25519 decryption-key access.
-- Final mapping of the MJKLIC proof bundle to Majik Signature V2's envelope/policy JSON and CBOR types.
-- Issuer key delegation and rotation format.
-- Subject entitlement inheritance and override rules.
-- Recipient acceptance proof lifecycle for post-issuance acceptance.
-- Device registration/activation protocol and challenge format.
-- Revocation-list/status response format and freshness semantics.
-- Whether a stable media type is registered and under which ownership/domain process.
+The following questions were reviewed during Phase 0 and assigned to later roadmap gates. Their absence from the Phase 0 checklist does not mean they are resolved; implementation must not assume an answer until the relevant gate approves it.
 
-These decisions must be resolved before declaring MJKLIC V1 stable.
+| Open decision | Roadmap gate | Phase 0 disposition |
+|---|---|---|
+| Final .mjklic magic bytes, framing, and container wire layout | Phase 2 | Defer until bounded codec and interoperability design. |
+| Exact deterministic CBOR profile and JSON duplicate-key parser strategy | Phase 2 | Defer until canonicalization and parser design. |
+| Final issuer algorithm-selection option, experimental opt-in API, and dependency capability snapshot/pin | Phase 1, implemented in Phase 3 | The exact algorithm policy is agreed; public option and dependency pin are deferred. |
+| Exact MJKLIC dispatch fields and wire representation | Phase 2 | Independent version dimensions and fail-closed behavior are agreed; bytes/layout are deferred. |
+| Final subject-key binding fields, embedded-key versus resolver policy, and enrollment attestation | Phase 1 and Phase 2 | Trust boundary is agreed; schema and wire mapping are deferred. |
+| Required enrollment/activation proof frequency and any optional ML-KEM/X25519 decryption-key proof | Phase 1 and Phase 5 | Signing-key proof model is agreed; deployment-specific frequency and optional KEM flow are deferred. |
+| Mapping of the proof bundle and finalization attestation to Majik Signature V2 JSON/CBOR types | Phase 2 | Proof semantics are agreed; serialization mapping is deferred. |
+| Issuer key delegation and rotation format | Phase 3 | Independent issuer trust and key identifiers are agreed; delegation format is deferred. |
+| Subject entitlement inheritance, overrides, and conflict-resolution rules | Phase 1 | Common-versus-subject scope is identified; deterministic resolver is deferred. |
+| Device registration, device proof, and activation challenge format | Phase 5 | Device binding remains optional and separate; protocol is deferred. |
+| Revocation status/list format and freshness semantics | Phase 4 | Revocation is a verifier policy input; wire/service format is deferred. |
+| Optional external anchoring of finalization evidence | Phase 8 or deployment-specific | Not required by the core V1 baseline. |
+| Stable media type registration and ownership process | Phase 7 | Proposed media type remains provisional. |
+| Supported runtime matrix and dependency compatibility targets | Phase 1 | Requires dependency/runtime capability review; not guessed in Phase 0. |
+
+The pending/ready/finalized lifecycle, issuer-only finalization, and post-issuance recipient-response collection are no longer open design-responsibility questions; they are specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md). Their exact TypeScript contracts remain Phase 1 work.
+
+These deferred decisions must be resolved before the corresponding implementation/release gate. They do not change the Phase 0 trust boundaries or permit weaker fallback behavior.

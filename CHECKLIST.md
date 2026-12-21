@@ -1,22 +1,26 @@
 # MajikLicense Development and Security Checklist
 
-Use this checklist to track work across the design, implementation, hardening, and release phases. Items are intentionally unchecked at repository initialization.
+Use this checklist to track work across the design, implementation, hardening, and release phases. Checked items record reviewed baseline decisions; unchecked items remain open or are gated by a later roadmap phase.
 
-## Repository and design foundation
+## Phase 0 — Repository and design foundation
 
-- [ ] Confirm provider-neutral scope and public terminology.
-- [ ] Confirm `.mjklic` as the canonical extension.
-- [ ] Review and approve `MJKLIC_SPEC.md` before treating it as normative.
-- [ ] Review the architecture and module boundaries.
-- [ ] Review the threat model and residual-risk statements.
-- [ ] Define the versioning and deprecation policy.
-- [ ] Separate MJKLIC protocol, payload schema, container, and Majik Signature profile versions.
-- [ ] Define the version-neutral protocol handler contract, strict dispatcher, and per-version source layout.
-- [ ] Confirm that unknown versions fail closed and parse/verification failures never fall back to older versions.
-- [ ] Define supported runtimes and compatibility targets.
-- [ ] Record unresolved design decisions in the spec or architecture document.
+- [x] Confirm provider-neutral scope and public terminology.
+- [x] Confirm .mjklic as the canonical extension.
+- [x] Review MJKLIC_SPEC.md as the V1 design baseline; wire details and conformance vectors remain provisional.
+- [x] Review the architecture and module boundaries.
+- [x] Review the threat model and residual-risk statements.
+- [x] Define the versioning and deprecation baseline; publish a stable support/deprecation schedule before stable release.
+- [x] Separate MJKLIC protocol, payload schema, container, and Majik Signature profile versions.
+- [x] Define the version-neutral protocol handler contract, strict dispatcher, and per-version source layout.
+- [x] Confirm that unknown versions fail closed and parse/verification failures never fall back to older versions.
+- [ ] Define supported runtimes and compatibility targets (Phase 1 dependency/runtime audit).
+- [x] Record unresolved design decisions and their downstream phase gates.
+- [x] Document the contributor workflow.
+- [x] Confirm that no CI workflow is introduced in Phase 0.
 
-## Domain model and API
+See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed baseline and deferred decisions.
+
+## Phase 1 — Domain model and API contracts
 
 - [ ] Issuer model and issuer key identifiers are explicit.
 - [ ] Audience/product identifier is distinct from issuer identity.

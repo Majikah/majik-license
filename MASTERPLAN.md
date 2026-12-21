@@ -1,6 +1,6 @@
 # MajikLicense Master Plan
 
-**Status:** Initial proposal — design phase  
+**Status:** Phase 0 design baseline complete — Phase 1 API/domain contracts next; not yet implemented  
 **Canonical extension:** `.mjklic`  
 **Proposed package:** `@majikah/majik-license`
 
@@ -194,6 +194,9 @@ protect() may check a required entitlement and run a callback only when the loca
 The core SDK should not operate an account database, payment system, activation backend, telemetry service, identity provider, hardware-attestation backend, or global revocation service. It may define interfaces/adapters for these services. Reference server components may be considered separately after the core protocol stabilizes.
 
 ## 10. Definition of done for the design phase
+
+**Phase 0 result:** Complete. See [the Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) and [contributor guide](CONTRIBUTING.md). This closes the repository/design-baseline phase only; the MJKLIC V1 draft and proposed API remain subject to Phase 1 contract work, Phase 2 wire/conformance work, and the later implementation/security gates.
+
 
 - Architecture, API responsibilities, trust model, and threat model are documented.
 - `MJKLIC_SPEC.md` defines the draft payload, signature semantics, JSON/CBOR representation, extension behavior, versioning, bounds, and verification requirements.
