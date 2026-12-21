@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { validateLicenseDocumentV1 } from "../../src/core/validation/document-validator.js";
+
+const document = () => ({
+  format: "MJKLIC",
+  protocolVersion: 1,
+  containerVersion: 1,
+  payload: {
+    schemaVersion: 1,
+    licenseId: "license-001",
+    issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
+    audience: ["com.publisher.desktop"],
+    subjects: [{ subjectId: "subject-001" }],
+    entitlements: [],
+    validity: { issuedAt: "2026-01-01T00:00:00.000Z" },
+    acceptancePolicy: { mode: "none" },
+  },
+  proofs: { signatureEnvelope: { version: 2, records: [] } },
+});
+
+describe("validateLicenseDocumentV1", () => {
+  it("validates the MJKLIC V1 outer document and V2 envelope version separately", () => {
+    const value = validateLicenseDocumentV1(document());
+    expect(value.protocolVersion).toBe(1);
+    expect(value.containerVersion).toBe(1);
+    expect(value.proofs.signatureEnvelope.version).toBe(2);
+  });
+
+  it("rejects unsupported protocol, container and signature-envelope versions", () => {
+    expect(() => validateLicenseDocumentV1({ ...document(), protocolVersion: 2 })).toThrow(/protocol version/);
+    expect(() => validateLicenseDocumentV1({ ...document(), containerVersion: 2 })).toThrow(/container version/);
+    const value = document();
+    value.proofs.signatureEnvelope.version = 1;
+    expect(() => validateLicenseDocumentV1(value)).toThrow(/Majik Signature V2/);
+  });
+
+  it("rejects secret-bearing fields even when nested in proof data", () => {
+    const value = document();
+    value.proofs.signatureEnvelope.privateKey = "not-allowed";
+    expect(() => validateLicenseDocumentV1(value)).toThrow(/must never contain/);
+  });
+
+  it("rejects mismatched finalization license context", () => {
+    const value = document();
+    value.proofs.finalizationAttestation = {
+      statement: {
+        protocolVersion: 1,
+        payloadSchemaVersion: 1,
+        containerVersion: 1,
+        licenseId: "other-license",
+        issuerId: "publisher.example",
+        payloadDigest: { algorithm: "sha-256", value: "digest" },
+        sealedEnvelopeDigest: { algorithm: "sha-256", value: "digest" },
+        sealHash: { algorithm: "sha-256", value: "digest" },
+        sealTimestamp: "2026-01-01T00:00:00.000Z",
+        sealedBy: "issuer-fingerprint",
+        requiredAlgorithms: ["classic:ed25519"],
+        finalizedAt: "2026-01-01T00:00:00.000Z",
+      },
+      issuerSignature: { version: 2 },
+    };
+    expect(() => validateLicenseDocumentV1(value)).toThrow(/does not match/);
+  });
+});
