@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProgram, runProgram } from "../../src/cli-core/program.js";
+import { createDefaultCliHandlers } from "../../src/cli-core/operations.js";
 import type { MajikLicenseCliHandlers } from "../../src/cli-core/types.js";
 
 const createHandlers = () => ({
@@ -53,6 +54,50 @@ describe("MajikLicense Commander program", () => {
       inputPath: "license.mjklic", trustStorePath: "./trusted-issuers.json", audience: "com.publisher.desktop", subjectId: undefined,
     });
     expect(handlers.entitlements).toHaveBeenCalledWith({ inputPath: "license.mjklic", trustStorePath: "./trusted-issuers.json", audience: undefined, subjectId: "subject-1" });
+  });
+
+  it("returns promised PHASE_NOT_IMPLEMENTED failures from every future-phase default handler", async () => {
+    const handlers = createDefaultCliHandlers();
+    const results = await Promise.all([
+      handlers.issue({
+        draftPath: "draft.json",
+        issuerKeyPath: "issuer-key-ref",
+        outputPath: "pending.mjklic",
+      }),
+      handlers.accept({
+        pendingPath: "pending.mjklic",
+        subjectId: "subject-1",
+        keyPath: "recipient-key-ref",
+        outputPath: "accepted.mjklic",
+      }),
+      handlers.collect({
+        currentPendingPath: "pending.mjklic",
+        recipientResponsePath: "accepted.mjklic",
+        outputPath: "collected.mjklic",
+      }),
+      handlers.finalize({
+        pendingPath: "collected.mjklic",
+        issuerKeyPath: "issuer-key-ref",
+        outputPath: "final.mjklic",
+      }),
+      handlers.inspect({ inputPath: "final.mjklic" }),
+      handlers.verify({
+        inputPath: "final.mjklic",
+        trustStorePath: "trusted-issuers.json",
+      }),
+      handlers.entitlements({
+        inputPath: "final.mjklic",
+        trustStorePath: "trusted-issuers.json",
+      }),
+    ]);
+
+    expect(results).toHaveLength(7);
+    for (const result of results) {
+      expect(result).toMatchObject({
+        ok: false,
+        code: "PHASE_NOT_IMPLEMENTED",
+      });
+    }
   });
 
   it("exposes help and version without executing a license operation", async () => {
