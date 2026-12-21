@@ -1,10 +1,10 @@
 import { Command, CommanderError } from "commander";
-import { printCliFailure, printCliResult } from "./output.js";
+import { printCliResult } from "./output.js";
 import { createDefaultCliHandlers, normalizeCliError } from "./operations.js";
 import type { CreateProgramOptions, MajikLicenseCliHandlers } from "./types.js";
 
 async function execute(
-  operation: () => ReturnType<MajikLicenseCliHandlers["inspect"]>,
+  operation: () => Promise<Awaited<ReturnType<MajikLicenseCliHandlers["inspect"]>>>,
   json: boolean,
 ): Promise<void> {
   try {
@@ -34,11 +34,18 @@ export function createProgram(options: CreateProgramOptions = {}): Command {
 Quick start:
   mjklic draft validate ./license-draft.json
   mjklic inspect ./license.mjklic
-  mjklic verify ./license.mjklic --json
+  mjklic verify ./license.mjklic --trust-store ./publisher-trust.json
 
-.mjklic files use deterministic CBOR. JSON is an input/inspection representation,
-not the normative binary license format. Cryptographic issue/accept/finalize/verify
-operations are added in their implementation phases.
+Lifecycle commands:
+  mjklic issue ./license-draft.json --issuer-key ./issuer.mjkkey --output ./pending.mjklic
+  mjklic accept ./pending.mjklic --subject subject-123 --key ./recipient.mjkkey --output ./accepted.mjklic
+  mjklic collect ./pending.mjklic ./accepted.mjklic --output ./collected.mjklic
+  mjklic finalize ./collected.mjklic --issuer-key ./issuer.mjkkey --output ./final.mjklic
+
+.mjklic files use deterministic CBOR. JSON is a draft/inspection representation,
+not the normative binary license format. Only "draft validate" is operational in
+this scaffold; document and cryptographic command handlers are added in their
+respective roadmap phases. Passphrases and secret key bytes are never CLI arguments.
 `);
 
   const draft = program.command("draft").description("Work with unsigned license drafts.");
@@ -51,19 +58,83 @@ operations are added in their implementation phases.
     });
 
   program
+    .command("issue <draft>")
+    .description("Issue a pending license using the issuer's locally protected Majik Key.")
+    .requiredOption("--issuer-key <path>", "Issuer Majik Key file or configured local key-provider reference.")
+    .requiredOption("-o, --output <path>", "Output pending or immediately finalized .mjklic file.")
+    .option("--json", "Print a machine-readable result.")
+    .action(async (draftPath: string, commandOptions: { issuerKey: string; output: string; json?: boolean }) => {
+      await execute(() => handlers.issue({
+        draftPath, issuerKeyPath: commandOptions.issuerKey, outputPath: commandOptions.output,
+      }), Boolean(commandOptions.json));
+    });
+
+  program
+    .command("accept <pending>")
+    .description("Accept a pending license locally using the designated subject key.")
+    .requiredOption("--subject <id>", "Authenticated subject ID designated in the issuer-signed payload.")
+    .requiredOption("--key <path>", "Recipient Majik Key file or configured local key-provider reference.")
+    .requiredOption("-o, --output <path>", "Output recipient acceptance response .mjklic file.")
+    .option("--json", "Print a machine-readable result.")
+    .action(async (pendingPath: string, commandOptions: { subject: string; key: string; output: string; json?: boolean }) => {
+      await execute(() => handlers.accept({
+        pendingPath, subjectId: commandOptions.subject, keyPath: commandOptions.key, outputPath: commandOptions.output,
+      }), Boolean(commandOptions.json));
+    });
+
+  program
+    .command("collect <current-pending> <recipient-response>")
+    .description("Validate and merge one recipient response into the issuer's current pending document.")
+    .requiredOption("-o, --output <path>", "Output updated pending .mjklic file.")
+    .option("--json", "Print a machine-readable result.")
+    .action(async (currentPendingPath: string, recipientResponsePath: string, commandOptions: { output: string; json?: boolean }) => {
+      await execute(() => handlers.collect({
+        currentPendingPath, recipientResponsePath, outputPath: commandOptions.output,
+      }), Boolean(commandOptions.json));
+    });
+
+  program
+    .command("finalize <pending>")
+    .description("Revalidate acceptance, seal the envelope, and create the issuer finalization attestation.")
+    .requiredOption("--issuer-key <path>", "Issuer Majik Key file or configured local key-provider reference.")
+    .requiredOption("-o, --output <path>", "Output final .mjklic file.")
+    .option("--json", "Print a machine-readable result.")
+    .action(async (pendingPath: string, commandOptions: { issuerKey: string; output: string; json?: boolean }) => {
+      await execute(() => handlers.finalize({
+        pendingPath, issuerKeyPath: commandOptions.issuerKey, outputPath: commandOptions.output,
+      }), Boolean(commandOptions.json));
+    });
+
+  program
     .command("inspect <input>")
-    .description("Inspect a CBOR-based .mjklic document.")
+    .description("Inspect a CBOR-based .mjklic document without modifying it.")
     .option("--json", "Print a machine-readable result.")
     .action(async (inputPath: string, commandOptions: { json?: boolean }) => {
-      await execute(() => handlers.inspect({ inputPath, json: Boolean(commandOptions.json) }), Boolean(commandOptions.json));
+      await execute(() => handlers.inspect({ inputPath }), Boolean(commandOptions.json));
     });
 
   program
     .command("verify <input>")
     .description("Verify a finalized license against independently configured issuer trust.")
+    .requiredOption("--trust-store <path>", "Trusted issuer public-key configuration; not sourced from the license.")
+    .option("--audience <id>", "Expected application/product audience.")
+    .option("--subject <id>", "Expected subject ID.")
     .option("--json", "Print a machine-readable result.")
-    .action(async (inputPath: string, commandOptions: { json?: boolean }) => {
-      await execute(() => handlers.verify({ inputPath, json: Boolean(commandOptions.json) }), Boolean(commandOptions.json));
+    .action(async (inputPath: string, commandOptions: { trustStore: string; audience?: string; subject?: string; json?: boolean }) => {
+      await execute(() => handlers.verify({
+        inputPath, trustStorePath: commandOptions.trustStore, audience: commandOptions.audience, subjectId: commandOptions.subject,
+      }), Boolean(commandOptions.json));
+    });
+
+  program
+    .command("entitlements <input>")
+    .description("Show entitlements after successful verification.")
+    .option("--subject <id>", "Subject whose effective entitlements should be listed.")
+    .option("--json", "Print a machine-readable result.")
+    .action(async (inputPath: string, commandOptions: { subject?: string; json?: boolean }) => {
+      await execute(() => handlers.entitlements({
+        inputPath, subjectId: commandOptions.subject,
+      }), Boolean(commandOptions.json));
     });
 
   return program;

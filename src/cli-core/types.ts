@@ -8,15 +8,54 @@ export interface DraftValidateCliOptions {
   readonly inputPath: string;
 }
 
-export interface DocumentCliOptions {
+export interface IssueCliOptions {
+  readonly draftPath: string;
+  readonly issuerKeyPath: string;
+  readonly outputPath: string;
+}
+
+export interface AcceptCliOptions {
+  readonly pendingPath: string;
+  readonly subjectId: string;
+  readonly keyPath: string;
+  readonly outputPath: string;
+}
+
+export interface CollectCliOptions {
+  readonly currentPendingPath: string;
+  readonly recipientResponsePath: string;
+  readonly outputPath: string;
+}
+
+export interface FinalizeCliOptions {
+  readonly pendingPath: string;
+  readonly issuerKeyPath: string;
+  readonly outputPath: string;
+}
+
+export interface InspectCliOptions {
   readonly inputPath: string;
-  readonly json?: boolean;
+}
+
+export interface VerifyCliOptions extends InspectCliOptions {
+  readonly trustStorePath: string;
+  readonly audience?: string;
+  readonly subjectId?: string;
+}
+
+export interface EntitlementsCliOptions extends InspectCliOptions {
+  readonly subjectId?: string;
 }
 
 export interface MajikLicenseCliHandlers {
   validateDraft(options: DraftValidateCliOptions): Promise<CliResult>;
-  inspect(options: DocumentCliOptions): Promise<CliResult>;
-  verify(options: DocumentCliOptions): Promise<CliResult>;
+  issue(options: IssueCliOptions): Promise<CliResult>;
+  accept(options: AcceptCliOptions): Promise<CliResult>;
+  collect(options: CollectCliOptions): Promise<CliResult>;
+  finalize(options: FinalizeCliOptions): Promise<CliResult>;
+  inspect(options: InspectCliOptions): Promise<CliResult>;
+  verify(options: VerifyCliOptions): Promise<CliResult>;
+  entitlements(options: EntitlementsCliOptions): Promise<CliResult>;
 }
 
 export interface CreateProgramOptions {

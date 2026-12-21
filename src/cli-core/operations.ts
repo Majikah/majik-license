@@ -1,7 +1,19 @@
 import { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import { MajikLicenseError } from "../core/errors/index.js";
 import { readUtf8File } from "./io.js";
-import type { CliResult, DraftValidateCliOptions, DocumentCliOptions, MajikLicenseCliHandlers, DraftValidationSummary } from "./types.js";
+import type {
+  AcceptCliOptions,
+  CliResult,
+  CollectCliOptions,
+  DraftValidateCliOptions,
+  EntitlementsCliOptions,
+  FinalizeCliOptions,
+  InspectCliOptions,
+  IssueCliOptions,
+  MajikLicenseCliHandlers,
+  VerifyCliOptions,
+  DraftValidationSummary,
+} from "./types.js";
 
 export async function runDraftValidate(options: DraftValidateCliOptions): Promise<CliResult<DraftValidationSummary>> {
   const text = await readUtf8File(options.inputPath);
@@ -32,20 +44,25 @@ export async function runDraftValidate(options: DraftValidateCliOptions): Promis
   };
 }
 
-async function phaseNotReady(command: string, options: DocumentCliOptions): Promise<CliResult> {
+function notImplemented(command: string, inputPath: string): CliResult {
   return {
     ok: false,
     command,
     code: "PHASE_NOT_IMPLEMENTED",
-    message: `${command} requires the CBOR document/verification implementation in a later phase (input: ${options.inputPath}).`,
+    message: `${command} is scaffolded; its document/cryptographic operation is implemented in a later roadmap phase (input: ${inputPath}).`,
   };
 }
 
 export function createDefaultCliHandlers(): MajikLicenseCliHandlers {
   return {
     validateDraft: runDraftValidate,
-    inspect: (options) => phaseNotReady("inspect", options),
-    verify: (options) => phaseNotReady("verify", options),
+    issue: (options: IssueCliOptions) => notImplemented("issue", options.draftPath),
+    accept: (options: AcceptCliOptions) => notImplemented("accept", options.pendingPath),
+    collect: (options: CollectCliOptions) => notImplemented("collect", options.currentPendingPath),
+    finalize: (options: FinalizeCliOptions) => notImplemented("finalize", options.pendingPath),
+    inspect: (options: InspectCliOptions) => notImplemented("inspect", options.inputPath),
+    verify: (options: VerifyCliOptions) => notImplemented("verify", options.inputPath),
+    entitlements: (options: EntitlementsCliOptions) => notImplemented("entitlements", options.inputPath),
   };
 }
 
