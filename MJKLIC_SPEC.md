@@ -49,7 +49,7 @@ interface MjklicDocumentV1 {
 }
 ```
 
-The `payload` contains the immutable licensing claims. `proofs` contain the cryptographic signature envelope and protocol-defined authenticated evidence. The version fields are deliberately separate: `protocolVersion` selects MJKLIC V1 processing/security semantics; `payload.schemaVersion` selects the logical payload structure; `containerVersion` selects the outer file framing/encoding. The Majik Signature envelope/profile version used inside `proofs` is independently versioned by that dependency. Exact wire framing is to be frozen only after implementation-independent review and test vectors.
+The `payload` contains the immutable licensing claims. `proofs` contain the cryptographic signature envelope and protocol-defined authenticated evidence. MJKLIC V1 uses Majik Signature V2's algorithm-agile multi-signature envelope through the Majik Signature adapter. The version fields are deliberately separate: `protocolVersion` selects MJKLIC V1 processing/security semantics; `payload.schemaVersion` selects the logical payload structure; `containerVersion` selects the outer file framing/encoding; and the embedded Majik Signature protocol/profile version selects the signature-envelope representation and processing rules. Exact MJKLIC framing is to be frozen only after implementation-independent review and test vectors.
 
 ### 3.1 Private-key exclusion — mandatory
 
@@ -58,6 +58,16 @@ A `.mjklic` file MUST NOT contain private or secret key material of any kind. Th
 A file MAY contain public keys, public-key fingerprints, algorithm/key identifiers, issuer signatures, recipient signatures, and other public verification evidence. Public keys are not trusted merely because they are embedded: an issuer signature must authenticate the subject-to-public-key association, and issuer authenticity must still be checked against independently configured issuer trust.
 
 Parsers and serializers MUST use an explicit allowlisted schema, reject unknown or reserved private-key/secret property names at every security-relevant level, and never serialize a Majik Key private-key export. Extension data is public metadata only: an extension MUST NOT carry private keys, seeds, recovery material, passphrases, or reusable secrets. Extensions must use documented, bounded schemas; arbitrary opaque key/account exports are not valid extension values. Because an SDK cannot reliably infer whether arbitrary application-defined text is secret, extension authors and issuers remain responsible for supplying only public data. The SDK should pass a Majik Key handle/provider to cryptographic adapters and request sign/decrypt operations without exporting secret bytes.
+
+### 3.2 Signature envelope and finalization state
+
+The MJKLIC V1 proof bundle MUST carry a Majik Signature V2 multi-signature envelope. The envelope's signer policy MUST identify the issuer and the exact subject public-key descriptors that may participate when recipient acceptance is enabled. Its algorithm policy MUST use `{ mode: "issuer" }`: the issuer is the first signer and the exact algorithm set selected for the issuer's signature becomes mandatory for every later signer in that license envelope.
+
+A license may be in a pending, unsealed state while required recipient acceptance signatures are being collected. A pending license is not a finalized, activatable license. Once the configured acceptance policy is satisfied, the issuer finalizes the document by applying the Majik Signature V2 envelope seal. When acceptance mode is `none`, the issuer may finalize immediately after its own signature. Every finalized MJKLIC V1 document MUST contain a seal whose integrity is successfully verified.
+
+MJKLIC's `.mjklic` container is its own format, not a native embedded-file format supported by Majik Signature's `sealFile()` helpers. The MJKLIC adapter therefore applies and verifies the V2 envelope-level `withSeal()` / `verifySeal()` contract on the embedded signature envelope before serializing the final container.
+
+The seal is an integrity commitment over the current signature-envelope state; it is not an additional digital signature or a storage-level write-protection mechanism. It makes modifications detectable by a conforming verifier and causes the Majik Signature V2 envelope API to reject further signature appends after sealing. The verifier MUST still independently validate issuer trust, every required signature, the envelope policy, and the acceptance policy. A determined party can rewrite bytes or recompute an unkeyed hash seal; they cannot make altered signed claims or missing required signatures valid without the corresponding signing authority. `sealedBy` MUST match the trusted issuer signer.
 
 ## 4. Proposed payload schema
 
@@ -250,21 +260,43 @@ A key included in the document cannot establish its own trust.
 
 A proof bundle MAY carry the public-key material needed to perform the signature mathematics, making the signature evidence self-contained in the same practical sense as an MJKSIG envelope. This means a verifier can recompute the cryptographic result from the file; it does not mean the file can establish the signer's identity or authority by itself. The issuer must still match independently configured trust. For a subject key binding, the issuer signature authenticates the association between the subject and the public-key set only after the issuer has validated enrollment proof of possession.
 
-### 6.2 Optional recipient proofs
+### 6.2 Recipient proofs and signer policy
 
-When recipient acceptance is enabled, each acceptance proof must correspond to an expected subject in the issuer-signed payload and use that subject's trusted/issuer-bound public-key identity. The exact proof packaging may reuse a Majik Signature V2 multi-signature envelope, subject to a documented adapter and policy mapping.
+MJKLIC V1 MUST represent issuer and optional recipient acceptance signatures in a Majik Signature V2 multi-signature envelope over the same canonical MJKLIC payload bytes. The issuer signature is mandatory and MUST be the first signature in the envelope. If recipient acceptance is enabled, each acceptance proof MUST come from an expected subject/key binding in the issuer-signed payload and MUST be counted by subject identity and role, not by raw signature count.
 
-### 6.3 Algorithm policy
+The V2 envelope signer policy MUST be established before the issuer signs. It MUST identify the issuer and, where recipients may sign, the allowed subject signer descriptors. A finalized license MUST NOT permit new signers after sealing. Acceptance requirements are evaluated before finalization; an unsealed pending envelope does not represent an active license.
 
-The issuer's accepted algorithm set must be explicit and policy-enforced. The initial first-party adapter is intended to use Majik Signature's hybrid Ed25519 + ML-DSA-87 default, subject to the dependency's current supported profiles and migration guidance. No silent fallback or downgrade is permitted. Algorithm agility does not mean every supported algorithm is equally strong or suitable.
+### 6.3 Algorithm agility and issuer-controlled requirements
 
-### 6.4 Key rotation and delegation
+MajikLicense MUST support every signature-purpose algorithm that the installed Majik Signature release exposes through its registered signature-handler registry and permits through its resolver. The SDK MUST obtain this capability dynamically from Majik Signature; it MUST NOT maintain a second hard-coded algorithm catalogue. Non-signature-purpose algorithms (hashes, KEMs, key agreement, encryption, and similar identifiers) MUST NOT be accepted as signature algorithms. Algorithms marked experimental by the dependency require explicit issuer opt-in and MUST NOT be selected by the default profile.
+
+The default profile is Majik Signature's **Hybrid Standard** profile, Ed25519 plus ML-DSA-87 (the dependency's `DEFAULT_SIGNATURE_ALGORITHMS` / `SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS`). Unless the issuer explicitly supplies a different non-empty algorithm set, the issuer MUST sign with this profile.
+
+The issuer MAY select any supported combination of one or more registered signature algorithms that are available in the issuer's Majik Key and accepted by the installed Majik Signature registry. The issuer's selected set is authoritative for that license. MJKLIC V1 MUST configure the Majik Signature V2 envelope policy with `algorithms: { mode: "issuer" }`. The issuer's first signature selects the exact algorithm set; the V2 policy commitment binds that set, and all subsequent signer records MUST use exactly the same set. Every listed algorithm is required (logical AND): each algorithm-specific signature must be present and valid. A subset, fallback, OR interpretation, silent substitution, or downgrade is forbidden.
+
+Algorithm profile names are descriptive presets only. The canonical sorted algorithm IDs recorded in the issuer signature and authenticated by the envelope policy are authoritative. If an issuer or recipient Majik Key lacks any required keypair, signing/acceptance MUST fail; the SDK MUST NOT silently reduce the policy to the algorithms available on that key. The verifier MUST compare every required signer record's exact algorithm set to the issuer-selected set and MUST verify every component.
+
+### 6.4 Signature expiration
+
+MJKLIC V1 MUST use Majik Signature V2's signed `validUntil` field for signature expiration. The single source of truth is the MJKLIC payload's optional `validity.expiresAt`: when present, the issuer and every required signer record MUST carry the same canonical timestamp as `validUntil`; when absent, `validUntil` MUST be omitted from every record. An unset expiration therefore means no signature expiration, not an implicit default lifetime.
+
+Majik Signature V2 includes `validUntil` in the canonical signature payload and its verification operation rejects the record after that time. MJKLIC MUST pass the verifier's trusted/current time through the Majik Signature verification options. A mismatch between payload `expiresAt` and any required signature's `validUntil` MUST fail closed. MJKLIC still independently enforces `notBefore`, validity interval consistency, and any other license time policy. Signature expiration does not replace issuer trust, revocation, trusted-time, or offline-lease policy.
+
+### 6.5 Mandatory finalization seal
+
+Every finalized `.mjklic` document MUST contain a valid Majik Signature V2 envelope seal. The issuer applies the seal only after all required issuer and recipient signatures are present and the signed acceptance policy is satisfied. The V2 seal's `sealedBy` fingerprint MUST equal the trusted issuer signer ID, and the issuer MUST be a signer in the envelope. For an issuer-controlled algorithm policy, only the policy issuer is permitted to seal under the V2 envelope rules.
+
+The MJKLIC adapter MUST use the V2 envelope-level seal operation for the `.mjklic` proof envelope, not assume that the generic `MajikSignature.sealFile()` embedded-file helper understands the custom MJKLIC container. Verification MUST require that a seal is present and that `verifySeal()` succeeds. It MUST then separately verify issuer trust, each required signature, algorithm policy, recipient acceptance, and all signed payload claims; a valid seal alone is not proof that any signature or identity is valid.
+
+The V2 seal is a hash-based envelope-integrity commitment. It is not a new signature, does not physically prevent a file from being overwritten, and does not independently authenticate the `sealedBy` identity. It detects changes against the stored seal and the V2 API rejects further signature appends to a sealed envelope. The MJKLIC verifier's independent signature and policy checks remain the source of authenticity. Any amendment MUST be issued as a new license (with a new license ID and an explicit replacement/supersession or revocation relationship), never by modifying a finalized license.
+
+### 6.6 Key rotation and delegation
 
 Issuer key IDs must support rotation. Trust configuration may accept multiple active keys, time-bounded keys, or a signed delegation chain rooted in a separately trusted authority. Root and delegated-key lifecycle requirements remain an open design item for the first stable release.
 
-### 6.5 Subject proof signatures
+### 6.7 Subject proof signatures
 
-Subject proof signatures use the Majik Signature adapter with an explicitly required, algorithm-aware signer descriptor. The exact signature profile and all required algorithm IDs are part of verifier policy and the challenge context. If a hybrid profile is selected, all required classical and post-quantum components must verify; a partial proof is invalid. A subject public key embedded in the license is usable for this check only after the license's issuer signature and issuer trust have been verified.
+Subject proof signatures use the Majik Signature adapter with an explicitly required, algorithm-aware signer descriptor. The exact signature profile and all required algorithm IDs are part of verifier policy and the challenge context. Every selected algorithm component must verify; a partial proof is invalid. A subject public key embedded in the license is usable for this check only after the license's issuer signature and issuer trust have been verified.
 
 ## 7. JSON representation
 
@@ -332,8 +364,12 @@ The factory owns the shared validation and codec path. Any convenience entry poi
 Verification should produce a structured result with separate outcomes for:
 
 - Container and schema validity.
+- Protocol and signature-profile version support.
 - Issuer trust and issuer signature.
-- Recipient acceptance policy.
+- Exact issuer-selected algorithm set and all required algorithm-specific signatures.
+- Mandatory envelope seal presence and seal integrity.
+- Recipient acceptance policy and expected signer-role/count rules.
+- Signature expiration (including signed `validUntil`) and licence `notBefore` / `expiresAt` policy.
 - Audience match.
 - Subject/account binding.
 - Entitlement and constraint evaluation.
@@ -420,10 +456,13 @@ Before the specification is stable, publish vectors for:
 
 - Final `.mjklic` framing and magic bytes.
 - Exact canonical CBOR profile and JSON duplicate-key parser strategy.
+- Final explicit issuer algorithm-selection API, including experimental-algorithm opt-in and the dependency capability snapshot/release pin.
+- Finalization API/state transitions for pending acceptance, automatic sealing when no acceptance is required, and issuer-only sealing.
+- Whether optional external anchoring of the final seal is required for any deployment.
 - Exact MJKLIC V1 protocol dispatch fields and wire layout, independent of payload schema and container versions.
 - Final subject key-binding schema, embedded-public-key versus trusted-resolver policy, and issuer enrollment attestation fields.
 - Required subject proof frequency and whether any deployment needs optional encrypted proof of ML-KEM/X25519 decryption-key access.
-- Whether signature proofs are a nested Majik Signature V2 envelope or a MJKLIC-defined proof array backed by that library.
+- Final mapping of the MJKLIC proof bundle to Majik Signature V2's envelope/policy JSON and CBOR types.
 - Issuer key delegation and rotation format.
 - Subject entitlement inheritance and override rules.
 - Recipient acceptance proof lifecycle for post-issuance acceptance.
