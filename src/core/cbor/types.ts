@@ -4,7 +4,7 @@ export type CborScalar = string | number | boolean | null | Uint8Array;
 export type CborValue =
   | CborScalar
   | readonly CborValue[]
-  | ReadonlyMap<CborValue, CborValue>
+  | ReadonlyMap<string, CborValue>
   | { readonly [key: string]: CborValue };
 
 export interface CborEncodeOptions {
