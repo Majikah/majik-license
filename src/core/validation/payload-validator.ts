@@ -68,8 +68,8 @@ function validateSubject(value: unknown, index: number, limits: LicenseLimits): 
         assertString(descriptor.algorithmId, "keyBinding.key.algorithmId", 128);
         if (descriptor.encoding !== "base64url") throw new MajikLicenseInputError("Public key encoding must be base64url");
         assertString(descriptor.publicKey, "keyBinding.key.publicKey", 16_384);
-        if (!/^[A-Za-z0-9_-]+$/.test(descriptor.publicKey)) {
-          throw new MajikLicenseInputError("Public key value must use unpadded base64url encoding");
+        if (!/^[A-Za-z0-9_-]+$/.test(descriptor.publicKey) || descriptor.publicKey.length % 4 === 1) {
+          throw new MajikLicenseInputError("Public key value must use canonical unpadded base64url encoding");
         }
         keyIds.push(descriptor.keyId);
         algorithms.push(descriptor.algorithmId);
