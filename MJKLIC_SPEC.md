@@ -248,6 +248,8 @@ Every issued license must contain a valid issuer signature over the canonical pa
 
 A key included in the document cannot establish its own trust.
 
+A proof bundle MAY carry the public-key material needed to perform the signature mathematics, making the signature evidence self-contained in the same practical sense as an MJKSIG envelope. This means a verifier can recompute the cryptographic result from the file; it does not mean the file can establish the signer's identity or authority by itself. The issuer must still match independently configured trust. For a subject key binding, the issuer signature authenticates the association between the subject and the public-key set only after the issuer has validated enrollment proof of possession.
+
 ### 6.2 Optional recipient proofs
 
 When recipient acceptance is enabled, each acceptance proof must correspond to an expected subject in the issuer-signed payload and use that subject's trusted/issuer-bound public-key identity. The exact proof packaging may reuse a Majik Signature V2 multi-signature envelope, subject to a documented adapter and policy mapping.
