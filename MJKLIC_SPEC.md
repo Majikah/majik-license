@@ -294,19 +294,15 @@ MJKLIC V1 MUST use Majik Signature V2's signed `validUntil` field for signature 
 
 Majik Signature V2 includes `validUntil` in the canonical signature payload and its verification operation rejects the record after that time. MJKLIC MUST pass the verifier's trusted/current time through the Majik Signature verification options. A mismatch between payload `expiresAt` and any required signature's `validUntil` MUST fail closed. MJKLIC still independently enforces `notBefore`, validity interval consistency, and any other license time policy. Signature expiration does not replace issuer trust, revocation, trusted-time, or offline-lease policy.
 
-### 6.5 Mandatory finalization seal
+### 6.5 Mandatory finalization seal and issuer attestation
 
 Every finalized `.mjklic` document MUST contain a valid Majik Signature V2 envelope seal. The issuer applies the seal only after all required issuer and recipient signatures are present and the signed acceptance policy is satisfied. The V2 seal's `sealedBy` fingerprint MUST equal the trusted issuer signer ID, and the issuer MUST be a signer in the envelope. For an issuer-controlled algorithm policy, only the policy issuer is permitted to seal under the V2 envelope rules.
 
-The MJKLIC adapter MUST use the V2 envelope-level seal operation for the `.mjklic` proof envelope, not assume that the generic `MajikSignature.sealFile()` embedded-file helper understands the custom MJKLIC container. Verification MUST require that a seal is present and that `verifySeal()` succeeds. It MUST then separately verify issuer trust, each required signature, algorithm policy, recipient acceptance, and all signed payload claims; a valid seal alone is not proof that any signature or identity is valid.
+The MJKLIC adapter MUST use the V2 envelope-level `withSeal()` / `verifySeal()` operations for the `.mjklic` proof envelope. The container is a custom MJKLIC format; implementations MUST NOT assume the generic `MajikSignature.sealFile()` embedded-file helper understands it.
 
-Every finalized `.mjklic` document MUST contain a valid Majik Signature V2 envelope seal. The issuer applies the seal only after all required issuer and recipient signatures are present and the signed acceptance policy is satisfied. The V2 seal's `sealedBy` fingerprint MUST equal the trusted issuer signer ID, and the issuer MUST be a signer in the envelope. For an issuer-controlled algorithm policy, only the policy issuer is permitted to seal under the V2 envelope rules.
+The V2 seal is a hash-based integrity commitment. It is not a new digital signature, does not physically prevent a file from being overwritten, and does not independently authenticate `sealedBy`. To prevent an attacker from changing seal metadata or recomputing a replacement unkeyed seal, every finalized proof bundle MUST also contain a separate issuer-signed finalization attestation over the exact sealed envelope and license context.
 
-The MJKLIC adapter MUST use the V2 envelope-level seal operation for the `.mjklic` proof envelope, not assume that the generic `MajikSignature.sealFile()` embedded-file helper understands the custom MJKLIC container. Verification MUST require that a seal is present and that `verifySeal()` succeeds. It MUST then separately verify issuer trust, each required signature, algorithm policy, recipient acceptance, and all signed payload claims; a valid seal alone is not proof that any signature or identity is valid.
-
-The V2 seal is a hash-based envelope-integrity commitment. It is not a new signature, does not physically prevent a file from being overwritten, and does not independently authenticate the `sealedBy` identity. To prevent an attacker from changing the seal timestamp or recomputing a replacement unkeyed seal, every finalized proof bundle MUST also contain an issuer-signed finalization attestation.
-
-Conceptually:
+Conceptual statement and attestation types:
 
 ```typescript
 interface MajikLicenseFinalizationStatementV1 {
@@ -326,19 +322,19 @@ interface MajikLicenseFinalizationStatementV1 {
 
 interface FinalizationAttestationV1 {
   statement: MajikLicenseFinalizationStatementV1;
-  issuerSignature: MajikSignatureV2RecordV2;
+  issuerSignature: MajikLicenseSignatureRecordV1; // Majik Signature V2 record, exact required algorithms
 }
 ```
 
-The statement is encoded deterministically and signed with a dedicated domain separator (for example, `MJKLIC:FINALIZATION:V1`). The issuer signature MUST use the exact same required algorithm set and `validUntil` as the license's issuer signature. The attestation MUST be stored beside, not inside, the envelope digest it authenticates, avoiding recursive hashing. The verifier recomputes the payload and sealed-envelope digests, compares every statement field to the parsed document, and verifies the attestation against the independently trusted issuer key.
+The finalization statement MUST be deterministically encoded and signed with a dedicated domain separator (for example, `MJKLIC:FINALIZATION:V1`). The issuer signature MUST use the exact same required algorithm set and `validUntil` as the issuer's license signature. The attestation MUST be stored beside, not inside, the envelope digest it authenticates, avoiding recursive hashing.
 
-The finalization attestation authenticates the exact seal state and sealer identity; the envelope seal provides the separate integrity-lock signal and prevents further signature appends in the Majik Signature V2 API. Neither operation physically prevents a hostile actor from overwriting a file, but changes to the finalized document fail the issuer-signed finalization check, the license signature checks, or both. Any amendment MUST be issued as a new license (with a new license ID and an explicit replacement/supersession or revocation relationship), never by modifying a finalized license.
+The statement MUST bind at least the protocol/schema/container versions, license ID, issuer ID, canonical payload digest, canonical sealed-envelope digest (including the seal), seal hash, seal timestamp, `sealedBy`, exact required algorithm set, and finalization timestamp. The verifier MUST recompute the payload and sealed-envelope digests, compare every statement field to the parsed document, and verify the attestation against independently trusted issuer keys. A changed envelope or recomputed seal therefore changes the committed digest and invalidates the attestation.
 
-#### Finalization attestation
+Verification MUST require that a seal is present and `verifySeal()` succeeds, then validate the issuer-signed finalization attestation, and independently verify issuer trust, every required signature, the envelope signer/algorithm policy, recipient acceptance, expiry, and all signed payload claims. A valid seal or `isSealed` value alone is never sufficient.
 
-A finalized proof bundle contains the Majik Signature V2 envelope plus a separate issuer-signed finalization statement. The statement commits to the canonical digest of the complete sealed envelope and the license context. It uses the dedicated `MJKLIC:FINALIZATION:V1` domain, includes the license/protocol/schema/container IDs, issuer ID, payload digest, sealed-envelope digest, seal hash, seal timestamp, `sealedBy`, exact required algorithms, and `finalizedAt`. The issuer signs it with the same algorithm set and `validUntil` as the issuer's license signature. The attestation is stored beside, not inside, the envelope it commits to.
+A finalized license is immutable at the protocol/API level: the V2 envelope refuses further signature appends, and the issuer-signed finalization attestation authenticates the exact sealed-envelope state. These controls provide cryptographic tamper evidence, not physical write protection; no file format can prevent a hostile party from overwriting bytes. Any amendment MUST be issued as a new license with a new license ID and an explicit replacement/supersession or revocation relationship, never by modifying a finalized license.
 
-A finalized license is valid only when the finalization attestation exists, its issuer signature verifies against independently trusted issuer keys, and the recomputed payload/envelope/seal digests exactly match the statement. This authenticates the seal state and finalization time even though the underlying envelope seal itself is an unkeyed hash.
+An unsealed document remains pending and MUST NOT be treated as an active or finalized license.
 
 ### 6.6 Key rotation and delegation
 
