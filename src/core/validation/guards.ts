@@ -68,6 +68,11 @@ export function assertDenseArray<T>(
       context: { field, minimumLength, maximumLength },
     });
   }
+  if (Object.getPrototypeOf(value) !== Array.prototype) {
+    throw new MajikLicenseInputError(`${field} must use the standard array prototype`, {
+      context: { field },
+    });
+  }
   for (const key of Reflect.ownKeys(value)) {
     if (key === "length") continue;
     if (typeof key !== "string" || !/^(0|[1-9][0-9]*)$/.test(key)) {
