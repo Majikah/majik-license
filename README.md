@@ -6,7 +6,7 @@ MajikLicense is intended for software publishers that need to create, issue, dis
 
 The canonical license-file extension is **`.mjklic`**.
 
-> **Project status: design and specification phase.** This repository is being initialized around architecture, protocol, threat-model, and quality requirements before runtime implementation begins. Protocol and API proposals in this repository are not yet stable or production-ready.
+> **Project status: Phase 1 API/domain scaffold complete.** The repository now contains the typed library scaffold, versioned V1 interfaces, dependency-injected issuer/recipient/verifier/runtime boundaries, a Commander CLI surface, and initial Vitest/type-contract suites. Runtime signing/finalization/verification and the concrete deterministic-CBOR codec remain in later phases; MJKLIC V1 is still a draft.
 
 ## Goals
 
@@ -15,7 +15,8 @@ The canonical license-file extension is **`.mjklic`**.
 - Authenticate the complete license payload so that changes to issuer, subjects, audience, entitlements, validity, or constraints are detectable.
 - Use Majik Key for key identity and management and Majik Signature for algorithm-agile signature operations, behind clean adapters; default to Hybrid Standard (Ed25519 + ML-DSA-87) while allowing issuer-selected supported combinations.
 - Enforce the issuer's exact required algorithm set for every signer, use Majik Signature's signed `validUntil` for optional license expiry, and require an issuer-applied envelope seal plus issuer-signed finalization attestation on every finalized license.
-- Support creation/factory workflows and strict parsing and serialization to JSON and CBOR.
+- Use deterministic CBOR as the normative .mjklic binary format; keep JSON as a secondary inspection/interchange representation.
+- Provide a Commander-based CLI that shares the same domain services and provider adapters as the TypeScript API.
 - Provide detailed verification results, boolean convenience verification, and throwing verification APIs.
 - Offer an optional app-runtime helper for entitlement checks and guarded feature execution.
 - Use bounded inputs, deterministic serialization, structured errors, and DRY validation/encoding primitives.
@@ -31,6 +32,8 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 
 - [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md)
 - [Contributor guide](CONTRIBUTING.md)
+- [Phase 1 API surface](docs/API_SURFACE.md)
+- [CLI guide](docs/CLI.md)
 - [Master plan](MASTERPLAN.md)
 - [Architecture and API design](docs/ARCHITECTURE.md)
 - [Issuance and recipient-acceptance lifecycle](docs/ISSUANCE_LIFECYCLE.md)
@@ -46,6 +49,8 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 3. The issuer signature is mandatory. Recipient acceptance is a separate configurable policy; subject key proof-of-possession is a separate key-binding/activation policy and is not assumed for every license.
 4. The license payload is canonicalized and signed as a whole. Verification uses independently configured issuer trust, not keys trusted merely because they appear inside an untrusted file.
 5. Product/application identity is represented as an audience constraint, separately from the issuer's cryptographic identity.
+6. The normative .mjklic representation is one RFC 8949 core-deterministic CBOR data item; JSON is secondary and is never wrapped inside the binary file.
+7. The mjklic and majik-license Commander entrypoints call the same SDK services and adapters.
 6. Majik Key and Majik Signature are used through adapters so the licensing domain remains provider-neutral and testable.
 7. Protocol version, payload schema version, container version, and Majik Signature profile version are distinct; each protocol generation has its own handler and wire rules.
 8. Subject key bindings are established through authenticated enrollment and a nonce-based signature proof. Activation/session proofs may be required separately from recipient acceptance.
@@ -57,6 +62,19 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 
 ## Proposed package
 
-`@majikah/majik-license`
+`majik-license`
 
 The package name is a distribution namespace only. The SDK's issuer, subject, audience, entitlement, and trust models must remain usable by third-party software providers.
+
+## CLI
+
+The package exposes the `mjklic` and `majik-license` executable aliases. The Commander command structure is scaffolded alongside the library so CLI and application integrations share the same API and validation rules.
+
+```sh
+npx mjklic --help
+npx mjklic draft validate ./license-draft.json
+```
+
+At the Phase 1 scaffold, `draft validate` is operational. The `issue`, `accept`, `collect`, `finalize`, `inspect`, `verify`, and `entitlements` commands are registered with typed, injectable handlers; their CBOR/cryptographic operations are completed in later phases. See the [CLI guide](docs/CLI.md).
+
+No CI workflow is added by this phase.
