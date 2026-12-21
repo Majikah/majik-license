@@ -1,5 +1,3 @@
-export * from "./majik-license.js";
-
 export * from "./core/types/index.js";
 export * from "./core/errors/index.js";
 export * from "./core/limits.js";
