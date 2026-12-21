@@ -2,7 +2,18 @@ import { describe, expect, it } from "vitest";
 import { validateLicenseDocumentV1 } from "../../src/core/validation/document-validator.js";
 import { MajikLicenseLimitError } from "../../src/core/errors/index.js";
 
-const document = () => ({
+interface TestDocument {
+  format: string;
+  protocolVersion: number;
+  containerVersion: number;
+  payload: Record<string, unknown>;
+  proofs: {
+    signatureEnvelope: Record<string, unknown>;
+    finalizationAttestation?: unknown;
+  };
+}
+
+const document = (): TestDocument => ({
   format: "MJKLIC",
   protocolVersion: 1,
   containerVersion: 1,
