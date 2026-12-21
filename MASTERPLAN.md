@@ -93,12 +93,29 @@ Method semantics must remain explicit:
 
 ### Issuance and verification operations
 
-- MajikLicenseIssuer.issue(draft) returns Promise<MajikLicense>.
-- MajikLicenseVerifier.verify(input) returns Promise<boolean>.
+- MajikLicenseIssuer.issue(draft, options?) returns Promise<MajikLicense>. It selects the issuer's required signature algorithms; omission defaults to Hybrid Standard.
+- MajikLicenseIssuer.finalize(pendingLicense) returns Promise<MajikLicense> after all required recipient acceptance proofs are present and applies the mandatory issuer seal. With acceptance mode `none`, issue() may finalize and seal immediately.
+- MajikLicenseVerifier.verify(input) returns Promise<boolean> and rejects unsealed or invalidly sealed documents.
 - MajikLicenseVerifier.verifyDetailed(input) returns Promise<LicenseVerificationResult>.
 - MajikLicenseVerifier.verifyOrThrow(input) returns Promise<void> and throws a typed verification error on invalidity.
 
-The verifier's boolean, detailed-result, and throwing APIs should share one verification implementation. Cryptographic verification, trust resolution, policy evaluation, and optional external checks are asynchronous.
+The verifier's boolean, detailed-result, and throwing APIs should share one verification implementation. Cryptographic verification, trust resolution, policy evaluation, seal verification, expiration checks, and optional external checks are asynchronous.
+
+Illustrative issuance policy:
+
+    const pending = await issuer.issue(draft, {
+      // Omit to use Hybrid Standard (Ed25519 + ML-DSA-87).
+      signatureAlgorithms: [
+        "classic:ed25519",
+        "pq:ml-dsa-87",
+        "pq:slh-dsa-sha2-128s",
+      ],
+    });
+
+    // When the signed recipient-acceptance policy is satisfied:
+    const finalized = await issuer.finalize(pending);
+
+The issuer-selected set is exact and required for every signer in that license's Majik Signature V2 envelope. All listed components must verify; there is no partial or fallback success. The MJKLIC envelope policy uses `algorithms: { mode: "issuer" }`, so the issuer's first signature determines the exact set required for subsequent signatures. The API must validate that every required keypair exists before asking Majik Key to sign.
 
 ### Runtime integration operations
 
@@ -142,7 +159,12 @@ protect() may check a required entitlement and run a callback only when the loca
 
 ## 6. Cryptographic and payload baseline
 
-- Use Majik Signature as the signature engine through an adapter; do not duplicate signature algorithms or envelope verification.
+- Use Majik Signature V2 as the signature engine through an adapter; do not duplicate signature algorithms, signature verification, expiry handling, or envelope sealing.
+- Resolve selectable signature algorithms dynamically from Majik Signature's signature-handler registry. Default to Hybrid Standard (Ed25519 + ML-DSA-87); allow issuer-selected non-empty combinations of supported signature-purpose algorithms, with explicit opt-in for experimental algorithms.
+- Use the Majik Signature V2 issuer algorithm policy so the issuer's first signature fixes the exact mandatory algorithm set for all signatures in that license. Every component is required; never apply OR semantics or silently fall back.
+- Map `validity.expiresAt` to Majik Signature's signed `validUntil` for the issuer and every required signer record. When unset, omit `validUntil` (no signature expiration).
+- Every finalized license must have a verified Majik Signature V2 envelope seal applied by the issuer after acceptance requirements are satisfied. Unsealed licenses remain pending and cannot be activated.
+- Verify the seal separately from the issuer/recipient signatures. The seal is a hash-based integrity commitment, not another digital signature or physical write protection; the issuer signature and trust policy remain the source of authenticity.
 - Never serialize, export, embed, or distribute issuer or end-user private keys in a `.mjklic` file. The format may carry public keys, public-key fingerprints, algorithm/key identifiers, and public signature proofs only.
 - Majik Key private material must remain inside the user's unlocked key-management boundary. The SDK should request signing operations through a narrow provider/adapter and must not ask callers to place a private key, seed, mnemonic, recovery phrase, or passphrase into a license object.
 - Use Majik Key for Majik identity/key material through an adapter; do not couple domain objects to a concrete unlocked key instance.
@@ -151,7 +173,8 @@ protect() may check a required entitlement and run a callback only when the loca
 - If recipient acceptance is enabled, bind each acceptance to the license ID, canonical payload digest, subject identity, and acceptance role/context.
 - Use explicit domain separation for license payload signatures and subject proof-of-possession challenges to prevent cross-protocol and cross-purpose signature reuse.
 - Use fresh, high-entropy, one-time nonces for enrollment and runtime proof challenges; bind challenge ID, subject ID, license ID where available, audience, key fingerprint, purpose, and expiry. Online verifiers must track challenge consumption.
-- Enforce required algorithms and signer roles; never silently fall back to weaker algorithms or older protocol versions.
+- Enforce the issuer's exact required algorithms and signer roles; never silently fall back to weaker algorithms or older protocol versions.
+- Finalize licenses only after acceptance policy satisfaction, seal the proof envelope, and require a valid seal before treating a license as final.
 - Define offline verification and revocation freshness as explicit policy choices, not implicit booleans.
 
 ## 7. Serialization baseline
@@ -174,7 +197,7 @@ protect() may check a required entitlement and run a callback only when the loca
 - Positive and negative signature tests, including wrong issuer, wrong subject, altered payload, missing signatures, duplicate signatures, and algorithm downgrade attempts.
 - Adversarial tests for malformed inputs, resource-exhaustion bounds, parser ambiguity, prototype/accessor hazards, replay, stale validity, and policy bypass attempts.
 - Fuzz/property-based testing to be evaluated for parser and canonicalization hardening.
-- Security review of trust assumptions, secret handling, key rotation, revocation, device binding, and local enforcement limitations before stable release.
+- Security review of trust assumptions, secret handling, algorithm agility/experimental opt-in, expiry, sealing/finalization, key rotation, revocation, device binding, and local enforcement limitations before stable release.
 
 ## 9. Scope boundaries
 
