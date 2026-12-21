@@ -175,6 +175,7 @@ protect() may check a required entitlement and run a callback only when the loca
 - Use explicit domain separation for license payload signatures and subject proof-of-possession challenges to prevent cross-protocol and cross-purpose signature reuse.
 - Use fresh, high-entropy, one-time nonces for enrollment and runtime proof challenges; bind challenge ID, subject ID, license ID where available, audience, key fingerprint, purpose, and expiry. Online verifiers must track challenge consumption.
 - Enforce the issuer's exact required algorithms and signer roles; never silently fall back to weaker algorithms or older protocol versions.
+- Configure every MJKLIC V1 envelope with an explicit Majik Signature V2 signer allowlist: issuer only when recipient acceptance is `none`, otherwise issuer plus the exact eligible subject keys.
 - Finalize licenses only after acceptance policy satisfaction, seal the proof envelope, sign the separate finalization statement with the issuer, and require both a valid seal and valid finalization attestation before treating a license as final.
 - Define offline verification and revocation freshness as explicit policy choices, not implicit booleans.
 
