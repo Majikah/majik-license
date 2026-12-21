@@ -107,6 +107,7 @@ interface MajikLicensePayloadV1 {
   constraints?: LicenseConstraintV1[];
   validity: { issuedAt: string; notBefore?: string; expiresAt?: string };
   acceptancePolicy: RecipientAcceptancePolicyV1;
+  activationPolicy: LicenseActivationPolicyV1;
   subjectProofPolicy?: SubjectProofPolicyV1;
   deviceBindingPolicy?: DeviceBindingPolicyV1;
   revocation?: { revocationId: string; statusUrl?: string };
@@ -157,10 +158,13 @@ type RecipientAcceptancePolicyV1 =
   | { mode: "all" }
   | { mode: "threshold"; threshold: number };
 
+type LicenseActivationPolicyV1 =
+  | { mode: "none" }
+  | { mode: "required" };
+
 type SubjectProofPolicyV1 =
   | { mode: "none" }
   | { mode: "enrollment" }
-  | { mode: "activation" }
   | { mode: "session"; maxAgeSeconds: number };
 
 type DeviceBindingPolicyV1 =
@@ -261,6 +265,18 @@ The public-key bytes MAY be embedded in the license to support offline proof ver
 
 **Majik Envelope is not required for the default proof.** A Majik Signature challenge-response is the simplest proof that the subject can access the required signing key. A separate MJKMSG encrypted challenge MAY be added by a future policy if a publisher specifically needs proof that the subject can also access ML-KEM/X25519 decryption private keys. Encrypting a nonce alone does not prove decryption to the issuer; the recipient must return a fresh authenticated response bound to that challenge, and the verifier must enforce single-use/expiry. Such a feature should remain optional and should not make MJKLIC depend on Majik Envelope by default.
 
+### 4.6 Activation requirement and activation receipt
+
+MJKLIC V1 MUST include an explicit, issuer-signed activationPolicy in the payload. Its initial modes are none and required. The issuer MUST choose one explicitly; omission is invalid. None means no activation receipt is required. Required means a finalized license MUST NOT grant usable entitlements until a separate valid activation receipt has been verified for the current subject.
+
+Activation policy is independent of recipient acceptance, subject key binding, session proof, and device binding. In particular, acceptancePolicy: { mode: "none" } permits issuer-only finalization without recipient co-signature, but it does not override activationPolicy: { mode: "required" }. Conversely, disabling activation does not disable a separately configured session proof or device requirement.
+
+An activation receipt MUST be a separate issuer- or delegated-activation-authority-signed artifact. It MUST bind the exact finalized license digest, license ID, issuer, subject, activation authority, recipient key fingerprint, unique activation/challenge IDs, and activation time; it MAY additionally bind a device key and an explicit receipt expiry. The verifier MUST resolve the receipt signer from independent trust or an issuer-authorized delegation. The receipt MUST NOT mutate the finalized license or be inserted into the .mjklic proof bundle.
+
+A required activation MUST be verified before the runtime grants entitlements. A locally toggled status, an unsigned receipt, or a recipient self-signature without issuer-authorized activation is not sufficient. Online activation authorities MUST enforce replay, seat, device-count, transfer, and reactivation rules with server-side state. Offline activation can use a pre-issued signed artifact, but cannot promise global one-time use or current seat/revocation status without trusted online state.
+
+Key provisioning and mnemonic custody are separately specified in [docs/ACTIVATION_AND_KEY_PROVISIONING.md](docs/ACTIVATION_AND_KEY_PROVISIONING.md). No mnemonic, seed, private key, or recovery secret is part of the .mjklic document.
+
 ## 5. Canonical signed payload
 
 All security-relevant claims must be inside the canonical payload or authenticated by a separately specified proof. The canonical payload must include at least:
@@ -273,6 +289,7 @@ All security-relevant claims must be inside the canonical payload or authenticat
 - Entitlements and constraints.
 - Validity interval.
 - Recipient acceptance policy.
+- Activation policy (none or required).
 - Device-binding policy.
 - Revocation identifier/reference where present.
 - Any critical extension fields.
@@ -534,6 +551,12 @@ Application-configured limits may be stricter. They must not silently raise prot
 
 A `revocationId` is a lookup key, not proof of status. Revocation responses must be authenticated, scoped to the issuer/license, and freshness-bounded. Offline behavior must be an explicit policy (for example, last-known status within a defined lease), not an implicit assumption that the license is never revoked.
 
+### 12.1 Activation gate
+
+The signed activation policy is evaluated after license finalization and normal cryptographic verification. A finalized, verified license with activation mode required remains inactive until the verifier validates the separate activation receipt. A license with activation mode none requires no receipt. Receipt freshness, offline grace, seat limits, and reactivation are explicit issuer policies; they are never inferred from a missing receipt.
+
+See [docs/ACTIVATION_AND_KEY_PROVISIONING.md](docs/ACTIVATION_AND_KEY_PROVISIONING.md) for the receipt trust model and the separate mnemonic-provisioning result.
+
 ## 13. Device and account binding
 
 Device-bound licenses should bind to a device public-key fingerprint and verify fresh proof-of-possession challenges. Device private keys should be stored in platform-protected facilities where available. OS and hardware attributes may be supplementary signals, but CPU/motherboard/serial identifiers are mutable or spoofable and must not be treated as cryptographically reliable identity.
@@ -569,6 +592,8 @@ Before the specification is stable, publish vectors for:
 - Subject key enrollment proof, activation/session proof, wrong-key, partial-hybrid-proof, expiry, context mismatch, and replay cases.
 - Multi-subject license.
 - Recipient acceptance `none`, `all`, and threshold policies.
+- Activation policy `none` and `required`, including receipt-required gating and activation-bypass attempts.
+- Issuer-generated key provisioning result separation and proof that mnemonics never enter license bytes.
 - Hybrid issuer signature and any supported recipient signature profile.
 - JSON and CBOR encodings yielding identical canonical payload bytes.
 - Valid and invalid issuer trust cases.
@@ -592,6 +617,7 @@ The following questions were reviewed during Phase 0 and assigned to later roadm
 | Mapping of the proof bundle and finalization attestation to Majik Signature V2 JSON/CBOR types | Phase 2 | Proof semantics are agreed; serialization mapping is deferred. |
 | Issuer key delegation and rotation format | Phase 3 | Independent issuer trust and key identifiers are agreed; delegation format is deferred. |
 | Subject entitlement inheritance, overrides, and conflict-resolution rules | Phase 1 | Common-versus-subject scope is identified; deterministic resolver is deferred. |
+| Activation receipt schema, trusted activation-authority delegation, and strict activation enforcement | Phase 4 and Phase 5 | The none/required policy semantics are agreed in §4.6; receipt wire mapping and service integration remain deferred. |
 | Device registration, device proof, and activation challenge format | Phase 5 | Device binding remains optional and separate; protocol is deferred. |
 | Revocation status/list format and freshness semantics | Phase 4 | Revocation is a verifier policy input; wire/service format is deferred. |
 | Optional external anchoring of finalization evidence | Phase 8 or deployment-specific | Not required by the core V1 baseline. |
