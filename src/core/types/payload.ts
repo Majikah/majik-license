@@ -1,1 +1,26 @@
-import type { LicensePayloadV1 } from "./payload.js";
+import type { LicenseId } from "./common.js";
+import type { IssuerDescriptor } from "./issuer.js";
+import type { LicenseSubject } from "./subject.js";
+import type { EntitlementGrant } from "./entitlement.js";
+import type { LicenseConstraint } from "./constraints.js";
+import type { LicenseValidity } from "./validity.js";
+import type { RecipientAcceptancePolicy, SubjectProofPolicy } from "./acceptance.js";
+import type { DeviceBindingPolicy } from "./device.js";
+import type { RevocationReference } from "./revocation.js";
+import type { LicenseExtension } from "./extensions.js";
+
+export interface LicensePayloadV1 {
+  readonly schemaVersion: 1;
+  readonly licenseId: LicenseId;
+  readonly issuer: IssuerDescriptor;
+  readonly audience: readonly string[];
+  readonly subjects: readonly LicenseSubject[];
+  readonly entitlements: readonly EntitlementGrant[];
+  readonly constraints?: readonly LicenseConstraint[];
+  readonly validity: LicenseValidity;
+  readonly acceptancePolicy: RecipientAcceptancePolicy;
+  readonly subjectProofPolicy?: SubjectProofPolicy;
+  readonly deviceBindingPolicy?: DeviceBindingPolicy;
+  readonly revocation?: RevocationReference;
+  readonly extensions?: readonly LicenseExtension[];
+}

@@ -114,10 +114,28 @@ describe("validateLicensePayloadV1", () => {
     expect(() => validateLicensePayloadV1(payload)).toThrow(/safe integers/);
   });
 
-  it("rejects accessor and non-enumerable fields instead of ignoring them", () => {
-    const payload = basePayload();
-    Object.defineProperty(payload, "issuer", { enumerable: false, value: payload.issuer });
-    expect(() => validateLicensePayloadV1(payload)).toThrow(/enumerable data properties/);
+  it("rejects accessor, non-enumerable, inherited and custom-array properties", () => {
+    const accessorPayload = basePayload();
+    Object.defineProperty(accessorPayload, "issuer", {
+      enumerable: true,
+      get() { return { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer" }; },
+    });
+    expect(() => validateLicensePayloadV1(accessorPayload)).toThrow(/data properties/);
+
+    const nonEnumerablePayload = basePayload();
+    Object.defineProperty(nonEnumerablePayload, "issuer", {
+      enumerable: false,
+      value: nonEnumerablePayload.issuer,
+    });
+    expect(() => validateLicensePayloadV1(nonEnumerablePayload)).toThrow(/enumerable data properties/);
+
+    const inherited = Object.create({ injected: true }) as TestPayload;
+    Object.assign(inherited, basePayload());
+    expect(() => validateLicensePayloadV1(inherited)).toThrow(/inherited properties/);
+
+    const customArray = basePayload();
+    Object.defineProperty(customArray.audience, "hidden", { enumerable: false, value: "not-audience" });
+    expect(() => validateLicensePayloadV1(customArray)).toThrow(/custom or symbol properties/);
   });
 
   it("enforces caller-configured string byte bounds for metadata", () => {
