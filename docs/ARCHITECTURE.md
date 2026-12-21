@@ -8,7 +8,7 @@
 Publisher application / game / service
              |
              v
-      MajikLicenseApp (optional)
+      MajikLicenseRuntime (optional)
       - init / verify / protect
       - audience and entitlement policy
       - account and device context
@@ -74,81 +74,97 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `verifier` | Trust, signature, policy and validity evaluation | Trusting embedded keys by default |
 | `device` | Device-key proof and attestation interfaces | Treating hardware serials as cryptographic identity |
 | `revocation` | Revocation evidence/check interfaces | Assuming network reachability |
-| `app` | Runtime integration, entitlement gating and `protect` | Claiming local code is unpatchable |
+| `runtime` | Runtime integration, entitlement gating and `protect` | Claiming local code is unpatchable |
 | `adapters/majik-signature` | Map domain operations to Majik Signature | Reimplementing signature primitives |
 | `adapters/majik-key` | Map key identity and public-key descriptors to Majik Key | Persisting private key material in license files |
 
 ## 3. Proposed public classes
 
-### `MajikLicense`
+### MajikLicenseDraft
 
-An immutable normalized license document. It should expose read-only getters, JSON/CBOR serialization, and convenience parse methods. Construction must go through validation. Avoid public constructors that allow invalid internal state.
+A validated, unsigned issuance input. It contains the normalized claims that an issuer intends to grant, but has no issuer proof and must never be treated as an issued or authorized license. Draft construction should be exposed through MajikLicenseFactory.createDraft(input).
 
-Proposed responsibilities:
+### MajikLicense
 
-- Hold the normalized payload and attached signature proof/envelope.
-- `create(...)` as a convenient validated draft/document entry point, if this does not blur the distinction between unsigned drafts and issued licenses.
-- `fromJSON(...)`, `fromCBOR(...)`, `fromBytes(...)`.
-- `toJSON()`, `toCBOR()`, and `serialize(...)`.
-- Safe metadata inspection that does not imply authenticity.
+An immutable issued-document model carrying the normalized payload and its proof bundle. Construction must go through validation; avoid public constructors that allow invalid internal state. A parsed instance may contain a purported issuer proof, but authenticity is established only after a configured verifier successfully checks it.
 
-### `MajikLicenseFactory`
+Proposed document operations:
 
-A factory is useful if it provides one consistent validated construction and parse boundary. It should not become a second implementation of the same methods. Static facade methods on `MajikLicense` may delegate to the factory.
+- toJSON(): return a JSON-compatible object, not a JSON string.
+- stringifyJSON(): return the JSON representation as text.
+- toCBOR(): encode the deterministic CBOR document representation.
+- toBytes(): encode the complete .mjklic container, including versioned framing defined by the format specification.
+
+The final container design must keep the meaning of toCBOR() and toBytes() distinct. If the final format defines the .mjklic file as a bare CBOR item, the two encodings may be byte-identical, but the public API names still describe their respective contracts.
+
+### MajikLicenseFactory
+
+The single validated construction and parsing boundary. It should avoid becoming a second implementation of the same model/codec methods.
 
 Proposed methods:
 
-- `createDraft(input)` — validates publisher-supplied issuance data but does not claim the draft is signed or valid.
-- `fromJSON(input, options?)` — strict JSON parse/normalization.
-- `fromCBOR(bytes, options?)` — bounded CBOR parse/normalization.
-- `fromBytes(bytes, options?)` — explicit format detection only where unambiguous; otherwise require a format hint.
-- `toJSON(document)` / `toCBOR(document)` where a stand-alone factory API is useful.
+- createDraft(input): MajikLicenseDraft — validate publisher-supplied claims without signing them.
+- fromJSON(input, options?): MajikLicense — normalize an already-decoded JSON-compatible object.
+- parseJSON(text, options?): MajikLicense — strictly parse JSON text, including duplicate-key detection.
+- parseCBOR(bytes, options?): MajikLicense — bounded CBOR parsing.
+- parse(bytes, { format, ...options }): MajikLicense — parse a binary representation with an explicit "cbor" or "mjklic" format when detection is not unambiguous.
 
-### `MajikLicenseIssuer`
+All methods must delegate to one schema validator, normalized model, and codec implementation. The factory must not imply that a parsed document has passed cryptographic verification.
 
-An issuer-facing service that creates issuer-authenticated grants. It accepts an issuer signing capability through a narrow interface, not raw key bytes. It may optionally collect or attach recipient acceptances after issuance, according to the document's signed acceptance policy.
+### MajikLicenseIssuer
 
-### `MajikLicenseVerifier`
+An issuer-facing service that accepts a MajikLicenseDraft and a narrow issuer-signing capability, then returns Promise<MajikLicense>. It may optionally collect or attach recipient acceptances after issuance, according to the document's signed acceptance policy. Raw private-key bytes should not be exposed through the public issuance API.
 
-A reusable verifier configured with trusted issuer keys/identities and policy adapters. It must return a structured result. It should support detailed and convenience APIs:
+### MajikLicenseVerifier
 
-- `verifyDetailed(input): Promise<LicenseVerificationResult>` — ordinary invalidity is represented in the result.
-- `verify(input): Promise<boolean>` — convenience wrapper returning `result.valid`.
-- `verifyAndThrow(input): Promise<void>` — throws a typed verification error on invalidity.
+A reusable verifier configured with trusted issuer keys/identities and policy adapters. It must return a structured result. Its convenience APIs should share one verification implementation:
 
-### `MajikLicenseApp`
+- verifyDetailed(input): Promise<LicenseVerificationResult> — ordinary invalidity is represented in the result.
+- verify(input): Promise<boolean> — convenience wrapper returning result.valid.
+- verifyOrThrow(input): Promise<void> — throws a typed MajikLicenseVerificationError on invalidity.
 
-An optional runtime facade for application developers. Proposed initialization shape:
+### MajikLicenseRuntime
 
-```typescript
-const app = await MajikLicenseApp.init({
-  license: licenseBytes,
-  trustedIssuers: [publisherTrustedIssuer],
-  audience: "com.publisher.product",
-  subjectProvider: accountSubjectProvider,
-  deviceProofProvider,
-  revocationChecker,
-});
+An optional application-side facade that composes the factory and verifier. It should provide an ergonomic integration surface without reimplementing parsing, signature checks, issuer trust resolution, or policy evaluation.
 
-const valid = await app.verify();
-const details = await app.verifyDetailed();
-await app.verifyAndThrow();
+Proposed initialization shape:
 
-const runPremiumEffect = app.protect(
-  async (input: EffectInput) => runPremiumEffectImpl(input),
-  { entitlement: "effects.premium" },
-);
-```
+    const runtime = MajikLicenseRuntime.create({
+      license: licenseBytes,
+      trustedIssuers: [publisherTrustedIssuer],
+      audience: "com.publisher.product",
+      subjectProvider: accountSubjectProvider,
+      deviceProofProvider,
+      revocationChecker,
+    });
 
-The audience is the application/product identifier. `trustedIssuers` identifies who is allowed to issue licenses. These are separate concerns; an app identifier should not be substituted for issuer trust.
+    const valid = await runtime.verify();
+    const details = await runtime.verifyDetailed();
+    await runtime.verifyOrThrow();
 
-`subjectProvider` and `deviceProofProvider` should return current proof/context. Caller-provided end-user JSON is untrusted input and must not be treated as verified identity merely because the caller passed it to `init()`.
+    const runPremiumEffect = runtime.protect(
+      async (input: EffectInput) => runPremiumEffectImpl(input),
+      { entitlement: "effects.premium" },
+    );
 
-## 4. `protect()` contract and limitations
+create() should construct the runtime/configuration object; it should not silently conflate construction with verification. Verification remains explicit and asynchronous. The runtime should also expose hasEntitlement(name) and assertEntitlement(name) for direct entitlement checks.
 
-`protect(fn, options)` should return a wrapper that checks the requested entitlement and applicable verification freshness before invoking `fn`. The wrapper should preserve the callback's argument and return types, including promises, and should throw a typed authorization error or return a documented result when access is denied.
+subjectProvider and deviceProofProvider should return current proof/context. Caller-provided end-user JSON is untrusted input and must not be treated as verified identity merely because the caller passed it to create().
 
-The API must define:
+### Error classes
+
+Use a base MajikLicenseError with stable code, category, and safe context. Public typed subclasses should include at least MajikLicenseVerificationError for failed verification and MajikLicenseAuthorizationError for a denied entitlement/protected operation.
+
+## 4. protect() contract and limitations
+
+protect(callback, requirement) should return a wrapper that checks the requested entitlement and applicable verification freshness before invoking the callback. The wrapper should preserve callback argument types and normalize its return to a promise:
+
+    protect<TArgs extends unknown[], TResult>(
+      callback: (...args: TArgs) => TResult | Promise<TResult>,
+      requirement: LicenseRequirement,
+    ): (...args: TArgs) => Promise<Awaited<TResult>>;
+
+The wrapper should throw a typed MajikLicenseAuthorizationError (or return a separately documented result type) when access is denied. The API must define:
 
 - Whether license verification is performed once, cached, or refreshed for every call.
 - How freshness windows and offline leases are bounded.
@@ -156,7 +172,7 @@ The API must define:
 - How revocation/network errors are handled (fail closed, fail open within an explicit lease, or caller policy).
 - How synchronous callbacks are supported without falsely promising a synchronous cryptographic verification path.
 
-A wrapper is not tamper-proof. An attacker controlling the executable or process may remove the wrapper, patch the result, hook the function, or call an unwrapped implementation. `protect()` is a developer ergonomics and defense-in-depth mechanism, not a secure sandbox. Sensitive operations should be authorized by a backend that the client cannot modify.
+A wrapper is not tamper-proof. An attacker controlling the executable or process may remove the wrapper, patch the result, hook the function, or call an unwrapped implementation. protect() is a developer-ergonomics and defense-in-depth mechanism, not a secure sandbox. Sensitive operations should be authorized by a backend that the client cannot modify.
 
 Avoid placing expensive full validation in every render frame or inner-loop operation. Gate feature entry points and sensitive operations; cache only immutable cryptographic results under a documented freshness policy.
 
@@ -194,7 +210,7 @@ This policy must be included in the issuer-signed payload. A verifier must count
 - One canonical payload encoder used by issue and verify paths.
 - One semantic validator called from factory, parser and issuer boundaries.
 - Shared bounded-input utilities for byte length, string length, array count, nesting depth, duplicate detection and plain-object validation.
-- Shared signer/issuer resolution and policy evaluation; no duplicate implementations in `MajikLicenseApp`.
+- Shared signer/issuer resolution and policy evaluation; no duplicate implementations in `MajikLicenseRuntime`.
 - Adapters are thin. They map typed licensing operations to Majik Signature/Majik Key and translate dependency errors into stable SDK errors.
 - Avoid circular imports; core domain types must not import application facades.
 - Keep protocol-specific behavior under versioned directories.
@@ -240,7 +256,7 @@ src/
   verifier/
   device/
   revocation/
-  app/
+  runtime/
   adapters/
     majik-key/
     majik-signature/
