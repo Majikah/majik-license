@@ -179,7 +179,7 @@ const responseBytes = acceptedPending.toBytes();
 // Return responseBytes to the publisher. Never send a private key or seed.
 ~~~
 
-Before signing, accept() verifies the issuer authorization against independently configured trust, checks the audience and subject, checks the selected acceptance binding and complete algorithm key set, and refuses sealed, expired, malformed, or unauthorized pending documents. It requests signing through a local key handle/provider and returns a new immutable document.
+Before signing, accept() verifies the issuer authorization against independently configured trust, checks the audience and subject derived from the recipient application's authenticated account context, checks the selected acceptance binding and complete algorithm key set, and refuses sealed, expired, malformed, or unauthorized pending documents. Supplying a subject ID does not itself authenticate a real-world identity; the publisher's account system remains responsible for that association. It requests signing through a local key handle/provider and returns a new immutable document.
 
 ### 6.3 Issuer collects the response and finalizes
 
