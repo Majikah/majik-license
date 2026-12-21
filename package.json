@@ -2,7 +2,7 @@
   "name": "majik-license",
   "type": "module",
   "version": "1.0.0",
-  "description": "A provider-neutral, cryptographically verifiable software licensing SDK.",
+  "description": "CBOR-first, provider-neutral software licensing SDK and CLI for issuing, accepting, finalizing, and verifying cryptographically authenticated .mjklic license documents.",
   "license": "Apache-2.0",
   "author": "Zelijah",
   "main": "./dist/index.js",
@@ -17,7 +17,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Majikah/majik-signature.git"
+    "url": "git+https://github.com/Majikah/majik-license.git"
   },
   "funding": {
     "type": "github",
@@ -27,9 +27,15 @@
     "doc": "docs"
   },
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit",
-    "prepublishOnly": "npm run build"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "prepublishOnly": "npm run build",
+    "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:unit": "vitest run test/unit",
+    "test:contracts": "vitest run test/type-contracts.test.ts",
+    "test:cli": "vitest run test/cli"
   },
   "dependencies": {
     "@majikah/majik-key": "^1.4.0",
@@ -44,5 +50,62 @@
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
     "vite": "^8.3.8"
+  },
+  "keywords": [
+    "software-licensing",
+    "licensing-sdk",
+    "license-management",
+    "license-issuance",
+    "license-verification",
+    "license-entitlements",
+    "license-file",
+    "mjklic",
+    "cbor",
+    "deterministic-cbor",
+    "cryptographic-signatures",
+    "digital-signatures",
+    "post-quantum-cryptography",
+    "hybrid-cryptography",
+    "ed25519",
+    "ml-dsa",
+    "majik-key",
+    "majik-signature",
+    "commander",
+    "cli",
+    "command-line"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli.d.ts",
+      "import": "./dist/cli.js",
+      "default": "./dist/cli.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol/index.d.ts",
+      "import": "./dist/protocol/index.js",
+      "default": "./dist/protocol/index.js"
+    },
+    "./protocol/v1": {
+      "types": "./dist/protocol/v1/index.d.ts",
+      "import": "./dist/protocol/v1/index.js",
+      "default": "./dist/protocol/v1/index.js"
+    },
+    "./cbor": {
+      "types": "./dist/core/cbor/index.d.ts",
+      "import": "./dist/core/cbor/index.js",
+      "default": "./dist/core/cbor/index.js"
+    }
+  },
+  "bin": {
+    "mjklic": "./dist/cli.js",
+    "majik-license": "./dist/cli.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }
