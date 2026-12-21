@@ -2,7 +2,6 @@ import { MajikLicenseError, MajikLicenseInputError, MajikLicenseParseError, Maji
 import { resolveLicenseLimits, type LicenseLimits } from "../core/limits.js";
 import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import { MajikLicense } from "../core/model/majik-license.js";
-import { validateLicenseDocumentV1 } from "../core/validation/document-validator.js";
 import type { FactoryOptions, SerializationOptions } from "../core/types/options.js";
 import type { LicenseDocumentCodecs } from "./types.js";
 import type { MjklicDocumentV1 } from "../core/types/document.js";
@@ -13,6 +12,12 @@ export class MajikLicenseFactory {
   readonly #limits: LicenseLimits;
 
   constructor(codecs: LicenseDocumentCodecs, options: FactoryOptions = {}) {
+    if (!codecs || typeof codecs.cbor?.encode !== "function" ||
+        typeof codecs.cbor?.decode !== "function" ||
+        typeof codecs.json?.encode !== "function" ||
+        typeof codecs.json?.decode !== "function") {
+      throw new MajikLicenseInputError("Factory requires deterministic-CBOR and strict-JSON codec implementations");
+    }
     this.#codecs = codecs;
     this.#limits = resolveLicenseLimits(options.limits);
   }
@@ -22,8 +27,7 @@ export class MajikLicenseFactory {
   }
 
   fromJSON(input: unknown): MajikLicense {
-    const document = validateLicenseDocumentV1(input, this.#limits);
-    return MajikLicense.fromValidatedDocument(document, this.#codecs, this.#limits);
+    return MajikLicense.fromDocument(input, this.#codecs, this.#limits);
   }
 
   parseJSON(text: string): MajikLicense {
@@ -56,8 +60,7 @@ export class MajikLicenseFactory {
         rejectDuplicateMapKeys: true,
         rejectTrailingData: true,
       });
-      const document = validateLicenseDocumentV1(decoded, this.#limits);
-      return MajikLicense.fromValidatedDocument(document, this.#codecs, this.#limits);
+      return MajikLicense.fromDocument(decoded, this.#codecs, this.#limits);
     } catch (error) {
       if (error instanceof MajikLicenseError) throw error;
       throw new MajikLicenseParseError("Unable to parse deterministic-CBOR MJKLIC document", { cause: error });
