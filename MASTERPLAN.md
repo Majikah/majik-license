@@ -165,7 +165,7 @@ The command surface is:
 | `mjklic finalize <pending> --issuer-key <path> --output <file>` | Revalidate, seal, and attest | Phase 3 |
 | `mjklic inspect <file>` | Parse and display CBOR-based license data | Phase 2 |
 | `mjklic verify <file> --trust-store <path>` | Verify issuer trust, signatures, validity, and policy | Phase 4 |
-| `mjklic entitlements <file> [--subject <id>]` | Display effective entitlements after verification | Phase 4 |
+| `mjklic entitlements <file> --trust-store <path> [--subject <id>]` | Display effective entitlements after verification against independent issuer trust | Phase 4 |
 
 The Phase 1 scaffold implements `draft validate` and registers the other commands with injectable handlers. Commands whose underlying operation belongs to a later phase return a typed `PHASE_NOT_IMPLEMENTED` result instead of implying that the operation succeeded.
 
