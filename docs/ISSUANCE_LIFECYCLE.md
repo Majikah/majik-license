@@ -64,7 +64,7 @@ There are three distinct proof purposes:
 
 The first two record types are stored in the same Majik Signature V2 multi-signature envelope, but they do not sign interchangeable content. The issuer record authenticates the payload; a recipient record authenticates its purpose-specific acceptance statement. The finalization attestation is stored beside the envelope it commits to, avoiding recursive hashing.
 
-The envelope's explicit signer allowlist restricts admission to the issuer and designated recipient signers. Its algorithms.mode = "issuer" policy makes the issuer's exact algorithm set mandatory for every later signer. MJKLIC must still verify each record against the correct domain-separated bytes and purpose; envelope membership alone does not prove acceptance.
+The envelope's explicit signer allowlist restricts admission to the issuer and designated recipient signers. Its algorithms.mode = "issuer" policy makes the issuer's exact algorithm set mandatory for every later signer. The issuer's first record carries the V2 envelope-policy commitment; recipient records omit the issuer-only policyHash field. MJKLIC must still verify each record against the correct domain-separated bytes and purpose; envelope membership alone does not prove acceptance.
 
 ## 4. Acceptance eligibility and policy
 
