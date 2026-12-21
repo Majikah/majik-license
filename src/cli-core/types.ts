@@ -43,9 +43,7 @@ export interface VerifyCliOptions extends InspectCliOptions {
   readonly subjectId?: string;
 }
 
-export interface EntitlementsCliOptions extends InspectCliOptions {
-  readonly subjectId?: string;
-}
+export interface EntitlementsCliOptions extends VerifyCliOptions {}
 
 export interface MajikLicenseCliHandlers {
   validateDraft(options: DraftValidateCliOptions): Promise<CliResult>;
