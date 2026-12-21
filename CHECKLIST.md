@@ -49,6 +49,7 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Issuers can select any supported, registered signature-purpose algorithm set; the supported set is discovered dynamically from Majik Signature, not duplicated in MajikLicense.
 - [ ] Experimental algorithms require explicit issuer opt-in.
 - [ ] Majik Signature V2 envelope policy uses `algorithms.mode: "issuer"`; the issuer's first signature fixes the exact required algorithm set for every later signer.
+- [ ] Every MJKLIC V1 envelope has an explicit signer allowlist: issuer only for acceptance `none`, or issuer plus exact eligible subject key descriptors for acceptance-enabled licenses.
 - [ ] Every selected algorithm component is required (AND semantics); no subset, OR, fallback, or silent downgrade can satisfy the policy.
 - [ ] Issuer and recipient Majik Keys are checked for every required keypair before signing; missing keypairs fail without reducing the set.
 - [ ] MJKLIC `validity.expiresAt` is mapped exactly to signed Majik Signature `validUntil` on every required signature; if unset, `validUntil` is omitted and no signature expiry is applied.
