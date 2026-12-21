@@ -1,11 +1,12 @@
-import { MajikLicenseLimitError } from "../errors/index.js";
+import { MajikLicenseConfigurationError, MajikLicenseLimitError } from "../errors/index.js";
 import type { LicenseLimits } from "../limits.js";
-import { DEFAULT_LICENSE_LIMITS } from "../limits.js";
+import { DEFAULT_LICENSE_LIMITS, resolveLicenseLimits } from "../limits.js";
 import { MJKLIC_V1_CBOR_OPTIONS, type CborValue } from "../cbor/types.js";
 import type { LicenseDocumentCodecs } from "../../factory/types.js";
 import type { MjklicDocumentV1, LicenseLifecycleState } from "../types/document.js";
 import type { EntitlementGrant } from "../types/entitlement.js";
 import type { LicensePayloadV1 } from "../types/payload.js";
+import { validateLicenseDocumentV1 } from "../validation/document-validator.js";
 
 /**
  * Immutable, structurally validated license document.
@@ -23,11 +24,19 @@ export class MajikLicense {
     Object.freeze(this);
   }
 
-  static fromValidatedDocument(
-    document: MjklicDocumentV1,
+  static fromDocument(
+    input: unknown,
     codecs: LicenseDocumentCodecs,
-    limits: LicenseLimits = DEFAULT_LICENSE_LIMITS,
+    limitOverrides: Partial<LicenseLimits> = {},
   ): MajikLicense {
+    if (!codecs || typeof codecs.cbor?.encode !== "function" ||
+        typeof codecs.cbor?.decode !== "function" ||
+        typeof codecs.json?.encode !== "function" ||
+        typeof codecs.json?.decode !== "function") {
+      throw new MajikLicenseConfigurationError("Both deterministic-CBOR and strict-JSON codecs are required");
+    }
+    const limits = resolveLicenseLimits(limitOverrides);
+    const document = validateLicenseDocumentV1(input, limits);
     return new MajikLicense(document, codecs, limits);
   }
 
@@ -57,13 +66,19 @@ export class MajikLicense {
   }
 
   stringifyJSON(): string {
-    return this.#codecs.json.encode(this.#document);
+    const text = this.#codecs.json.encode(this.#document);
+    if (new TextEncoder().encode(text).byteLength > this.#limits.maxDocumentBytes) {
+      throw new MajikLicenseLimitError("Encoded JSON document exceeds the configured size limit", {
+        context: { maximum: this.#limits.maxDocumentBytes },
+      });
+    }
+    return text;
   }
 
   toCBOR(): Uint8Array {
     const bytes = this.#codecs.cbor.encode(this.#document as unknown as CborValue, MJKLIC_V1_CBOR_OPTIONS);
     if (!(bytes instanceof Uint8Array)) throw new TypeError("CBOR codec must return Uint8Array");
-    if (bytes.byteLength > this.#limits.maxDocumentBytes) {
+    if (bytes.byteLength === 0 || bytes.byteLength > this.#limits.maxDocumentBytes) {
       throw new MajikLicenseLimitError("Encoded MJKLIC document exceeds the configured size limit", {
         context: { byteLength: bytes.byteLength, maximum: this.#limits.maxDocumentBytes },
       });
