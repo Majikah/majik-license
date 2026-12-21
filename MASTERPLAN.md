@@ -62,7 +62,8 @@ The following names are design targets, not frozen API contracts. The public API
 - **MajikLicenseDraft:** validated but unsigned issuance input. It is not an issued license and must not be treated as authorization.
 - **MajikLicense:** immutable issued-document model carrying the license payload and proof bundle. Parsing it does not establish authenticity; verification remains a separate operation.
 - **MajikLicenseFactory:** the single validated construction and parsing boundary for drafts and serialized documents.
-- **MajikLicenseIssuer:** issuer-side service that signs a draft and returns a MajikLicense. Issuer private keys belong only in trusted publisher infrastructure.
+- **MajikLicenseIssuer:** issuer-side service that signs drafts, validates and collects recipient acceptance responses, and finalizes eligible pending licenses. Issuer private keys belong only in trusted publisher infrastructure.
+- **MajikLicenseRecipient:** recipient-side service that verifies the issuer authorization and signs the recipient-acceptance statement through a local key provider; it never exports private-key bytes.
 - **MajikLicenseVerifier:** standalone trust, signature, and policy evaluator configured with trusted issuers and runtime context.
 - **MajikLicenseRuntime:** optional application-side facade that composes the factory/verifier and exposes license status, entitlement checks, and protected callback wrappers. It must not duplicate verifier logic.
 - **MajikLicenseError** and typed subclasses, including **MajikLicenseVerificationError** and **MajikLicenseAuthorizationError**.
@@ -91,31 +92,18 @@ Method semantics must remain explicit:
 - toCBOR() returns the deterministic CBOR document representation. toBytes() returns the complete versioned .mjklic file/container representation, including any framing defined by the final format specification.
 - These entry points must delegate to shared codec/model logic. Do not maintain parallel parsing or serialization implementations.
 
-### Issuance and verification operations
 
-- MajikLicenseIssuer.issue(draft, options?) returns Promise<MajikLicense>. It selects the issuer's required signature algorithms; omission defaults to Hybrid Standard.
-- MajikLicenseIssuer.finalize(pendingLicense) returns Promise<MajikLicense> after all required recipient acceptance proofs are present, applies the mandatory envelope seal, and signs a finalization attestation over the exact sealed envelope. With acceptance mode `none`, issue() may finalize and seal immediately.
-- MajikLicenseVerifier.verify(input) returns Promise<boolean> and rejects unsealed documents, invalid seals, or missing/invalid issuer finalization attestations.
-- MajikLicenseVerifier.verifyDetailed(input) returns Promise<LicenseVerificationResult>.
-- MajikLicenseVerifier.verifyOrThrow(input) returns Promise<void> and throws a typed verification error on invalidity.
+### Issuance, recipient acceptance, and verification operations
 
-The verifier's boolean, detailed-result, and throwing APIs should share one verification implementation. Cryptographic verification, trust resolution, policy evaluation, seal verification, expiration checks, and optional external checks are asynchronous.
+The public API should expose three distinct trust boundaries:
 
-Illustrative issuance policy:
+- `MajikLicenseIssuer.issue(draft, options?)` returns `Promise<MajikLicense>`. The issuer signs the canonical payload and establishes the complete V2 signer/algorithm policy. It returns a pending license when acceptance is required; for `acceptancePolicy.mode === "none"`, it may finalize immediately.
+- `MajikLicenseRecipient.accept(pendingLicense, options)` returns a new immutable pending `MajikLicense`. The recipient first verifies the issuer authorization and its own eligibility, then signs the purpose-specific acceptance statement through a local key provider.
+- `MajikLicenseIssuer.collectAcceptance(currentPending, recipientResponse)` verifies and merges exactly one new eligible recipient acceptance record into the issuer's current pending document. It preserves the current state and does not trust or replace it with the untrusted response document.
+- `MajikLicenseIssuer.finalize(pendingLicense)` revalidates the original issuer authorization and every collected acceptance proof, enforces the complete signed policy, then applies the mandatory envelope seal and signs the finalization attestation.
+- `MajikLicenseVerifier.verify(input)` returns `Promise<boolean>` and succeeds only for a fully verified finalized license. `verifyDetailed()` returns a structured result, and `verifyOrThrow()` throws a typed verification error on invalidity.
 
-    const pending = await issuer.issue(draft, {
-      // Omit to use Hybrid Standard (Ed25519 + ML-DSA-87).
-      signatureAlgorithms: [
-        "classic:ed25519",
-        "pq:ml-dsa-87",
-        "pq:slh-dsa-sha2-128s",
-      ],
-    });
-
-    // When the signed recipient-acceptance policy is satisfied:
-    const finalized = await issuer.finalize(pending);
-
-The issuer-selected set is exact and required for every signer in that license's Majik Signature V2 envelope. All listed components must verify; there is no partial or fallback success. The MJKLIC envelope policy uses `algorithms: { mode: "issuer" }`, so the issuer's first signature determines the exact set required for subsequent signatures. The API must validate that every required keypair exists before asking Majik Key to sign.
+Recipient acceptance is not a substitute for enrollment proof of possession, activation/session proof, or issuer authorization. Recipient-side signing must never receive or export private-key bytes. The complete expected round trip, including multi-recipient response collection, is specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md).
 
 ### Runtime integration operations
 
