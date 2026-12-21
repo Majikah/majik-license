@@ -76,6 +76,8 @@ The receipt is not embedded in the .mjklic document and does not modify or reope
 
 The activation authority must authenticate its receipt. The verifier must resolve that authority from independently configured trust or a verified delegation from the issuer; an authority name or key embedded only in the receipt is not sufficient.
 
+If the license already contains an issuer-authenticated subject key binding, the activation authority verifies proof against that binding. If no recipient key was supplied when the draft was created, the activation authority may perform first-time key enrollment during activation: authenticate the publisher account/subject, receive the recipient's newly generated public-key descriptor, verify a fresh proof of possession, and bind that key fingerprint into the signed activation receipt. This does not rewrite the finalized license. The receipt becomes the trusted activation-time evidence associating that key with the license subject.
+
 The activation service must enforce any global single-use, seat, device-count, transfer, and reactivation limits using trusted server-side state. Challenges must be random, short-lived, purpose- and context-bound, and single-use. Replayed, expired, mismatched, or revoked activation receipts fail closed.
 
 A receipt may be stored beside the .mjklic file or in application-managed local state. It remains a separate artifact and is evaluated only when the signed policy requires activation.
