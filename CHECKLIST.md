@@ -54,7 +54,9 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] MJKLIC `validity.expiresAt` is mapped exactly to signed Majik Signature `validUntil` on every required signature; if unset, `validUntil` is omitted and no signature expiry is applied.
 - [ ] Payload expiry and every signature record's `validUntil` must match; mismatch fails closed.
 - [ ] Every finalized license has a valid Majik Signature V2 envelope seal applied by the issuer after required acceptance is complete.
-- [ ] The verifier checks seal presence/integrity and then independently verifies issuer/recipient signatures, issuer trust, policy, and payload.
+- [ ] Every finalized license has a separate issuer-signed finalization attestation over the exact sealed-envelope digest and license context.
+- [ ] The finalization attestation uses a dedicated MJKLIC domain, the exact issuer-required algorithm set, and the same `validUntil` as the license signature.
+- [ ] The verifier checks seal presence/integrity, verifies the finalization attestation against trusted issuer keys, matches payload/envelope/seal digests, and then independently verifies issuer/recipient signatures, policy, and payload.
 - [ ] `sealedBy` matches the independently trusted issuer signer; seal metadata alone is not accepted as identity proof.
 - [ ] Sealed envelopes reject further signature appends; amendments are new license IDs, not in-place edits.
 - [ ] Documentation states that the V2 seal is a hash-based integrity commitment, not physical write protection or a new digital signature.
@@ -131,8 +133,9 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Unsupported/non-signature algorithm IDs and unapproved experimental algorithms are rejected.
 - [ ] Signers missing one of the issuer-required Majik Key keypairs fail without silent fallback.
 - [ ] `validUntil` tests cover absent expiry, future expiry, expiry boundary, expired signature, and payload/signature mismatch.
-- [ ] Finalization tests cover immediate seal for acceptance `none`, pending unsealed state for `all`/`threshold`, and rejection before acceptance policy is satisfied.
+- [ ] Finalization tests cover immediate seal/attestation for acceptance `none`, pending unsealed state for `all`/`threshold`, and rejection before acceptance policy is satisfied.
 - [ ] Seal tests cover valid seal, missing seal, modified envelope, incorrect `sealedBy`, post-seal append rejection, and separate signature verification.
+- [ ] Finalization-attestation tests cover missing/invalid issuer signature, changed seal timestamp/hash, changed envelope digest, changed payload digest, changed finalization time, and expired attestation.
 - [ ] Missing, altered, duplicated, or role-mismatched signatures fail.
 - [ ] Audience, subject, entitlement, validity, and constraint tests pass.
 - [ ] Device proof and activation tests cover valid and invalid cases.
@@ -152,7 +155,7 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Attempt signer-role confusion and threshold-count manipulation.
 - [ ] Attempt algorithm downgrade, algorithm-set subset substitution, unsupported-algorithm fallback, mixed signer algorithm sets, and partial hybrid signatures.
 - [ ] Attempt to bypass expiry by removing/changing `validUntil`, mismatching it with payload `expiresAt`, changing the verifier clock, or reusing an expired signature.
-- [ ] Attempt finalization before recipient acceptance, removing an acceptance proof, modifying an envelope after seal, changing `sealedBy`, and recomputing the unkeyed seal over an altered envelope; ensure the issuer signature and signed acceptance policy still reject unauthorized changes.
+- [ ] Attempt finalization before recipient acceptance, removing an acceptance proof, modifying an envelope after seal, changing `sealedBy`, and recomputing the unkeyed seal over an altered envelope; ensure the issuer-signed finalization attestation and signed acceptance policy reject unauthorized changes.
 - [ ] Attempt cross-protocol/cross-purpose signature reuse.
 - [ ] Attempt old-version fallback after current-version parse/verification failure.
 - [ ] Attempt to inject private keys, secret keys, seeds, mnemonics, recovery phrases, passphrases, or derived secrets through payloads, extensions, and proof objects.
