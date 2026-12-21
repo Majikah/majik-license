@@ -67,6 +67,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Implement issuer signing and mandatory issuer proof.
 - [ ] Resolve issuer-selected algorithms from the installed Majik Signature registry; default to Hybrid Standard and require explicit opt-in for experimental algorithms.
 - [ ] Establish the V2 envelope policy with `algorithms.mode: "issuer"`; bind the exact algorithm set chosen by the issuer's first signature.
+- [ ] Establish an explicit V2 signer allowlist for every license: issuer only for acceptance `none`, otherwise issuer plus the exact eligible subject key descriptors.
 - [ ] Require every selected algorithm component for issuer and recipient signatures; fail when any required Majik Key keypair is unavailable.
 - [ ] Map license `validity.expiresAt` to the signed `validUntil` field on every required signature; omit it when no expiration is configured.
 - [ ] Implement authenticated subject enrollment and nonce-based proof of possession before issuing any key-bound license.
