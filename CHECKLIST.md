@@ -27,7 +27,10 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Recipient acceptance policy supports `none`, `all`, and threshold semantics or an explicitly approved alternative.
 - [ ] `MajikLicense` is an immutable validated model.
 - [ ] `MajikLicenseFactory` has one clear construction/parsing responsibility.
-- [ ] Issuer, verifier, and app integration APIs have separate responsibilities.
+- [ ] Issuer, recipient, verifier, and app integration APIs have separate responsibilities.
+- [ ] `MajikLicenseRecipient.accept()` verifies issuer authorization and signs a purpose-specific acceptance statement.
+- [ ] `MajikLicenseIssuer.collectAcceptance()` verifies and merges one new acceptance proof without trusting/replacing its current pending state.
+- [ ] `MajikLicenseIssuer.finalize()` independently revalidates all proofs and acceptance requirements before sealing.
 - [ ] Async cryptographic operations have accurately typed Promise-based APIs.
 - [ ] Detailed, boolean, and throwing verification behaviors are documented.
 - [ ] `protect()` semantics and bypass limitations are documented.
@@ -43,6 +46,9 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Online proof challenges are single-use and tracked by the verifier; expired, replayed, or context-mismatched proofs fail.
 - [ ] Activation/session proof-of-possession policy is separate from recipient acceptance policy.
 - [ ] Recipient signatures are counted by subject identity and role, not raw signature count.
+- [ ] Each acceptance-enabled subject has one issuer-authenticated acceptance key binding; selected fingerprints are unique across subjects.
+- [ ] Recipient acceptance signs a separate `MJKLIC:RECIPIENT-ACCEPTANCE:V1` statement bound to license ID, payload digest, issuer, audience, subject, and exact algorithm set.
+- [ ] The acceptance statement's `acceptedAt` matches the signature record timestamp and all required records obey payload `expiresAt` / `validUntil` consistency.
 - [ ] Signatures use explicit license-specific domain separation.
 - [ ] Required algorithms are enforced; no silent downgrade/fallback is permitted.
 - [ ] Default issuer signature profile is Majik Signature Hybrid Standard (Ed25519 + ML-DSA-87).
@@ -126,6 +132,10 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] JSON-to-CBOR and CBOR-to-JSON equivalence tests pass.
 - [ ] Canonical payload vectors are stable and reproducible.
 - [ ] One-subject and multi-subject tests pass.
+- [ ] End-to-end issuer → recipient → issuer collection → finalization → recipient verification lifecycle tests pass.
+- [ ] Acceptance `none` immediately produces a finalized license; `all` and `threshold` remain pending until their distinct-subject requirements are satisfied.
+- [ ] Parallel recipient responses from the same pending base merge without losing prior accepted proofs.
+- [ ] Stale, duplicated, conflicting, wrong-subject, wrong-purpose, wrong-payload, and unexpected signer responses are rejected.
 - [ ] Recipient acceptance `none`, `all`, and threshold tests pass.
 - [ ] Valid issuer signature tests pass.
 - [ ] Wrong/unknown/expired issuer key tests fail as expected.
@@ -177,6 +187,7 @@ Use this checklist to track work across the design, implementation, hardening, a
 ## Documentation and release
 
 - [ ] `MJKLIC_SPEC.md` matches the implementation and includes conformance vectors.
+- [ ] `docs/ISSUANCE_LIFECYCLE.md` documents the complete publisher/recipient round trip, lifecycle states, and intended API usage.
 - [ ] API reference documents async behavior, trust inputs, errors, and limits.
 - [ ] Security documentation describes threat assumptions and residual limitations.
 - [ ] Examples do not embed issuer private keys in client applications.
