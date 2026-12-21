@@ -1,11 +1,11 @@
 import { MajikLicenseLimitError } from "../errors/index.js";
 import type { LicenseLimits } from "../limits.js";
 import { DEFAULT_LICENSE_LIMITS } from "../limits.js";
-import type { DeterministicCborCodec, CborValue } from "../cbor/types.js";
-import type { StrictJsonCodec } from "../../serialization/json/types.js";
+import type { CborValue } from "../cbor/types.js";
 import type { LicenseDocumentCodecs } from "../../factory/types.js";
 import type { MjklicDocumentV1, LicenseLifecycleState } from "../types/document.js";
 import type { EntitlementGrant } from "../types/entitlement.js";
+import type { LicensePayloadV1 } from "../types/payload.js";
 
 /**
  * Immutable, structurally validated license document.
@@ -35,17 +35,21 @@ export class MajikLicense {
     return this.#document;
   }
 
-  get payload() {
+  get payload(): LicensePayloadV1 {
     return this.#document.payload;
   }
 
-  /** Derived from structural attestation presence only; it is not a verified/trusted status. */
+  /** Derived from finalization-attestation presence only; it is not a verified/trusted status. */
   get lifecycleState(): LicenseLifecycleState {
     return this.#document.proofs.finalizationAttestation ? "finalized" : "pending";
   }
 
   get isFinalized(): boolean {
     return this.lifecycleState === "finalized";
+  }
+
+  get isPending(): boolean {
+    return this.lifecycleState === "pending";
   }
 
   toJSON(): MjklicDocumentV1 {
@@ -58,9 +62,7 @@ export class MajikLicense {
 
   toCBOR(): Uint8Array {
     const bytes = this.#codecs.cbor.encode(this.#document as unknown as CborValue);
-    if (!(bytes instanceof Uint8Array)) {
-      throw new TypeError("CBOR codec must return Uint8Array");
-    }
+    if (!(bytes instanceof Uint8Array)) throw new TypeError("CBOR codec must return Uint8Array");
     if (bytes.byteLength > this.#limits.maxDocumentBytes) {
       throw new MajikLicenseLimitError("Encoded MJKLIC document exceeds the configured size limit", {
         context: { byteLength: bytes.byteLength, maximum: this.#limits.maxDocumentBytes },
@@ -74,11 +76,9 @@ export class MajikLicense {
     return this.toCBOR();
   }
 
-  /**
-   * Returns claim presence only. Call this only after the verifier has approved
-   * the license and the caller has selected the correct subject context.
-   */
+  /** Claim-presence helper only; it does not perform cryptographic verification. */
   hasEntitlement(name: string, subjectId?: string): boolean {
+    if (subjectId && !this.#document.payload.subjects.some((item) => item.subjectId === subjectId)) return false;
     if (this.#document.payload.entitlements.some((grant) => grant.name === name)) return true;
     if (!subjectId) return false;
     const subject = this.#document.payload.subjects.find((item) => item.subjectId === subjectId);

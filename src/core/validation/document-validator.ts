@@ -2,7 +2,7 @@ import { MajikLicenseInputError } from "../errors/index.js";
 import { resolveLicenseLimits, type LicenseLimits } from "../limits.js";
 import type { MjklicDocumentV1 } from "../types/document.js";
 import type { FinalizationAttestationV1 } from "../types/proofs.js";
-import { assertExactKeys, assertPlainRecord, assertString, cloneAndFreezeJson } from "./guards.js";
+import { assertCanonicalTimestamp, assertDenseArray, assertExactKeys, assertPlainRecord, assertString, cloneAndFreezeJson } from "./guards.js";
 import { validateLicensePayloadV1 } from "./payload-validator.js";
 
 const SECRET_FIELD_NAMES = new Set([
@@ -19,8 +19,9 @@ function assertNoSecretMaterial(value: unknown, path = "document", seen = new We
   seen.add(value);
   try {
     if (Array.isArray(value)) {
+      assertDenseArray(value, path, value.length);
       for (let index = 0; index < value.length; index += 1) {
-        if (Object.hasOwn(value, index)) assertNoSecretMaterial(value[index], `${path}[${index}]`, seen);
+        assertNoSecretMaterial(value[index], `${path}[${index}]`, seen);
       }
       return;
     }
@@ -65,17 +66,15 @@ function validateFinalizationAttestation(value: unknown): FinalizationAttestatio
     assertString(digest.algorithm, "digest.algorithm", 128);
     assertString(digest.value, "digest.value", 512);
   }
-  for (const field of ["sealTimestamp", "finalizedAt"] as const) {
-    if (typeof statement[field] !== "string" || !Number.isFinite(Date.parse(statement[field] as string))) {
-      throw new MajikLicenseInputError(`Invalid finalization timestamp: ${field}`);
-    }
-  }
-  if (!Array.isArray(statement.requiredAlgorithms) || statement.requiredAlgorithms.length === 0 ||
-      statement.requiredAlgorithms.some((id) => typeof id !== "string" || id.length === 0) ||
-      new Set(statement.requiredAlgorithms).size !== statement.requiredAlgorithms.length) {
-    throw new MajikLicenseInputError("Finalization requiredAlgorithms must be a non-empty unique string array");
+  assertCanonicalTimestamp(statement.sealTimestamp, "finalization.statement.sealTimestamp");
+  assertCanonicalTimestamp(statement.finalizedAt, "finalization.statement.finalizedAt");
+  assertDenseArray(statement.requiredAlgorithms, "finalization.statement.requiredAlgorithms", 64, 1);
+  statement.requiredAlgorithms.forEach((id, index) => assertString(id, `finalization.statement.requiredAlgorithms[${index}]`, 128));
+  if (new Set(statement.requiredAlgorithms).size !== statement.requiredAlgorithms.length) {
+    throw new MajikLicenseInputError("Finalization requiredAlgorithms must be unique");
   }
   const issuerSignature = assertPlainRecord(attestation.issuerSignature, "finalization.issuerSignature");
+  assertExactKeys(issuerSignature, Object.keys(issuerSignature), "finalization.issuerSignature");
   if (Object.keys(issuerSignature).length === 0) {
     throw new MajikLicenseInputError("Finalization issuer signature must not be empty");
   }

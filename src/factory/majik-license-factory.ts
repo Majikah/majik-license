@@ -1,5 +1,5 @@
-import { MajikLicenseParseError, MajikLicenseLimitError } from "../core/errors/index.js";
-import { DEFAULT_LICENSE_LIMITS, resolveLicenseLimits, type LicenseLimits } from "../core/limits.js";
+import { MajikLicenseError, MajikLicenseParseError, MajikLicenseLimitError } from "../core/errors/index.js";
+import { resolveLicenseLimits, type LicenseLimits } from "../core/limits.js";
 import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import { MajikLicense } from "../core/model/majik-license.js";
 import { validateLicenseDocumentV1 } from "../core/validation/document-validator.js";
@@ -35,7 +35,7 @@ export class MajikLicenseFactory {
       const decoded = this.#codecs.json.decode(text, this.#limits);
       return this.fromJSON(decoded);
     } catch (error) {
-      if (error instanceof MajikLicenseParseError || error instanceof MajikLicenseLimitError) throw error;
+      if (error instanceof MajikLicenseError) throw error;
       throw new MajikLicenseParseError("Unable to parse MJKLIC JSON representation", { cause: error });
     }
   }
@@ -55,7 +55,7 @@ export class MajikLicenseFactory {
       const document = validateLicenseDocumentV1(decoded, this.#limits);
       return MajikLicense.fromValidatedDocument(document, this.#codecs, this.#limits);
     } catch (error) {
-      if (error instanceof MajikLicenseParseError || error instanceof MajikLicenseLimitError) throw error;
+      if (error instanceof MajikLicenseError) throw error;
       throw new MajikLicenseParseError("Unable to parse deterministic-CBOR MJKLIC document", { cause: error });
     }
   }
