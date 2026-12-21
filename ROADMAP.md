@@ -4,20 +4,24 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 ## Phase 0 — Repository and design baseline
 
-**Goal:** establish scope, architecture, threat model, protocol direction, and contributor workflow.
+**Goal:** establish and record the provider-neutral product scope, terminology, architecture, threat model, protocol direction, and contributor workflow.
+
+**Status:** Complete as a documentation/design baseline. Runtime implementation, final wire details, and frozen public TypeScript contracts remain later-phase work.
 
 - [x] Merge the initial documentation-only PR.
-- [ ] Review provider-neutral product scope and terminology.
-- [ ] Approve the separation between issuer authorization and recipient acceptance.
-- [ ] Review the single/multiple-subject model.
-- [ ] Review `MajikLicenseDraft`, `MajikLicense`, factory, issuer, verifier, and runtime responsibilities.
-- [ ] Review `MJKLIC_SPEC.md` open decisions.
-- [ ] Review the protocol-handler layout against the Majik Signature SDK.
-- [ ] Approve private-key exclusion and subject proof-of-possession policy boundaries.
-- [ ] Confirm no CI workflow is introduced in this phase.
+- [x] Review provider-neutral product scope and terminology.
+- [x] Approve the separation between issuer authorization and recipient acceptance; keep enrollment and activation proof-of-possession separate.
+- [x] Review the single/multiple-subject model, including unique subject identity and distinct-subject acceptance counting.
+- [x] Review MajikLicenseDraft, MajikLicense, factory, issuer, recipient, verifier, and runtime responsibilities.
+- [x] Review and disposition the MJKLIC_SPEC.md open decisions with explicit downstream phase gates.
+- [x] Review the protocol-handler layout against the Majik Signature SDK.
+- [x] Approve private-key exclusion and subject proof-of-possession policy boundaries.
+- [x] Document the contributor workflow.
+- [x] Confirm no CI workflow is introduced in this phase.
 
-**Exit:** design owners agree on the first protocol and public API proposal.
+**Exit:** the first protocol and public API proposal is recorded with clear security boundaries and explicit deferred decisions. Exact TypeScript contracts are approved in Phase 1; canonical wire/codec decisions are approved in Phase 2.
 
+**Phase 0 records:** [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md), [contributor guide](CONTRIBUTING.md), and [issuance lifecycle](docs/ISSUANCE_LIFECYCLE.md).
 ## Phase 1 — API contracts and domain model
 
 **Goal:** define stable TypeScript contracts before implementing cryptography or file I/O.
