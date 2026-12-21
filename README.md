@@ -13,7 +13,8 @@ The canonical license-file extension is **`.mjklic`**.
 - Support independent issuers and software providers.
 - Support licenses addressed to one subject or multiple subjects.
 - Authenticate the complete license payload so that changes to issuer, subjects, audience, entitlements, validity, or constraints are detectable.
-- Use Majik Key for key identity and management and Majik Signature for hybrid/post-quantum signature operations, behind clean adapters.
+- Use Majik Key for key identity and management and Majik Signature for algorithm-agile signature operations, behind clean adapters; default to Hybrid Standard (Ed25519 + ML-DSA-87) while allowing issuer-selected supported combinations.
+- Enforce the issuer's exact required algorithm set for every signer, use Majik Signature's signed `validUntil` for optional license expiry, and require an issuer-applied envelope seal on every finalized license.
 - Support creation/factory workflows and strict parsing and serialization to JSON and CBOR.
 - Provide detailed verification results, boolean convenience verification, and throwing verification APIs.
 - Offer an optional app-runtime helper for entitlement checks and guarded feature execution.
@@ -46,6 +47,9 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 7. Protocol version, payload schema version, container version, and Majik Signature profile version are distinct; each protocol generation has its own handler and wire rules.
 8. Subject key bindings are established through authenticated enrollment and a nonce-based signature proof. Activation/session proofs may be required separately from recipient acceptance.
 9. Public APIs distinguish parsing, cryptographic verification, policy evaluation, and runtime feature gating.
+10. The issuer selects the exact required signature algorithms from Majik Signature's supported registry; Hybrid Standard (Ed25519 + ML-DSA-87) is the default and every selected component is required.
+11. `validity.expiresAt` maps to each required Majik Signature `validUntil`; when unset, the signature has no expiry.
+12. A license is not finalized until its acceptance policy is satisfied and the issuer applies a valid Majik Signature V2 envelope seal. The seal is tamper-evident, not physical write protection or a substitute for signature verification.
 
 ## Proposed package
 
