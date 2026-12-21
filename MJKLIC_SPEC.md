@@ -523,6 +523,7 @@ All parsers must enforce limits before expensive work. Initial proposed hard cei
 | Entitlement entries per collection | 4,096 |
 | Metadata string | 16 KiB UTF-8 |
 | Nesting depth | 16 |
+| Aggregate JSON/document data nodes | 100,000 |
 | Extension namespace entries | 64 |
 
 Application-configured limits may be stricter. They must not silently raise protocol hard ceilings. Exact numeric values remain draft until measured and implemented. Parsers must also reject duplicate IDs, duplicate signer proofs, malformed base encodings, trailing CBOR data, invalid dates, impossible intervals, and unsupported required algorithms.
