@@ -1,4 +1,5 @@
 import type { MajikSignatureEnvelopeV2Data, MajikLicenseFinalizationStatementV1 } from "../../core/types/proofs.js";
+import type { JsonObject } from "../../core/types/common.js";
 
 export interface ResolveSignatureAlgorithmsRequest {
   readonly requested?: readonly string[];
@@ -40,5 +41,5 @@ export interface MajikSignatureAdapter {
   verify(request: MajikSignatureVerifyRequest): Promise<boolean>;
   seal(envelope: MajikSignatureEnvelopeV2Data, signerId: string): Promise<MajikSignatureSealResult>;
   verifySeal(envelope: MajikSignatureEnvelopeV2Data): Promise<boolean>;
-  signFinalization(statement: MajikLicenseFinalizationStatementV1, requiredAlgorithms: readonly string[], validUntil?: string): Promise<Readonly<Record<string, unknown>>>;
+  signFinalization(statement: MajikLicenseFinalizationStatementV1, requiredAlgorithms: readonly string[], validUntil?: string): Promise<JsonObject>;
 }
