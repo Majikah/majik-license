@@ -75,7 +75,8 @@ The scaffold deliberately separates domain operations from concrete cryptographi
 |---|---|---|
 | `DeterministicCborCodec` | `core/cbor` | RFC 8949 core-deterministic CBOR encode/decode options |
 | `StrictJsonCodec` | `serialization/json` | Secondary JSON decode/encode; duplicate-key rejection is required |
-| `MajikKeyProvider` | `adapters/majik-key` | Resolve public subject key bindings and sign through local key handles |
+| `MajikKeyProvider` | `adapters/majik-key` | Resolve public subject key bindings and sign through local key handles; never exports recovery secrets |
+| `RecipientKeyProvisioningProvider` (planned) | Dedicated issuer provisioning boundary | Explicit recipient key generation and one-time recovery-material handle; not part of the standard MajikKeyProvider contract |
 | `MajikSignatureAdapter` | `adapters/majik-signature` | Resolve registered algorithms, sign/append/verify, seal, and sign finalization statements |
 | `MajikLicenseIssuerPort` | `issuer` | Issue, verify/merge recipient responses, and finalize |
 | `MajikLicenseRecipientPort` | `recipient` | Verify issuer authorization and eligibility, then sign acceptance locally |
