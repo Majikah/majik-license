@@ -9,7 +9,7 @@ Publisher application / game / service
              |
              v
       MajikLicenseRuntime (optional)
-      - init / verify / protect
+      - create / verify / protect
       - audience and entitlement policy
       - account and device context
              |
@@ -29,9 +29,9 @@ Publisher application / game / service
              |
              v
        MajikLicenseFactory
-       - create draft/document
-       - parse JSON / CBOR / bytes
-       - canonicalize / serialize
+       - create validated drafts
+       - parse JSON / CBOR / .mjklic
+       - share canonicalization and codec logic
              |
              v
       Cryptographic ports/adapters
