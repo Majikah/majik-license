@@ -10,6 +10,9 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Review the architecture and module boundaries.
 - [ ] Review the threat model and residual-risk statements.
 - [ ] Define the versioning and deprecation policy.
+- [ ] Separate MJKLIC protocol, payload schema, container, and Majik Signature profile versions.
+- [ ] Define the version-neutral protocol handler contract, strict dispatcher, and per-version source layout.
+- [ ] Confirm that unknown versions fail closed and parse/verification failures never fall back to older versions.
 - [ ] Define supported runtimes and compatibility targets.
 - [ ] Record unresolved design decisions in the spec or architecture document.
 
@@ -35,12 +38,18 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Issuer signature is mandatory for issued licenses.
 - [ ] Trusted issuer keys are resolved independently of the license file.
 - [ ] Embedded public keys cannot self-establish trust.
-- [ ] Subject/account key binding is verified against expected context.
+- [ ] Subject/account key binding is authenticated through issuer enrollment and proof of possession of the corresponding private signing key.
+- [ ] Subject proof challenges bind protocol, purpose, subject/account, audience, key fingerprint/key IDs, expiry, and a fresh nonce.
+- [ ] Online proof challenges are single-use and tracked by the verifier; expired, replayed, or context-mismatched proofs fail.
+- [ ] Activation/session proof-of-possession policy is separate from recipient acceptance policy.
 - [ ] Recipient signatures are counted by subject identity and role, not raw signature count.
 - [ ] Signatures use explicit license-specific domain separation.
 - [ ] Required algorithms are enforced; no silent downgrade/fallback is permitted.
 - [ ] Majik Signature is used through a narrow adapter; cryptographic primitives are not duplicated.
 - [ ] Majik Key is used through a narrow identity/key adapter; private key material never enters a license file.
+- [ ] `.mjklic` files contain no issuer or subject private keys, KEM/key-agreement secret keys, seeds, mnemonics, recovery phrases, passphrases, unlocked account exports, symmetric keys, or derived secrets.
+- [ ] Public-key descriptors embedded in a license are covered by the issuer signature; embedding a public key alone never establishes subject or issuer trust.
+- [ ] Majik Key private material is accessed through local key handles/providers and is never exported just to sign a challenge.
 - [ ] Issuer key rotation, delegation, compromise, and revocation are specified.
 - [ ] Hybrid/post-quantum profile and dependency versions are recorded in test vectors and documentation.
 
@@ -52,7 +61,7 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] CBOR encoding is deterministic for the signed payload.
 - [ ] JSON and CBOR map to identical normalized payloads and canonical signed bytes.
 - [ ] Byte-string encodings in JSON are canonical and strictly validated.
-- [ ] Container, payload, and signature protocol versions are independent and explicit.
+- [ ] MJKLIC protocol, payload schema, container, and Majik Signature envelope/profile versions are independent and explicit.
 - [ ] Unknown critical fields/extensions fail closed.
 - [ ] Unknown optional extensions follow a documented preservation/canonicalization rule.
 - [ ] `.mjklic` framing and magic/version rules are documented and tested.
@@ -77,6 +86,10 @@ Use this checklist to track work across the design, implementation, hardening, a
 
 - [ ] Device binding uses a device public key and proof of possession where required.
 - [ ] Device challenges are nonce-based, scoped, and replay-resistant.
+- [ ] Subject enrollment challenges are signed by the claimed user key before the issuer binds the public key to the subject.
+- [ ] Activation/session challenges are verified against the issuer-authenticated public key set in the license.
+- [ ] Hybrid proof policies require every configured signing algorithm component; partial proofs fail.
+- [ ] Majik Envelope is not a required default dependency; any decryption-key possession challenge is optional and separately threat-modeled.
 - [ ] Private device keys use platform-protected storage when available.
 - [ ] Hardware/OS fingerprints are supplementary signals, not sole trust anchors.
 - [ ] Device replacement and reactivation behavior is documented.
@@ -103,6 +116,9 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Missing, altered, duplicated, or role-mismatched signatures fail.
 - [ ] Audience, subject, entitlement, validity, and constraint tests pass.
 - [ ] Device proof and activation tests cover valid and invalid cases.
+- [ ] Subject key enrollment proof tests cover valid, wrong-key, mismatched-fingerprint, and missing-key cases.
+- [ ] Subject activation/session proof tests cover nonce replay, challenge expiry, wrong audience/subject/license, and partial hybrid signatures.
+- [ ] Tests confirm no private/secret key material is emitted by toJSON(), stringifyJSON(), toCBOR(), or toBytes().
 - [ ] Revocation and offline-grace behavior tests pass.
 - [ ] Error codes and safe error context are asserted.
 
@@ -117,6 +133,8 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [ ] Attempt algorithm downgrade and unsupported-algorithm fallback.
 - [ ] Attempt cross-protocol/cross-purpose signature reuse.
 - [ ] Attempt old-version fallback after current-version parse/verification failure.
+- [ ] Attempt to inject private keys, secret keys, seeds, mnemonics, recovery phrases, passphrases, or derived secrets through payloads, extensions, and proof objects.
+- [ ] Attempt subject public-key substitution, cross-subject proof reuse, partial hybrid proof, challenge replay, expiry bypass, and purpose/audience/license context substitution.
 - [ ] Feed malformed JSON, duplicate keys, invalid Unicode, and extreme numeric values.
 - [ ] Feed malformed CBOR, duplicate map keys, indefinite lengths where disallowed, and trailing bytes.
 - [ ] Test byte, count, string, nesting, and signature limits at boundary and boundary + 1.
