@@ -22,6 +22,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 **Exit:** the first protocol and public API proposal is recorded with clear security boundaries and explicit deferred decisions. Exact TypeScript contracts are approved in Phase 1; canonical wire/codec decisions are approved in Phase 2.
 
 **Phase 0 records:** [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md), [contributor guide](CONTRIBUTING.md), and [issuance lifecycle](docs/ISSUANCE_LIFECYCLE.md).
+
 ## Phase 1 — API contracts and domain model
 
 **Goal:** define stable TypeScript contracts before implementing cryptography or file I/O.
