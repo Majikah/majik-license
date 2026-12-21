@@ -44,6 +44,9 @@ The base threat model does not assume the attacker can break the selected signat
 - An embedded key must never self-authorize an issuer or subject.
 - Required issuer/recipient signatures and role policies must be enforced exactly.
 - Algorithm sets and protocol versions must be explicit and downgrade-resistant.
+- The issuer selects the exact required signature-algorithm set; every configured component must verify, with no OR semantics or silent fallback.
+- A finalized license must carry a valid issuer seal, and seal verification must remain separate from issuer/recipient signature verification.
+- Signature expiration must be enforced from the signed `validUntil` field; omission means no signature expiry.
 - MJKLIC protocol, payload schema, container, and Majik Signature profile versions must be independently declared and strictly dispatched.
 - No issuer or end-user private keys, seeds, mnemonics, recovery phrases, passphrases, or other secret key material may be present in a license file.
 - JSON and CBOR representations of the same payload must produce the same canonical signed bytes.
@@ -66,7 +69,10 @@ The base threat model does not assume the attacker can break the selected signat
 | Subject substitution | Issuer-signed subject binding; expected account/key check | Account recovery and key replacement require policy |
 | License sharing | Account binding, device-key binding, activation limits | Keys can be exported if platform storage is weak; collusion remains possible |
 | Signature stripping | Required signer policy and exact role/count checks | Optional acceptance policy is intentionally weaker |
-| Algorithm downgrade | Explicit algorithm policy; reject unsupported/weak sets | Future algorithm migration needs versioned policy |
+| Algorithm downgrade or signature-component stripping | Issuer-first `algorithms.mode: issuer` policy; exact set bound by the issuer policy commitment; verify every required component | Issuer can intentionally choose a weak or experimental set; verifier/publisher policy must assess suitability |
+| Unsupported or missing signer key | Resolve every selected ID from Majik Signature's registry and require matching Majik Key keypairs before signing | Some users may not have all issuer-required keypairs; issuance/acceptance must fail rather than downgrade |
+| Expired signature accepted | Map `validity.expiresAt` to every required signature's signed `validUntil`; reject expired records and mismatches | Offline verification still depends on a trustworthy time source |
+| Missing or recomputed envelope seal | Require V2 seal presence/integrity, match `sealedBy` to trusted issuer, and separately verify all signatures/policies | V2 seal is an unkeyed integrity commitment, not physical write protection or an independent signature; a hostile actor can rewrite bytes/recompute the seal, so authenticity still depends on signatures and policy |
 | JSON/CBOR ambiguity | Strict parsers, duplicate-key rejection, deterministic canonicalization | Parser implementation must be tested across runtimes |
 | Resource exhaustion | Byte, count, string, depth, and signature-count limits | Applications must still limit concurrency and frequency |
 | Replay | Challenge nonce, expiry, server-side activation state | Offline operation cannot provide immediate global replay prevention |
@@ -79,6 +85,12 @@ The base threat model does not assume the attacker can break the selected signat
 ## 6. Device identity policy
 
 A device binding should use a device-specific asymmetric keypair. The private key should be stored in a platform-protected, preferably non-exportable facility where available. Each proof should cover a fresh verifier challenge, license ID, audience, and purpose to prevent replay across contexts.
+
+### Finalized-license integrity boundary
+
+A final license must be sealed only after all required signers have completed their work. Unsealed documents remain pending and cannot be activated. The V2 seal detects changes to the committed signature-envelope state and the V2 API refuses further signature appends after sealing, but it is a hash-based commitment rather than a secret-key signature or operating-system write lock. A determined actor can modify bytes or recompute a hash seal; the verifier therefore MUST also validate the trusted issuer signature, exact issuer-selected algorithm set, all acceptance requirements, signed expiry, subject binding, and every security-relevant payload claim. The `sealedBy` value is accepted only when it matches the independently trusted issuer signer.
+
+A finalized license must not be edited to implement a price change, entitlement change, algorithm change, subject change, or extension update. The issuer creates a new license ID and signs/seals a replacement; revocation or supersession metadata links the old and new grants.
 
 ### Subject/account key proof of possession
 
