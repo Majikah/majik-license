@@ -66,7 +66,9 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `core/canonical` | Deterministic signed-payload bytes and domain separation | Transport formatting |
 | `core/errors` | Error taxonomy, codes, safe metadata | Secret/raw-payload logging |
 | `factory` | Validated construction and parser dispatch | Issuer private-key operations |
-| `protocol/v1` | V1 wire mapping and protocol-specific rules | Cross-version silent fallback |
+| `protocol/protocol-handler.ts` | Version-neutral typed handler contract and shared named-input interfaces | Version-specific payload/wire semantics |
+| `protocol/dispatch.ts` | Inspect declared versions and select exactly one supported handler | Parser retries or downgrade fallback |
+| `protocol/vN` | Version-owned payload types, handler, validator, canonicalization rules, proofs, and wire mapping | Rewriting historical protocol semantics in shared core |
 | `serialization/json` | Strict JSON decode/encode | Signature policy decisions |
 | `serialization/cbor` | Bounded CBOR decode/deterministic encode | Issuer trust decisions |
 | `format/mjklic` | File/container framing and version dispatch | Business entitlement policy |
@@ -77,6 +79,33 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `runtime` | Runtime integration, entitlement gating and `protect` | Claiming local code is unpatchable |
 | `adapters/majik-signature` | Map domain operations to Majik Signature | Reimplementing signature primitives |
 | `adapters/majik-key` | Map key identity and public-key descriptors to Majik Key | Persisting private key material in license files |
+
+### Protocol-versioned implementation model
+
+MajikLicense should follow the protocol-handler architecture used by the [Majik Signature SDK](https://github.com/Majikah/majik-signature). The reference implementation separates the shared [ProtocolHandler contract](https://github.com/Majikah/majik-signature/blob/main/src/protocol/protocol-handler.ts), version-specific handlers such as [V2](https://github.com/Majikah/majik-signature/blob/main/src/protocol/v2/handler.ts), and the root [version-dispatching facade](https://github.com/Majikah/majik-signature/blob/main/src/majik-signature.ts).
+
+The planned MajikLicense equivalent is:
+
+```text
+src/protocol/
+  protocol-handler.ts    # version-neutral handler contract
+  dispatch.ts            # strict declared-version dispatch
+  v1/
+    handler.ts           # V1 public operations
+    types.ts             # V1-only public/wire types
+    payload.ts           # V1 normalized payload model
+    validator.ts         # V1 structural and semantic rules
+    canonical.ts         # V1 domain-separated canonical bytes
+    proofs.ts            # V1 issuer, recipient and subject proof rules
+    wire.ts              # V1 JSON/CBOR/container mapping
+  v2/                    # added only when a distinct V2 protocol is designed
+```
+
+The root `MajikLicense` facade should expose the current protocol for ordinary use and explicit version namespaces/handlers for compatibility and advanced workflows (for example, `MajikLicense.v1`). A protocol handler should use named input objects and typed version-specific results. New protocol generations must not mutate old handlers or reinterpret old signed bytes.
+
+Version dispatch must use the declared protocol/container metadata. Once a version is selected, a parse or verification failure is final. Unknown versions, unsupported schema versions, and unsupported signature profiles fail closed; the SDK must never retry the same data under an older version. Shared core code may provide stable primitives (bounded byte readers, deterministic-CBOR helpers, error utilities), but each protocol directory owns its security semantics and canonicalization contract.
+
+The initial implementation only needs V1. The directory shape is an extension boundary, not a requirement to create empty future-version directories before they are designed.
 
 ## 3. Proposed public classes
 
@@ -190,6 +219,24 @@ A license may carry issuer metadata and public-key hints, but those values must 
 
 Majik Key and Majik Signature adapters should be the default first-party integration. Define narrow ports so future providers or externally managed key stores can integrate without changing the license schema.
 
+### Subject public-key binding and proof of possession
+
+A license may carry public-key descriptors (and, where offline verification requires them, the public-key bytes) for each subject. These values are public data, never secrets. They become an authenticated subject binding only because the issuer signs the payload after validating the binding.
+
+**Enrollment flow:**
+
+1. The recipient authenticates to the publisher's account/enrollment system. This is the identity-association step; possession of a key alone does not prove a person's legal identity.
+2. The client unlocks the Majik Key locally. The SDK receives a key handle/provider, not exported private-key bytes or a serialized unlocked account.
+3. The issuer creates a fresh, high-entropy, single-use challenge bound to the authenticated subject/account, audience, key fingerprint, requested key IDs/algorithms, purpose, and expiry.
+4. The client signs the domain-separated canonical challenge using the required private signing keys. With a hybrid profile, every required signature component must be present and valid.
+5. The issuer verifies the proof against the submitted public-key set, validates that the key fingerprint matches that set, and only then issues a license whose issuer-signed payload binds those public keys to the subject.
+
+For activation or each-session policies, the runtime requests a new challenge and obtains a new signature proof. Online verifiers must expire and consume challenges server-side to prevent replay. The proof establishes current control of the corresponding private signing key; it does not independently establish legal identity or prevent a key owner from relaying a challenge to another device.
+
+The challenge response is ephemeral protocol evidence and does not need to be stored as private data in the license. The durable license stores only the issuer-authenticated public-key binding and the signed policy describing when proof is required. Recipient acceptance (agreeing to a license or terms) remains separate from possession proof.
+
+**Majik Envelope:** do not make Majik Envelope a mandatory dependency for ordinary proof-of-possession. A signed nonce challenge through Majik Signature is the simpler proof that the subject can access the required signing key. An MJKMSG challenge may be considered as an optional, separate check only when a publisher specifically needs to prove access to ML-KEM/X25519 decryption private keys as well. Encryption of a nonce is not itself proof to the issuer: the recipient must return an authenticated, challenge-bound response, and the verifier must enforce single-use/expiry. MJKMSG is an encryption envelope, not the default identity or signature-proof protocol.
+
 ## 6. Multiple subjects
 
 The payload should contain a bounded, deterministically ordered `subjects` collection. Each subject has a stable opaque `subjectId`, an identity descriptor, optional subject-scoped entitlements/constraints, and optional account-key binding.
@@ -244,11 +291,20 @@ src/
     canonical/
     errors/
     limits/
-  protocol/
-    v1/
-  serialization/
-    json/
     cbor/
+    json/
+  protocol/
+    protocol-handler.ts
+    dispatch.ts
+    v1/
+      handler.ts
+      types.ts
+      payload.ts
+      validator.ts
+      canonical.ts
+      proofs.ts
+      wire.ts
+    # v2/ is introduced only with a separately specified protocol generation
   format/
     mjklic/
   factory/
@@ -260,11 +316,13 @@ src/
   adapters/
     majik-key/
     majik-signature/
+    # majik-envelope/ is optional and only for a future decryption-possession policy
   index.ts
 
 test/
   unit/
   protocol/
+    v1/
   serialization/
   security/
   adversarial/
