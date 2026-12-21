@@ -31,6 +31,7 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 
 - [Master plan](MASTERPLAN.md)
 - [Architecture and API design](docs/ARCHITECTURE.md)
+- [Issuance and recipient-acceptance lifecycle](docs/ISSUANCE_LIFECYCLE.md)
 - [Threat model](docs/THREAT_MODEL.md)
 - [MJKLIC protocol specification](MJKLIC_SPEC.md)
 - [Roadmap](ROADMAP.md)
@@ -50,6 +51,7 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 10. The issuer selects the exact required signature algorithms from Majik Signature's supported registry; Hybrid Standard (Ed25519 + ML-DSA-87) is the default and every selected component is required.
 11. `validity.expiresAt` maps to each required Majik Signature `validUntil`; when unset, the signature has no expiry.
 12. A license is not finalized until its acceptance policy is satisfied, the issuer applies a valid Majik Signature V2 envelope seal, and the issuer signs a separate attestation over the exact sealed envelope. The seal is a hash commitment, not physical write protection; the finalization attestation authenticates the sealed state.
+13. Acceptance-enabled issuance follows an issuer → recipient → issuer collection → issuer finalization round trip. Recipient acceptance is a separate domain-separated proof, not the issuer's license signature.
 
 ## Proposed package
 
