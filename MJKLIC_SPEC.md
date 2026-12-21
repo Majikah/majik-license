@@ -61,7 +61,7 @@ Parsers and serializers MUST use an explicit allowlisted schema, reject unknown 
 
 ### 3.2 Signature envelope and finalization state
 
-The MJKLIC V1 proof bundle MUST carry a Majik Signature V2 multi-signature envelope. The envelope's signer policy MUST identify the issuer and the exact subject public-key descriptors that may participate when recipient acceptance is enabled. Its algorithm policy MUST use `{ mode: "issuer" }`: the issuer is the first signer and the exact algorithm set selected for the issuer's signature becomes mandatory for every later signer in that license envelope.
+The MJKLIC V1 proof bundle MUST carry a Majik Signature V2 multi-signature envelope. Its signer policy MUST always use an explicit allowlist: when recipient acceptance is `none`, the allowlist contains only the issuer; when recipient acceptance is enabled, it contains the issuer and the exact subject public-key descriptors eligible to accept. Unknown signers MUST NOT be appendable. Its algorithm policy MUST use `{ mode: "issuer" }`: the issuer is the first signer and the exact algorithm set selected for the issuer's signature becomes mandatory for every later signer in that license envelope.
 
 A license may be in a pending, unsealed state while required recipient acceptance signatures are being collected. A pending license is not a finalized, activatable license. Once the configured acceptance policy is satisfied, the issuer applies the Majik Signature V2 envelope seal and then creates a separate issuer-signed finalization attestation over the exact sealed envelope. When acceptance mode is `none`, the issuer may finalize immediately after its own signature. Every finalized MJKLIC V1 document MUST contain a valid envelope seal and a valid issuer-signed finalization attestation.
 
@@ -264,7 +264,7 @@ A proof bundle MAY carry the public-key material needed to perform the signature
 
 MJKLIC V1 MUST represent issuer and optional recipient acceptance signatures in a Majik Signature V2 multi-signature envelope over the same canonical MJKLIC payload bytes. The issuer signature is mandatory and MUST be the first signature in the envelope. If recipient acceptance is enabled, each acceptance proof MUST come from an expected subject/key binding in the issuer-signed payload and MUST be counted by subject identity and role, not by raw signature count.
 
-The V2 envelope signer policy MUST be established before the issuer signs. It MUST identify the issuer and, where recipients may sign, the allowed subject signer descriptors. A finalized license MUST NOT permit new signers after sealing. Acceptance requirements are evaluated before finalization; an unsealed pending envelope does not represent an active license.
+The V2 envelope signer policy MUST be established before the issuer signs using `signers: { mode: "allowlist", allowedSigners: [...] }` and `algorithms: { mode: "issuer" }`. The allowlist MUST contain the issuer and only those subject signer descriptors permitted by the signed acceptance policy; for `none`, it contains only the issuer. A finalized license MUST NOT permit new signers after sealing. Acceptance requirements are evaluated before finalization; an unsealed pending envelope does not represent an active license.
 
 ### 6.3 Algorithm agility and issuer-controlled requirements
 
