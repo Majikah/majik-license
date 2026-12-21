@@ -116,7 +116,7 @@ payloadDigest is computed from the exact canonical issuer-signed payload. accept
 
 If the payload has validity.expiresAt, the recipient signature record's validUntil must equal that exact canonical timestamp. If the payload has no expiry, the record omits validUntil, matching the issuer record. Acceptance statements never contain private or secret material.
 
-Recipient acceptance is an agreement proof. It is distinct from enrollment proof of possession and from a fresh activation/session challenge. The latter may be required later by subjectProofPolicy; it is not implied by accepting the license.
+Recipient acceptance is an agreement proof. It is distinct from enrollment proof of possession, activation, and ongoing session proof. A required activation is controlled by activationPolicy and produces a separate activation receipt; subjectProofPolicy controls additional session proof requirements. None is implied by accepting the license.
 
 ## 6. Proposed SDK API
 
