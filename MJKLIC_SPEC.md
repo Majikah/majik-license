@@ -540,22 +540,65 @@ Before the specification is stable, publish vectors for:
 - Duplicate keys/IDs/signatures and malformed CBOR.
 - Every configured parser size/count/depth boundary.
 
-## 17. Open specification decisions
+## 17. Resolved design baseline and open specification decisions
 
-- Final `.mjklic` framing and magic bytes.
-- Exact canonical CBOR profile and JSON duplicate-key parser strategy.
-- Final explicit issuer algorithm-selection API, including experimental-algorithm opt-in and the dependency capability snapshot/release pin.
-- Finalization API/state transitions for pending acceptance, automatic sealing when no acceptance is required, and issuer-only sealing.
-- Whether optional external anchoring of the final seal is required for any deployment.
-- Exact MJKLIC V1 protocol dispatch fields and wire layout, independent of payload schema and container versions.
-- Final subject key-binding schema, embedded-public-key versus trusted-resolver policy, and issuer enrollment attestation fields.
-- Required subject proof frequency and whether any deployment needs optional encrypted proof of ML-KEM/X25519 decryption-key access.
-- Final mapping of the MJKLIC proof bundle to Majik Signature V2's envelope/policy JSON and CBOR types.
-- Issuer key delegation and rotation format.
-- Subject entitlement inheritance and override rules.
-- Recipient acceptance proof lifecycle for post-issuance acceptance.
-- Device registration/activation protocol and challenge format.
-- Revocation-list/status response format and freshness semantics.
-- Whether a stable media type is registered and under which ownership/domain process.
+Phase 0 review consolidates decisions already made in the V1 design. “Resolved” below means the design direction is established; it does not mean the corresponding code, wire format, or conformance vectors have been implemented.
 
-These decisions must be resolved before declaring MJKLIC V1 stable.
+### 17.1 V1 design decisions established
+
+The following are no longer open architectural questions:
+
+- **Issuer and recipient lifecycle:** the issuer signs first; recipient acceptance is separate, purpose-specific, and governed by none, all, or threshold; issuer collection merges one newly validated proof into its current pending state; finalization independently revalidates all proofs.
+- **Acceptance proof semantics:** each recipient signs a domain-separated MJKLIC:RECIPIENT-ACCEPTANCE:V1 statement bound to the exact issuer-authorized payload and designated subject acceptance key. Acceptance is distinct from enrollment proof of possession and activation/session proof.
+- **Multi-subject acceptance:** acceptance is counted by distinct subject IDs; acceptance key fingerprints are issuer-authenticated and unique across subjects; a recipient cannot introduce or alter claims while accepting.
+- **Finalization:** acceptance-enabled licenses remain pending and inactive until policy is satisfied. The issuer then applies the Majik Signature V2 envelope seal and signs a separate MJKLIC:FINALIZATION:V1 attestation over the exact sealed-envelope digest and license context. Acceptance mode none may finalize immediately.
+- **Algorithm policy:** Hybrid Standard (Ed25519 + ML-DSA-87) is the default. Issuers may choose a non-empty set of supported signature-purpose algorithms; experimental algorithms require explicit opt-in. The V2 envelope uses algorithms.mode = "issuer", exact-set AND semantics, and an explicit signer allowlist. Missing keypairs or partial signatures fail closed.
+- **Expiry mapping:** optional validity.expiresAt maps exactly to the required Majik Signature V2 validUntil records. If no expiry is configured, validUntil is omitted. Mismatches fail closed.
+- **Protocol versioning:** protocol, payload schema, container, and Majik Signature profile versions remain independent; dispatch selects exactly one version-specific handler and never downgrades or retries under older semantics.
+- **Key-security boundary:** private/secret key material never enters a license or durable API result. Majik Key remains the local key-management boundary; subject key control is established through authenticated enrollment and context-bound proof of possession.
+- **Trust and enforcement:** trust anchors are supplied independently of the license; a seal is an integrity commitment rather than a keyed signature or write-protection mechanism; local runtime checks are not a DRM guarantee.
+
+See [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), and [docs/PHASE_0_CLOSURE.md](docs/PHASE_0_CLOSURE.md) for the associated design rationale.
+
+### 17.2 Open decisions grouped by the phase that owns them
+
+These items remain open and must be resolved before the corresponding implementation or stability gate. They must not be inferred or silently selected by an implementation.
+
+**Phase 1 — API and domain contracts**
+
+- Exact TypeScript interfaces, generic parameters, typed lifecycle-state representation, error codes, and detailed verification result shape.
+- Exact algorithm-selection option types, experimental-algorithm opt-in contract, and how the supported Majik Signature registry/capability set is pinned or reported by a release.
+- Final subject/key-binding schema, trusted-resolver versus embedded-public-descriptor requirements, and issuer enrollment-attestation fields.
+- Issuer trust provider, delegation, key rotation, compromise, and key-revocation contracts.
+- Common-versus-subject entitlement inheritance and override semantics.
+- Exact MJKLIC V1 dispatch field/type contract, independent of the already-decided version dimensions and no-fallback rule.
+- Supported JavaScript runtimes, TypeScript baseline, and package compatibility targets.
+
+**Phase 2 — Serialization and interoperability**
+
+- Final .mjklic container framing, magic bytes, and unambiguous format identification.
+- Exact deterministic/canonical CBOR profile and strict JSON duplicate-key parser strategy.
+- Exact Majik Signature V2 envelope/policy/signature representation mapping into the MJKLIC JSON and CBOR document.
+- Measured parser hard ceilings, configurable stricter limits, and test-vector values at every boundary.
+- Canonical payload, issuer/recipient/finalization proof, JSON/CBOR equivalence, and version-dispatch conformance vectors.
+
+**Phase 4 — Verification services and operational policy**
+
+- Authenticated revocation-list/status response format, scope, freshness semantics, and offline behavior.
+- Trusted-time, clock rollback, and short-lived authorization lease policy.
+
+**Phase 5 — Device and activation policy**
+
+- Device registration and activation/session challenge formats, proof frequency, and attestation requirements.
+- Whether any deployment actually requires optional encrypted proof of ML-KEM/X25519 decryption-key possession. This is not a default V1 dependency.
+
+**Phase 7 — Release metadata**
+
+- Whether and how to register the proposed media type application/vnd.majikah.mjklic.
+- Final package exports, runtime support matrix, and SDK/protocol deprecation policy.
+
+**Optional deployment-specific consideration**
+
+- External anchoring of a finalized envelope digest is not required by the core V1 design. A publisher may introduce an independently specified anchoring service if its threat model requires it; this must not be confused with the issuer-signed finalization attestation.
+
+These decisions must be resolved before declaring MJKLIC V1 stable. Closing Phase 0 approves the design direction only; it does not waive Phase 1 API review, Phase 2 wire-format/conformance work, security review, or release gates.
