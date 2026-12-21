@@ -96,7 +96,7 @@ For publishers that need a zero-setup issuance experience, MajikLicense may prov
 
 ~~~typescript
 const result = await issuer.issueWithGeneratedRecipientKey(draft, {
-  recipientKeyProvider: provisioningKeyProvider,
+  recipientKeyProvisioner: recipientKeyProvisioner,
 });
 
 const licenseBytes = result.license.toBytes();
@@ -105,9 +105,18 @@ const licenseBytes = result.license.toBytes();
 const mnemonic = result.recipientProvisioning.takeMnemonic();
 ~~~
 
+The proposed method accepts a separate RecipientKeyProvisioningProvider, not the ordinary MajikKeyProvider. This provider is a deliberately narrow, security-sensitive capability that performs recipient key generation using the versioned Majik Key recovery profile. It must not be silently added to every issuer instance or exposed through generic key-resolution/signing operations.
+
 The proposed response is a dedicated sensitive result, not the ordinary issue() result:
 
 ~~~typescript
+interface RecipientKeyProvisioningProvider {
+  generateRecipientKey(options: RecipientKeyProvisioningOptions): Promise<{
+    publicKeyBinding: SubjectPublicKeyBindingV1;
+    recoveryMaterial: OneTimeRecipientProvisioningMaterial;
+  }>;
+}
+
 interface GeneratedRecipientKeyIssueResult {
   readonly license: MajikLicense;
   readonly recipientProvisioning: OneTimeRecipientProvisioningMaterial;
@@ -126,7 +135,7 @@ For the initial API contract, this convenience operation should require acceptan
 
 This is a **publisher-custodial provisioning mode**: the publisher's trusted provisioning process temporarily has access to the recipient's recovery secret. It is not equivalent to recipient-side generation and does not prove exclusive recipient custody. It must be opt-in, clearly documented, and never the default for high-assurance deployments. The provisioning provider must use cryptographically secure randomness and a versioned Majik Key-compatible recovery profile.
 
-The ordinary issue() method, MajikLicense model, codecs, adapters, and generic service results must never expose mnemonic material. The dedicated result type is the sole, explicit API exception. It must not provide a generic toJSON() or serialize the sensitive material with the license. A one-time takeMnemonic() accessor can reduce accidental reuse, but JavaScript strings cannot be reliably zeroized; callers must still treat the process memory as sensitive.
+The ordinary issue() method, MajikLicense model, codecs, standard MajikKeyProvider, adapters, and generic service results must never expose mnemonic material. The dedicated RecipientKeyProvisioningProvider is a separate, explicitly secret-bearing capability used only by issueWithGeneratedRecipientKey(); it must return a typed public-key binding plus a one-time recovery-material handle, not a generic unlocked key export. The dedicated result type is the sole, explicit API exception. The result should expose the recovery material through an explicit one-time accessor rather than a plain enumerable mnemonic property. It must not provide a generic toJSON() or serialize the sensitive material with the license. A one-time takeMnemonic() accessor can reduce accidental reuse, but JavaScript strings cannot be reliably zeroized; callers must still treat the process memory as sensitive.
 
 ## 6. Secure delivery requirements
 
