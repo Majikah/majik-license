@@ -31,11 +31,19 @@ describe("MjklicContainerCodec", () => {
     const container = new MjklicContainerCodec(codec);
     expect(container.encode(validDocument)).toEqual(bytes);
     expect(container.decode(bytes)).toEqual(validDocument);
-    expect(codec.encode).toHaveBeenCalledOnce();
+    expect(codec.encode).toHaveBeenCalledWith(validDocument, expect.objectContaining({
+      profile: "rfc8949-core-deterministic",
+      mapKeyOrder: "bytewise-lexicographic",
+      mapKeys: "text-only",
+    }));
     expect(codec.decode).toHaveBeenCalledWith(bytes, expect.objectContaining({
       requireDeterministic: true,
       allowTags: false,
       allowIndefiniteLengths: false,
+      profile: "rfc8949-core-deterministic",
+      mapKeys: "text-only",
+      rejectDuplicateMapKeys: true,
+      rejectTrailingData: true,
     }));
   });
 
