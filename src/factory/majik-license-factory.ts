@@ -1,4 +1,4 @@
-import { MajikLicenseError, MajikLicenseInputError, MajikLicenseParseError, MajikLicenseLimitError } from "../core/errors/index.js";
+import { MajikLicenseError, MajikLicenseConfigurationError, MajikLicenseParseError, MajikLicenseLimitError } from "../core/errors/index.js";
 import { resolveLicenseLimits, type LicenseLimits } from "../core/limits.js";
 import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import { MajikLicense } from "../core/model/majik-license.js";
@@ -16,7 +16,7 @@ export class MajikLicenseFactory {
         typeof codecs.cbor?.decode !== "function" ||
         typeof codecs.json?.encode !== "function" ||
         typeof codecs.json?.decode !== "function") {
-      throw new MajikLicenseInputError("Factory requires deterministic-CBOR and strict-JSON codec implementations");
+      throw new MajikLicenseConfigurationError("Factory requires deterministic-CBOR and strict-JSON codec implementations");
     }
     this.#codecs = codecs;
     this.#limits = resolveLicenseLimits(options.limits);
