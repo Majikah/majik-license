@@ -1,6 +1,6 @@
 import type { LicenseLimits } from "../../core/limits.js";
 import { MJKLIC_V1_CBOR_OPTIONS, type CborValue, type DeterministicCborCodec } from "../../core/cbor/types.js";
-import { DEFAULT_LICENSE_LIMITS } from "../../core/limits.js";
+import { DEFAULT_LICENSE_LIMITS, resolveLicenseLimits } from "../../core/limits.js";
 import { MajikLicenseLimitError } from "../../core/errors/index.js";
 import { validateLicenseDocumentV1 } from "../../core/validation/document-validator.js";
 import type { MjklicDocumentV1 } from "../../core/types/document.js";
@@ -14,8 +14,11 @@ export class MjklicContainerCodec {
   readonly #limits: LicenseLimits;
 
   constructor(cbor: DeterministicCborCodec, limits: LicenseLimits = DEFAULT_LICENSE_LIMITS) {
+    if (!cbor || typeof cbor.encode !== "function" || typeof cbor.decode !== "function") {
+      throw new TypeError("MjklicContainerCodec requires a deterministic-CBOR codec");
+    }
     this.#cbor = cbor;
-    this.#limits = limits;
+    this.#limits = resolveLicenseLimits(limits);
   }
 
   encode(document: MjklicDocumentV1): Uint8Array {
