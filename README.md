@@ -46,19 +46,19 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 
 1. The **issuer** is the entity that authorizes a license and signs the license grant.
 2. A **subject** is an end user, account, organization member, or other recipient identified according to the publisher's policy. A license may contain one or many subjects.
-3. The issuer signature is mandatory. Recipient acceptance is a separate configurable policy; subject key proof-of-possession is a separate key-binding/activation policy and is not assumed for every license.
+3. The issuer signature is mandatory. Recipient acceptance is a separate configurable policy; subject key proof-of-possession is a separate enrollment/activation policy and is not assumed for every license.
 4. The license payload is canonicalized and signed as a whole. Verification uses independently configured issuer trust, not keys trusted merely because they appear inside an untrusted file.
 5. Product/application identity is represented as an audience constraint, separately from the issuer's cryptographic identity.
-6. The normative .mjklic representation is one RFC 8949 core-deterministic CBOR data item; JSON is secondary and is never wrapped inside the binary file.
-7. The mjklic and majik-license Commander entrypoints call the same SDK services and adapters.
-6. Majik Key and Majik Signature are used through adapters so the licensing domain remains provider-neutral and testable.
-7. Protocol version, payload schema version, container version, and Majik Signature profile version are distinct; each protocol generation has its own handler and wire rules.
-8. Subject key bindings are established through authenticated enrollment and a nonce-based signature proof. Activation/session proofs may be required separately from recipient acceptance.
-9. Public APIs distinguish parsing, cryptographic verification, policy evaluation, and runtime feature gating.
-10. The issuer selects the exact required signature algorithms from Majik Signature's supported registry; Hybrid Standard (Ed25519 + ML-DSA-87) is the default and every selected component is required.
-11. `validity.expiresAt` maps to each required Majik Signature `validUntil`; when unset, the signature has no expiry.
-12. A license is not finalized until its acceptance policy is satisfied, the issuer applies a valid Majik Signature V2 envelope seal, and the issuer signs a separate attestation over the exact sealed envelope. The seal is a hash commitment, not physical write protection; the finalization attestation authenticates the sealed state.
-13. Acceptance-enabled issuance follows an issuer → recipient → issuer collection → issuer finalization round trip. Recipient acceptance is a separate domain-separated proof, not the issuer's license signature.
+6. MJKLIC protocol version, payload schema version, container version, and Majik Signature profile version are distinct; each protocol generation has its own isolated handler.
+7. **V1 .mjklic files are CBOR-based:** exactly one RFC 8949 core-deterministic CBOR data item, with no ZIP or JSON wrapper. JSON is secondary interchange/inspection and unsigned-draft input.
+8. Unknown versions, critical fields, and unsupported policy requirements fail closed; parsers and verifiers never retry under older or weaker semantics.
+9. Majik Key and Majik Signature are used through narrow adapters so licensing-domain logic does not duplicate key management or cryptographic primitives.
+10. The issuer chooses the exact required signature algorithm set from Majik Signature's supported registry; Hybrid Standard (Ed25519 + ML-DSA-87) is the default and every selected component is mandatory.
+11. Optional `validity.expiresAt` maps to each required Majik Signature `validUntil`; when unset, no signature expiration is added.
+12. A license is not finalized until its recipient-acceptance policy is satisfied, the issuer applies a valid Majik Signature V2 envelope seal, and the issuer signs a separate attestation over the exact sealed envelope.
+13. The Commander CLI and TypeScript API use the same factory, service facades, protocol handlers, and adapters. CLI commands are an alternate interface, not a second implementation.
+14. No .mjklic document or API response may contain private keys, secret KEM/key-agreement keys, seeds, mnemonics, passphrases, recovery phrases, unlocked key exports, symmetric keys, or derived secrets.
+15. Local verification and `protect()` wrappers are defense in depth, not DRM. High-value authorization must be enforced by a trusted publisher service.
 
 ## Proposed package
 
