@@ -44,7 +44,7 @@ export async function runDraftValidate(options: DraftValidateCliOptions): Promis
   };
 }
 
-function notImplemented(command: string, inputPath: string): CliResult {
+async function notImplemented(command: string, inputPath: string): Promise<CliResult> {
   return {
     ok: false,
     command,
