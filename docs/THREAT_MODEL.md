@@ -7,6 +7,7 @@
 - Issuer private signing keys and delegated signing keys.
 - End-user account signing keys and device private keys.
 - Confidentiality of all private/secret key material and recovery credentials; none may be serialized into a `.mjklic` file.
+- Confidentiality and controlled delivery of the explicit issuer-generated recipient-provisioning mnemonic, which may exist only in a dedicated sensitive issuance result outside the license.
 - License payload integrity and issuer/subject authorization proofs.
 - Subject identities and account-to-key bindings.
 - Entitlements, limits, validity periods, and audience restrictions.
@@ -21,6 +22,7 @@
 4. **Device boundary:** device metadata can be spoofed. A device key proves possession only if its private key is adequately protected and challenge freshness is enforced.
 5. **Application boundary:** the SDK runs in the publisher's process. An attacker who controls that process may alter code, memory, time, API results, or call paths.
 6. **Network boundary:** activation and revocation services may be unavailable, intercepted, stale, or misconfigured. Their responses require authentication and freshness checks.
+7. **Provisioning-secret boundary:** the opt-in issuer-generated-key workflow temporarily exposes a recipient recovery phrase to trusted publisher code. That process and the separate delivery channel must be treated as credential-handling infrastructure.
 
 ## 3. Adversaries and capabilities
 
@@ -34,6 +36,7 @@ Assume an attacker may:
 - Manipulate the local system clock and potentially restore old application state.
 - Patch the client binary, hook runtime methods, alter memory, or bypass local feature checks.
 - Control a client machine without access to properly protected issuer keys.
+- Compromise publisher logs, support tooling, email accounts, analytics, crash reporting, or a one-time mnemonic reveal channel to obtain a recipient recovery phrase.
 
 The base threat model does not assume the attacker can break the selected signature algorithms or obtain a properly protected issuer private key. Key compromise is addressed through rotation, delegation, revocation, and incident procedures.
 
@@ -49,6 +52,7 @@ The base threat model does not assume the attacker can break the selected signat
 - Signature expiration must be enforced from the signed `validUntil` field; omission means no signature expiry.
 - MJKLIC protocol, payload schema, container, and Majik Signature profile versions must be independently declared and strictly dispatched.
 - No issuer or end-user private keys, seeds, mnemonics, recovery phrases, passphrases, or other secret key material may be present in a license file.
+- The ordinary SDK and adapter results remain free of private key material. Only the explicitly named issuer-generated-key provisioning result may return recipient recovery material, and it must remain separate from all license serialization.
 - JSON and CBOR representations of the same payload must produce the same canonical signed bytes.
 - Parsers must enforce hard bounds before expensive processing and reject ambiguous encodings.
 - Subject and audience matching must be explicit; a valid signature does not imply a matching user or product.
@@ -64,6 +68,9 @@ The base threat model does not assume the attacker can break the selected signat
 | Forged issuer | Independently configured trusted issuer keys/delegation | Trust provisioning can itself be compromised |
 | Embedded-key substitution | Resolve issuer trust independently; bind subject public keys under the issuer signature and validate proof of possession | Resolver, issuer account enrollment, and application config must be protected |
 | Private-key leakage in license | Public-key-only schema; strict allowlist; reject secret-bearing fields; never serialize unlocked Majik Key exports | Parser/serializer bugs or unsafe extensions could still leak secrets if not tested |
+| Recipient mnemonic theft during issuer provisioning | Make recipient-side key generation the default; isolate the opt-in sensitive result; restrict access, avoid persistence/logging, and reveal only through a recipient-authenticated one-time channel; do not send plaintext phrases by email | The publisher's provisioning process temporarily has custody and can potentially reconstruct the recipient key; JavaScript cannot guarantee zeroization of copied strings |
+| Mnemonic leakage through email, banner, analytics, or logs | Email sends only a one-time claim link; reveal in an authenticated session with re-authentication; exclude secrets from URLs, analytics, telemetry, support tools, crash reports, shell args, and logs | Compromised recipient accounts/devices or screenshots can still expose the phrase |
+| Activation bypass | Signed activationPolicy; require a separate activation-authority-signed receipt bound to the exact license and subject; independently verify authority and freshness | Offline clients cannot enforce global one-time use, live seat counts, or immediate revocation without trusted online state |
 | Unowned or substituted subject public key | Authenticate the publisher account, issue a one-time subject-key challenge, and verify the required Majik Signature proof before issuer binding | Proves key control at enrollment, not legal identity or exclusive ownership |
 | Replayed/relayed subject proof | Fresh nonce, purpose/context binding, short expiry, one-time challenge ID, and server-side consumption | A key owner may intentionally relay a live challenge; fully offline clients cannot enforce global one-time use |
 | Subject substitution | Issuer-signed subject binding; expected account/key check | Account recovery and key replacement require policy |
@@ -104,7 +111,11 @@ Majik Envelope is not a default requirement for signing-key possession. An optio
 
 OS version, architecture, CPU model, motherboard information, disk identifiers, and similar attributes may be included as optional risk signals or attestation evidence. They are not cryptographic secrets and must not be represented as unforgeable identity. Hashing an attacker-controlled hardware identifier does not make it trustworthy.
 
-## 7. `protect()` security boundary
+## 7. Recovery-secret handling boundary
+
+The dedicated issuer-generated recipient-key workflow is a deliberate exception to the normal rule that SDK results do not expose key material. It must return a distinct sensitive result type and must not attach the mnemonic to MajikLicense, a proof bundle, JSON/CBOR output, generic adapter results, logs, CLI output, or activation receipts. The publisher must disclose that it temporarily has custody of the key and must use a recipient-authenticated one-time reveal mechanism. Email notifications may link to the reveal flow but must not contain the plaintext phrase. This flow is less isolated than recipient-side generation and should not be recommended for high-assurance key custody.
+
+## 8. `protect()` security boundary
 
 `protect()` only gates callbacks routed through the returned wrapper. It cannot prevent the application from being patched, the wrapper from being removed, the underlying callback from being called directly, or verification methods from being monkey-patched. It must never be marketed as maximum or tamper-proof protection.
 
@@ -116,14 +127,15 @@ Publishers should:
 - Use short-lived authorization leases/challenges for sensitive offline-capable actions.
 - Treat runtime integrity and anti-debugging controls as supplementary and platform-specific.
 
-## 8. Error and logging policy
+## 9. Error and logging policy
 
 - Invalid files and failed verification must fail closed by default for protected entitlements.
 - Network unavailability must follow an explicit offline/grace policy.
 - Error objects should carry stable codes and bounded, non-sensitive context.
 - Do not log private keys, recovery phrases, raw device identifiers, full subject records, or unbounded attacker-controlled input.
+- Treat the dedicated provisioning response as a credential: do not log, persist in ordinary databases, send in email bodies, include in URLs, or forward to analytics/crash tooling.
 - Avoid distinguishable error behavior that leaks unnecessary trust or account details to untrusted callers.
 
-## 9. Security review gates
+## 10. Security review gates
 
 Before stable release, review canonicalization, parser behavior, signer-role policy, trust provisioning, key rotation, device proof, offline validity, revocation freshness, and app integration. Run adversarial tests and independent review of cryptographic integration. Repository tests are necessary but are not a substitute for a cryptographic audit or application penetration test.
