@@ -39,7 +39,7 @@ describe("MajikLicenseVerifier facade", () => {
 
 describe("MajikLicenseRuntime", () => {
   it("verifies before reporting license or subject entitlements", async () => {
-    const license = createPendingLicense();
+    const license = createFinalizedLicense();
     const port = { verifyDetailed: vi.fn(async () => validVerificationResult()) };
     const runtime = MajikLicenseRuntime.create({
       license,
@@ -63,7 +63,7 @@ describe("MajikLicenseRuntime", () => {
     await expect(runtime.assertEntitlement({ name: "feature.premium" })).rejects.toBeInstanceOf(MajikLicenseVerificationError);
   });
 
-  it("rejects malformed entitlement quantities and missing runtime dependencies", () => {
+  it("rejects malformed entitlement quantities and missing runtime dependencies", async () => {
     const verifier = new MajikLicenseVerifier({ verifyDetailed: vi.fn(async () => validVerificationResult()) });
     expect(() => MajikLicenseRuntime.create({ license: null as never, verifier })).toThrow(MajikLicenseInputError);
     const runtime = MajikLicenseRuntime.create({ license: createPendingLicense(), verifier });
@@ -73,7 +73,7 @@ describe("MajikLicenseRuntime", () => {
 
   it("preserves callback arguments/results through the protect wrapper", async () => {
     const runtime = MajikLicenseRuntime.create({
-      license: createPendingLicense(),
+      license: createFinalizedLicense(),
       verifier: new MajikLicenseVerifier({
         verifyDetailed: vi.fn(async () => validVerificationResult()),
       }),
@@ -86,7 +86,7 @@ describe("MajikLicenseRuntime", () => {
 
   it("throws policy error for missing entitlements", async () => {
     const runtime = MajikLicenseRuntime.create({
-      license: createPendingLicense(),
+      license: createFinalizedLicense(),
       verifier: new MajikLicenseVerifier({ verifyDetailed: vi.fn(async () => validVerificationResult()) }),
     });
     await expect(runtime.assertEntitlement({ name: "feature.missing" })).rejects.toBeInstanceOf(MajikLicensePolicyError);
