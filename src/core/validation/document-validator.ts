@@ -1,4 +1,4 @@
-import { MajikLicenseInputError } from "../errors/index.js";
+import { MajikLicenseInputError, MajikLicenseLimitError, MajikLicenseSchemaError, MajikLicenseUnsupportedVersionError } from "../errors/index.js";
 import { resolveLicenseLimits, type LicenseLimits } from "../limits.js";
 import type { MjklicDocumentV1 } from "../types/document.js";
 import type { FinalizationAttestationV1 } from "../types/proofs.js";
@@ -25,7 +25,7 @@ function consumeBytes(value: string, path: string, budget: ScanBudget): void {
   const byteLength = new TextEncoder().encode(value).byteLength;
   budget.bytesRemaining -= byteLength;
   if (budget.bytesRemaining < 0) {
-    throw new MajikLicenseInputError("License document exceeds the aggregate input byte limit", {
+    throw new MajikLicenseLimitError("License document exceeds the aggregate input byte limit", {
       context: { path: path.slice(0, 256) },
     });
   }
@@ -40,13 +40,13 @@ function assertNoSecretMaterial(
   depth = 0,
 ): void {
   if (depth > limits.maxNestingDepth) {
-    throw new MajikLicenseInputError("License document exceeds the maximum nesting depth", {
+    throw new MajikLicenseLimitError("License document exceeds the maximum nesting depth", {
       context: { path: path.slice(0, 256), maximumDepth: limits.maxNestingDepth },
     });
   }
   budget.nodesRemaining -= 1;
   if (budget.nodesRemaining < 0) {
-    throw new MajikLicenseInputError("License document exceeds the aggregate node limit", {
+    throw new MajikLicenseLimitError("License document exceeds the aggregate node limit", {
       context: { maximumNodes: limits.maxNodes },
     });
   }
@@ -135,16 +135,16 @@ export function validateLicenseDocumentV1(input: unknown, overrides: Partial<Lic
   assertNoSecretMaterial(input, limits, { nodesRemaining: limits.maxNodes, bytesRemaining: limits.maxDocumentBytes });
   const document = assertPlainRecord(input, "document");
   assertExactKeys(document, ["format", "protocolVersion", "containerVersion", "payload", "proofs"], "document");
-  if (document.format !== "MJKLIC") throw new MajikLicenseInputError("Document format must be MJKLIC");
-  if (document.protocolVersion !== 1) throw new MajikLicenseInputError("Unsupported MJKLIC protocol version");
-  if (document.containerVersion !== 1) throw new MajikLicenseInputError("Unsupported MJKLIC container version");
+  if (document.format !== "MJKLIC") throw new MajikLicenseSchemaError("Document format must be MJKLIC");
+  if (document.protocolVersion !== 1) throw new MajikLicenseUnsupportedVersionError("Unsupported MJKLIC protocol version");
+  if (document.containerVersion !== 1) throw new MajikLicenseUnsupportedVersionError("Unsupported MJKLIC container version");
 
   const payload = validateLicensePayloadV1(document.payload, limits);
   const proofs = assertPlainRecord(document.proofs, "proofs");
   assertExactKeys(proofs, ["signatureEnvelope", "finalizationAttestation"], "proofs");
   const envelope = assertPlainRecord(proofs.signatureEnvelope, "proofs.signatureEnvelope");
   assertExactKeys(envelope, Object.keys(envelope), "proofs.signatureEnvelope");
-  if (envelope.version !== 2) throw new MajikLicenseInputError("MJKLIC V1 requires a Majik Signature V2 envelope");
+  if (envelope.version !== 2) throw new MajikLicenseUnsupportedVersionError("MJKLIC V1 requires a Majik Signature V2 envelope");
 
   if (proofs.finalizationAttestation !== undefined) {
     const attestation = validateFinalizationAttestation(proofs.finalizationAttestation);
