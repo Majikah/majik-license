@@ -13,6 +13,11 @@ export interface RevocationStatus {
   readonly expiresAt: IsoDateTime;
 }
 
+/** Signed relationship metadata for explicit license amendments and revocation. */
+export type LicenseRelationship =
+  | { readonly kind: "supersedes"; readonly licenseId: LicenseId; readonly reason?: string }
+  | { readonly kind: "revokes"; readonly licenseId: LicenseId; readonly reason?: string };
+
 export interface RevocationProvider {
   check(reference: RevocationReference, context: { readonly licenseId: LicenseId; readonly issuerId: IssuerId }): Promise<RevocationStatus>;
 }

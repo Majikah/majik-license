@@ -13,6 +13,7 @@ interface TestPayload {
   validity: Record<string, string>;
   acceptancePolicy: { mode: string; [key: string]: unknown };
   extensions?: Array<Record<string, unknown>>;
+  relationships?: Array<Record<string, unknown>>;
   [key: string]: unknown;
 }
 
@@ -51,10 +52,7 @@ describe("validateLicensePayloadV1", () => {
   });
 
   it("rejects invalid and non-increasing validity timestamps", () => {
-    expect(() => validateLicensePayloadV1({
-      ...basePayload(),
-      validity: { issuedAt: "yesterday" },
-    })).toThrow();
+    expect(() => validateLicensePayloadV1({ ...basePayload(), validity: { issuedAt: "yesterday" } })).toThrow();
     expect(() => validateLicensePayloadV1({
       ...basePayload(),
       validity: { issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: "2026-01-01T00:00:00.000Z" },
@@ -88,45 +86,27 @@ describe("validateLicensePayloadV1", () => {
 
   it("rejects overlapping license-scoped and subject-scoped entitlement names", () => {
     const payload = basePayload();
-    payload.entitlements = [{
-      name: "feature.export",
-      scope: { kind: "license" },
-      value: true,
-    }];
+    payload.entitlements = [{ name: "feature.export", scope: { kind: "license" }, value: true }];
     payload.subjects[0] = {
       subjectId: "subject-001",
-      entitlements: [{
-        name: "feature.export",
-        scope: { kind: "subject", subjectId: "subject-001" },
-        value: false,
-      }],
+      entitlements: [{ name: "feature.export", scope: { kind: "subject", subjectId: "subject-001" }, value: false }],
     };
     expect(() => validateLicensePayloadV1(payload)).toThrow(/cannot share a name/);
   });
 
   it("rejects non-safe-integer numeric extension values", () => {
     const payload = basePayload();
-    payload.extensions = [{
-      namespace: "publisher.example",
-      critical: false,
-      value: { decimal: 1.5 },
-    }];
+    payload.extensions = [{ namespace: "publisher.example", critical: false, value: { decimal: 1.5 } }];
     expect(() => validateLicensePayloadV1(payload)).toThrow(/safe integers/);
   });
 
   it("rejects accessor, non-enumerable, inherited and custom-array properties", () => {
     const accessorPayload = basePayload();
-    Object.defineProperty(accessorPayload, "issuer", {
-      enumerable: true,
-      get() { return { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer" }; },
-    });
+    Object.defineProperty(accessorPayload, "issuer", { enumerable: true, get() { return accessorPayload.issuer; } });
     expect(() => validateLicensePayloadV1(accessorPayload)).toThrow(/data properties/);
 
     const nonEnumerablePayload = basePayload();
-    Object.defineProperty(nonEnumerablePayload, "issuer", {
-      enumerable: false,
-      value: nonEnumerablePayload.issuer,
-    });
+    Object.defineProperty(nonEnumerablePayload, "issuer", { enumerable: false, value: nonEnumerablePayload.issuer });
     expect(() => validateLicensePayloadV1(nonEnumerablePayload)).toThrow(/enumerable data properties/);
 
     const inherited = Object.create({ injected: true }) as TestPayload;
@@ -140,12 +120,21 @@ describe("validateLicensePayloadV1", () => {
 
   it("enforces caller-configured string byte bounds for metadata", () => {
     const payload = basePayload();
-    payload.extensions = [{
-      namespace: "publisher.example",
-      critical: false,
-      value: { note: "a".repeat(100) },
-    }];
+    payload.extensions = [{ namespace: "publisher.example", critical: false, value: { note: "a".repeat(100) } }];
     expect(() => validateLicensePayloadV1(payload, { maxMetadataStringBytes: 64 })).toThrow(/byte limit/);
+  });
+
+  it("rejects self-referential license relationships and duplicate targets", () => {
+    const self = basePayload();
+    self.relationships = [{ kind: "supersedes", licenseId: "license-001" }];
+    expect(() => validateLicensePayloadV1(self)).toThrow(/cannot supersede or revoke itself/);
+
+    const duplicate = basePayload();
+    duplicate.relationships = [
+      { kind: "supersedes", licenseId: "license-old" },
+      { kind: "revokes", licenseId: "license-old" },
+    ];
+    expect(() => validateLicensePayloadV1(duplicate)).toThrow(/unique/);
   });
 
   it("returns a deeply immutable draft snapshot instead of retaining caller-owned objects", () => {

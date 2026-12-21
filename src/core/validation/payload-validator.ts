@@ -144,11 +144,33 @@ function validateProofPolicy(value: unknown): void {
   throw new MajikLicenseInputError("Unsupported subject proof policy");
 }
 
+function validateRelationships(value: unknown, licenseId: string): void {
+  if (value === undefined) return;
+  assertDenseArray(value, "relationships", 32, 1);
+  const relatedIds: string[] = [];
+  value.forEach((item, index) => {
+    const field = `relationships[${index}]`;
+    const relationship = assertPlainRecord(item, field);
+    if (relationship.kind === "supersedes" || relationship.kind === "revokes") {
+      assertExactKeys(relationship, ["kind", "licenseId", "reason"], field);
+    } else {
+      throw new MajikLicenseInputError("Unsupported license relationship kind");
+    }
+    assertString(relationship.licenseId, `${field}.licenseId`, 256);
+    if (relationship.licenseId === licenseId) {
+      throw new MajikLicensePolicyError("A license cannot supersede or revoke itself");
+    }
+    if (relationship.reason !== undefined) assertString(relationship.reason, `${field}.reason`, 1_024);
+    relatedIds.push(relationship.licenseId);
+  });
+  uniqueStrings(relatedIds, "relationships.licenseId");
+}
+
 /** Phase 1 semantic validation. Wire decoding and cryptographic verification are separate boundaries. */
 export function validateLicensePayloadV1(input: unknown, overrides: Partial<LicenseLimits> = {}): LicensePayloadV1 {
   const limits = resolveLicenseLimits(overrides);
   const payload = assertPlainRecord(input, "payload");
-  assertExactKeys(payload, ["schemaVersion", "licenseId", "issuer", "audience", "subjects", "entitlements", "constraints", "validity", "acceptancePolicy", "subjectProofPolicy", "deviceBindingPolicy", "revocation", "extensions"], "payload");
+  assertExactKeys(payload, ["schemaVersion", "licenseId", "issuer", "audience", "subjects", "entitlements", "constraints", "validity", "acceptancePolicy", "subjectProofPolicy", "deviceBindingPolicy", "revocation", "relationships", "extensions"], "payload");
 
   if (payload.schemaVersion !== 1) throw new MajikLicenseInputError("Unsupported payload schema version");
   assertString(payload.licenseId, "licenseId", 256);
@@ -219,6 +241,7 @@ export function validateLicensePayloadV1(input: unknown, overrides: Partial<Lice
   validateValidity(payload.validity);
   const acceptancePolicy = validateAcceptancePolicy(payload.acceptancePolicy, subjects.length);
   validateProofPolicy(payload.subjectProofPolicy);
+  validateRelationships(payload.relationships, payload.licenseId);
 
   if (acceptancePolicy.mode !== "none") {
     const fingerprints: string[] = [];

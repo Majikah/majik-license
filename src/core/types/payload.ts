@@ -6,7 +6,7 @@ import type { LicenseConstraint } from "./constraints.js";
 import type { LicenseValidity } from "./validity.js";
 import type { RecipientAcceptancePolicy, SubjectProofPolicy } from "./acceptance.js";
 import type { DeviceBindingPolicy } from "./device.js";
-import type { RevocationReference } from "./revocation.js";
+import type { LicenseRelationship, RevocationReference } from "./revocation.js";
 import type { LicenseExtension } from "./extensions.js";
 
 export interface LicensePayloadV1 {
@@ -22,5 +22,7 @@ export interface LicensePayloadV1 {
   readonly subjectProofPolicy?: SubjectProofPolicy;
   readonly deviceBindingPolicy?: DeviceBindingPolicy;
   readonly revocation?: RevocationReference;
+  /** Each relationship is issuer-signed; amendments never mutate a prior finalized license. */
+  readonly relationships?: readonly LicenseRelationship[];
   readonly extensions?: readonly LicenseExtension[];
 }
