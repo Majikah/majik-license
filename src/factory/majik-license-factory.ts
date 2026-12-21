@@ -1,4 +1,4 @@
-import { MajikLicenseError, MajikLicenseParseError, MajikLicenseLimitError } from "../core/errors/index.js";
+import { MajikLicenseError, MajikLicenseInputError, MajikLicenseParseError, MajikLicenseLimitError } from "../core/errors/index.js";
 import { resolveLicenseLimits, type LicenseLimits } from "../core/limits.js";
 import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import { MajikLicense } from "../core/model/majik-license.js";
@@ -32,7 +32,7 @@ export class MajikLicenseFactory {
       throw new MajikLicenseLimitError("JSON document exceeds the configured size limit");
     }
     try {
-      const decoded = this.#codecs.json.decode(text, this.#limits);
+      const decoded = this.#codecs.json.decode(text, { limits: this.#limits, rejectDuplicateObjectKeys: true, rejectPrototypeSensitiveKeys: true });
       return this.fromJSON(decoded);
     } catch (error) {
       if (error instanceof MajikLicenseError) throw error;
@@ -42,15 +42,19 @@ export class MajikLicenseFactory {
 
   parseCBOR(bytes: Uint8Array): MajikLicense {
     if (!(bytes instanceof Uint8Array)) throw new MajikLicenseParseError("CBOR input must be Uint8Array");
-    if (bytes.byteLength > this.#limits.maxDocumentBytes) {
+    if (bytes.byteLength === 0 || bytes.byteLength > this.#limits.maxDocumentBytes) {
       throw new MajikLicenseLimitError("CBOR document exceeds the configured size limit");
     }
     try {
       const decoded = this.#codecs.cbor.decode(bytes, {
         limits: this.#limits,
+        profile: "rfc8949-core-deterministic",
         requireDeterministic: true,
         allowTags: false,
         allowIndefiniteLengths: false,
+        mapKeys: "text-only",
+        rejectDuplicateMapKeys: true,
+        rejectTrailingData: true,
       });
       const document = validateLicenseDocumentV1(decoded, this.#limits);
       return MajikLicense.fromValidatedDocument(document, this.#codecs, this.#limits);
@@ -61,6 +65,9 @@ export class MajikLicenseFactory {
   }
 
   parse(bytes: Uint8Array, options: SerializationOptions): MajikLicense {
+    if (!options || (options.format !== "cbor" && options.format !== "mjklic")) {
+      throw new MajikLicenseInputError("An explicit supported binary format is required");
+    }
     if (options.format === "cbor" || options.format === "mjklic") return this.parseCBOR(bytes);
     throw new MajikLicenseParseError("An explicit supported binary format is required");
   }
