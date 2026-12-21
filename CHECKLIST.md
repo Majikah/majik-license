@@ -30,6 +30,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Entitlements and constraints are generic and provider-neutral.
 - [x] Recipient acceptance policy supports `none`, `all`, and threshold semantics.
 - [ ] Add explicit issuer-signed activation policy with `none` and `required` modes; do not infer a default from an omitted field.
+- [ ] Reconcile the Phase 1 scaffold's `SubjectProofPolicyV1` activation mode with the new separate `LicenseActivationPolicyV1`; retain session proof as its own policy.
 - [ ] Keep activation policy independent from acceptance, subject key binding, session proof, and device binding.
 - [x] `MajikLicenseDraft` is a validated unsigned input; `MajikLicense` is an immutable issued-document model.
 - [x] `MajikLicenseFactory` has one validated construction and document-parsing responsibility.
@@ -62,6 +63,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Required activation blocks entitlement use until a separate, trusted activation receipt is verified for the exact license and subject.
 - [ ] Activation mode none requires no activation receipt and does not silently disable other configured verification/session/device policies.
 - [ ] Activation receipts bind the finalized license digest, license ID, issuer, subject, recipient key fingerprint, activation authority, unique challenge/activation IDs, and time.
+- [ ] When no subject key binding exists at issuance, activation supports authenticated first-time public-key enrollment and includes the verified fingerprint in the activation receipt.
 - [ ] Activation authority trust is configured independently or resolved through an issuer-authorized delegation.
 - [ ] Multi-subject activation is evaluated independently per subject; one subject's receipt cannot activate another subject.
 - [ ] Online activation enforces replay, seat, device-count, transfer, and reactivation limits with trusted state; offline limitations are explicit.
