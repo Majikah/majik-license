@@ -51,53 +51,88 @@ Device binding should primarily use a device-specific keypair and proof of posse
 
 ## 4. Proposed public surface
 
-The following names are design targets, not frozen API contracts.
+The following names are design targets, not frozen API contracts. The public API should distinguish an unsigned issuance draft, an issued license document, issuer-side operations, standalone verification, and application-side runtime integration.
 
-- `MajikLicense`: immutable license document/value model; creation helpers; JSON/CBOR conversion; inspection of normalized data.
-- `MajikLicenseFactory`: validated creation of drafts/documents and parsing from JSON, CBOR, or bytes. Factory responsibilities must be explicit and should not duplicate model methods.
-- `MajikLicenseIssuer`: issuer-side signing and issuance. Issuer private keys belong only in trusted publisher infrastructure, never in distributed client applications.
-- `MajikLicenseVerifier`: pure verification/policy evaluation against configured trust and runtime context.
-- `MajikLicenseApp`: optional app integration facade for initialization, cached/detailed verification, entitlement queries, and guarded function wrappers.
-- `MajikLicenseError` and typed subclasses/codes: consistent, safe error handling.
+- **MajikLicenseDraft:** validated but unsigned issuance input. It is not an issued license and must not be treated as authorization.
+- **MajikLicense:** immutable issued-document model carrying the license payload and proof bundle. Parsing it does not establish authenticity; verification remains a separate operation.
+- **MajikLicenseFactory:** the single validated construction and parsing boundary for drafts and serialized documents.
+- **MajikLicenseIssuer:** issuer-side service that signs a draft and returns a MajikLicense. Issuer private keys belong only in trusted publisher infrastructure.
+- **MajikLicenseVerifier:** standalone trust, signature, and policy evaluator configured with trusted issuers and runtime context.
+- **MajikLicenseRuntime:** optional application-side facade that composes the factory/verifier and exposes license status, entitlement checks, and protected callback wrappers. It must not duplicate verifier logic.
+- **MajikLicenseError** and typed subclasses, including **MajikLicenseVerificationError** and **MajikLicenseAuthorizationError**.
 
-Expected operations include:
+### Factory and document operations
 
-- `MajikLicense.create(...)` or a clearly documented factory equivalent.
-- `MajikLicense.fromJSON(...)`, `MajikLicense.fromCBOR(...)`, and `MajikLicense.fromBytes(...)`.
-- `toJSON()`, `toCBOR()`, and `serialize(...)`.
-- `MajikLicenseIssuer.issue(...)`.
-- `MajikLicenseVerifier.verify(...)` / `verifyDetailed(...)`.
-- `MajikLicenseApp.init(...)`, `verify()`, `verifyDetailed()`, `verifyAndThrow()`, and `protect(...)`.
+    const draft = MajikLicenseFactory.createDraft(input);
+    const license = await issuer.issue(draft);
 
-Parsing, signature verification, policy validation, revocation checking, and app feature gating must remain separate operations so callers can understand exactly which guarantees they have obtained.
+    // An already-decoded JSON object, JSON text, CBOR bytes, or .mjklic bytes:
+    const fromObject = MajikLicenseFactory.fromJSON(jsonObject);
+    const fromText = MajikLicenseFactory.parseJSON(jsonText);
+    const fromCbor = MajikLicenseFactory.parseCBOR(cborBytes);
+    const fromFile = MajikLicenseFactory.parse(fileBytes, { format: "mjklic" });
 
-## 5. App integration direction
+    const jsonObject = license.toJSON();
+    const jsonText = license.stringifyJSON();
+    const cborBytes = license.toCBOR();
+    const fileBytes = license.toBytes(); // complete .mjklic container
 
-A publisher application should provide a license document, trusted issuer configuration, and the expected application audience. It may also provide trusted account and device-proof providers.
+Method semantics must remain explicit:
+
+- fromJSON() accepts an already-decoded JSON-compatible object; parseJSON() accepts JSON text.
+- parseCBOR() accepts CBOR bytes. Generic parse() requires an explicit format when the bytes are not self-describing and unambiguous.
+- toJSON() returns a JSON-compatible object; stringifyJSON() returns JSON text.
+- toCBOR() returns the deterministic CBOR document representation. toBytes() returns the complete versioned .mjklic file/container representation, including any framing defined by the final format specification.
+- These entry points must delegate to shared codec/model logic. Do not maintain parallel parsing or serialization implementations.
+
+### Issuance and verification operations
+
+- MajikLicenseIssuer.issue(draft) returns Promise<MajikLicense>.
+- MajikLicenseVerifier.verify(input) returns Promise<boolean>.
+- MajikLicenseVerifier.verifyDetailed(input) returns Promise<LicenseVerificationResult>.
+- MajikLicenseVerifier.verifyOrThrow(input) returns Promise<void> and throws a typed verification error on invalidity.
+
+The verifier's boolean, detailed-result, and throwing APIs should share one verification implementation. Cryptographic verification, trust resolution, policy evaluation, and optional external checks are asynchronous.
+
+### Runtime integration operations
+
+- MajikLicenseRuntime.create(options) constructs the runtime/configuration facade; it does not imply that the supplied license has been verified.
+- verify(), verifyDetailed(), and verifyOrThrow() expose the configured verification operation.
+- hasEntitlement(name) and assertEntitlement(name) provide explicit entitlement queries.
+- protect(callback, requirement) creates a typed callback wrapper for a feature/action boundary.
+
+Use create() for object construction and keep verification explicit. Reserve parse for decoding serialized input, fromX for constructing from an already-decoded representation, and verifyOrThrow for the throwing verification form. Prefer precise method names that clearly communicate construction, parsing, and verification.
+
+## 5. Runtime integration direction
+
+A publisher application should provide a license document, trusted issuer configuration, and the expected application audience. It may also provide trusted account and device-proof providers. MajikLicenseRuntime is an optional developer-facing facade; applications that need only parsing or verification can use the factory and verifier directly.
 
 Illustrative direction:
 
-```typescript
-const appLicense = await MajikLicenseApp.init({
-  license: licenseBytes,
-  trustedIssuers: [publisherTrustedIssuer],
-  audience: "com.publisher.product",
-  subjectProvider: accountSubjectProvider,
-  deviceProofProvider,
-});
+    const licenseRuntime = MajikLicenseRuntime.create({
+      license: licenseBytes,
+      trustedIssuers: [publisherTrustedIssuer],
+      audience: "com.publisher.product",
+      subjectProvider: accountSubjectProvider,
+      deviceProofProvider,
+      revocationChecker,
+    });
 
-const valid = await appLicense.verify();
-await appLicense.verifyAndThrow();
+    const valid = await licenseRuntime.verify();
+    const details = await licenseRuntime.verifyDetailed();
+    await licenseRuntime.verifyOrThrow();
 
-const renderPremiumEffect = appLicense.protect(
-  async (image: ImageInput) => renderPremiumEffectImpl(image),
-  { entitlement: "effects.premium.render" },
-);
-```
+    const allowed = await licenseRuntime.hasEntitlement("effects.premium.render");
+    await licenseRuntime.assertEntitlement("effects.premium.render");
 
-This is illustrative, not a finalized signature. Cryptographic verification is asynchronous; therefore `verify()` should be `Promise<boolean>`, not a synchronous boolean. A richer `verifyDetailed()` should expose reason codes and per-check outcomes.
+    const renderPremiumEffect = licenseRuntime.protect(
+      async (image: ImageInput) => renderPremiumEffectImpl(image),
+      { entitlement: "effects.premium.render" },
+    );
 
-`protect()` may check a required entitlement and run a callback only when the local validation policy passes. Repeated checks should use carefully bounded caching/leases so expensive signature verification or attestation is not repeated unnecessarily. The SDK must explicitly warn that callers can patch out a local guard or call an unwrapped implementation directly. High-value server operations need server-side authorization.
+create() should construct the runtime and its configuration without silently performing verification; verification remains an explicit asynchronous operation. If future adapter loading requires asynchronous setup, that lifecycle should be documented separately rather than conflated with license validity.
+
+protect() may check a required entitlement and run a callback only when the local validation policy passes. The wrapper should preserve callback argument types and return a promise, and should use bounded verification caching/leases so expensive signature verification or attestation is not repeated unnecessarily. The SDK must explicitly warn that callers can patch out a local guard or call an unwrapped implementation directly. High-value server operations need server-side authorization.
 
 ## 6. Cryptographic and payload baseline
 
