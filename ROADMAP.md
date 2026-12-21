@@ -42,6 +42,8 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [x] Define issuer-controlled algorithm policy, Hybrid Standard default, exact required-algorithm semantics, and explicit experimental opt-in.
 - [x] Define the signed `validity.expiresAt` to Majik Signature `validUntil` mapping and omitted-expiry behavior in the adapter contract.
 - [x] Define pending/finalized states, V2 seal/finalization-attestation types, and issuer-owned lifecycle ports.
+- [ ] Add the explicit issuer-signed activation policy (`none` / `required`) and dedicated sensitive recipient-key issuance result to the public contracts; this follow-up design is documented but not yet implemented.
+- [ ] Reconcile the initial `SubjectProofPolicyV1` scaffold mode for activation with the distinct activation policy; keep session-proof semantics separate.
 - [x] Define signed `supersedes` / `revokes` license relationships; prior finalized files are never edited in place.
 - [x] Scaffold device-proof and revocation-check ports.
 - [x] Add API facade, type-contract, validator, bounds, and CLI unit-test suites.
@@ -93,6 +95,9 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Require every selected algorithm component for issuer and recipient signatures; fail when any required Majik Key keypair is unavailable.
 - [ ] Map license `validity.expiresAt` to the signed `validUntil` field on every required signature; omit it when no expiration is configured.
 - [ ] Implement authenticated subject enrollment and nonce-based proof of possession before issuing any key-bound license.
+- [ ] Implement opt-in `issueWithGeneratedRecipientKey()` with a dedicated sensitive result containing the finalized license and separate one-time recipient recovery material; keep standard `issue()` and all adapters secret-free.
+- [ ] Define and enforce that this initial convenience operation cannot bypass `all` or `threshold` recipient acceptance; use it for immediate finalization only when acceptance is `none`.
+- [ ] Define the Majik Key recovery-profile identifier and secure key-generation contract; do not assume a mnemonic wordlist/derivation profile without an explicit versioned choice.
 - [ ] Bind only verified public-key descriptors/fingerprints into the issuer-signed payload; never export subject private keys.
 - [ ] Define issuer key rotation/delegation baseline.
 - [ ] Implement optional recipient acceptance policies and keep the license pending until required signatures are collected.
@@ -121,11 +126,17 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Verify the issuer-signed finalization attestation and match its payload/envelope/seal digests to the parsed document.
 - [ ] Separately verify all license signatures and policy.
 - [ ] Reject unsealed pending licenses as inactive.
+- [ ] Enforce `activationPolicy.mode === "none"` without requiring an activation receipt.
+- [ ] Enforce `activationPolicy.mode === "required"` by requiring a separate valid activation receipt before entitlement use.
+- [ ] Verify receipt signature against independently trusted or issuer-delegated activation authority and bind receipt to exact finalized license digest and subject.
+- [ ] Support authenticated first-time recipient key enrollment during activation when the license was issued without a subject key binding; have the signed receipt bind the resulting key fingerprint to the subject/license.
+- [ ] Distinguish finalized, cryptographically verified, activated, and usable states in detailed verification/runtime results.
 - [ ] Implement account-key binding checks.
 - [ ] Implement activation/session proof-of-possession checks according to the signed subject proof policy.
 - [ ] Enforce nonce freshness, purpose/context binding, expiry, and single-use challenge tracking for online verification.
 - [ ] Define clock and offline validity policy.
 - [ ] Define revocation adapter and freshness semantics.
+- [ ] Define activation provider/authority interfaces, receipt freshness, online replay controls, activation-seat limits, transfer/reactivation, and bounded offline behavior.
 - [ ] Add full positive/negative verification matrix.
 
 **Exit:** every verification outcome has stable reason codes and policy decisions are reproducible.
@@ -143,6 +154,8 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Implement typed entitlement checks and `protect()` wrapper.
 - [ ] Document wrapper limitations and backend enforcement requirements.
 - [ ] Test device re-registration, cloned metadata, replay, and stale challenges.
+- [ ] Integrate the activation receipt flow in publisher applications without moving mnemonic delivery into the core SDK.
+- [ ] Document the authenticated one-time recovery-phrase reveal process; email must only send a notification/claim link.
 
 **Exit:** reference app integration works without making unsupported tamper-proof claims.
 
@@ -156,6 +169,8 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Complete resource-boundary and deep-nesting tests.
 - [ ] Run property-based/fuzz tests on parsers and canonicalization.
 - [ ] Run signature stripping, substitution, replay, downgrade, and cross-domain tests.
+- [ ] Test activation bypass, receipt replay, multi-subject activation mix-ups, seat-limit races, and offline receipt limitations.
+- [ ] Threat-model issuer-generated mnemonic custody, delivery-channel compromise, memory/log/telemetry leakage, and reissue/recovery procedures.
 - [ ] Run differential JSON/CBOR and independent-vector checks.
 - [ ] Perform security review of key trust, rotation, revocation, device binding, offline use, and `protect()`.
 - [ ] Address findings and document residual risks.

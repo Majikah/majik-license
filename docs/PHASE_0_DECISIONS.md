@@ -26,12 +26,13 @@ Subject identifiers are publisher-defined and should prefer opaque identifiers. 
 
 ## 2. Trust roles are separate
 
-The baseline has four distinct proof purposes. They must not be conflated:
+The baseline separates issuer authorization, recipient acceptance, subject proof of possession, activation, and finalization. They must not be conflated:
 
 1. **Issuer authorization is mandatory.** It authenticates the canonical license claims and is verified against independently configured issuer trust.
 2. **Recipient acceptance is optional.** The signed policy supports none, all, or a threshold of distinct eligible subjects. Acceptance acknowledges the exact grant; it does not create or expand entitlements.
-3. **Subject proof of possession is a key-binding/activation concern.** Enrollment proof establishes control of a proposed signing key at enrollment time. A fresh activation/session proof, when required by policy, establishes control at that later time. Neither is implied by acceptance.
-4. **Finalization is issuer-controlled.** Once acceptance is satisfied, the issuer seals the Majik Signature V2 envelope and signs a separate finalization attestation over the exact sealed-envelope digest.
+3. **Subject proof of possession is a key-binding concern.** Enrollment proves control of a proposed key at enrollment time; session proof may establish control later. Neither is implied by acceptance.
+4. **Activation is independently issuer-controlled.** The signed activationPolicy must explicitly select none or required. Required activation blocks entitlement use until a separate issuer-authorized activation receipt is validated; it is not recipient acceptance and does not alter the finalized license.
+5. **Finalization is issuer-controlled.** Once acceptance is satisfied, the issuer seals the Majik Signature V2 envelope and signs a separate finalization attestation over the exact sealed-envelope digest.
 
 A proof of possession does not independently establish legal identity, exclusive ownership, account entitlement, or resistance to relay. The publisher's authenticated enrollment system supplies the account-to-subject association.
 
@@ -52,7 +53,7 @@ The public names and responsibilities are the Phase 0 baseline; exact TypeScript
 | **MajikLicenseDraft** | Validated unsigned issuer input. It is not a license and grants no rights. |
 | **MajikLicense** | Immutable issued-document value. Pending and finalized states are represented by distinct immutable values. Parsing does not imply trust or usability. |
 | **MajikLicenseFactory** | Shared validated draft construction and JSON, CBOR, and .mjklic parsing boundary. |
-| **MajikLicenseIssuer** | Issues the issuer-signed grant, collects validated recipient responses, revalidates, and finalizes. |
+| **MajikLicenseIssuer** | Issues the issuer-signed grant, collects validated recipient responses, revalidates, and finalizes; an explicit opt-in provisioning method may return a finalized license plus separate sensitive recipient recovery material. |
 | **MajikLicenseRecipient** | Verifies issuer authorization and eligibility, then signs acceptance locally through a key provider. |
 | **MajikLicenseVerifier** | Independently evaluates issuer trust, signatures, finalization, time, audience, subject, revocation, and policy. |
 | **MajikLicenseRuntime** | Optional application facade that delegates to the verifier and exposes entitlement/runtime helpers without duplicating verification logic. |
@@ -61,7 +62,7 @@ The intended acceptance-enabled lifecycle is fixed at the responsibility level:
 
 **createDraft → issue → deliver pending document → recipient accept → issuer collectAcceptance → issuer finalize → return finalized document → independently verify/use.**
 
-For acceptance mode none, the issuer may finalize immediately after issuing its own signature. Pending documents are never active. A finalized license is not reopened or edited in place; amendments produce a new license ID and explicit supersession/revocation metadata.
+For acceptance mode none, the issuer may finalize immediately after issuing its own signature. This does not bypass a separately required activation step. A license explicitly set to activation mode none needs no activation receipt; required activation remains a gate after finalization. Pending documents are never active. A finalized license is not reopened or edited in place; amendments produce a new license ID and explicit supersession/revocation metadata.
 
 The full expected sequence and TypeScript usage examples are in [ISSUANCE_LIFECYCLE.md](ISSUANCE_LIFECYCLE.md). The proposed API is not frozen until Phase 1 review.
 
@@ -90,7 +91,8 @@ This organization follows the current Majik Signature SDK pattern: [protocol-han
 ## 6. Cryptographic and security baseline
 
 - A .mjklic document must never contain private or secret key material, including signing/KEM private keys, seeds, mnemonics, recovery phrases, passphrases, unlocked key exports, symmetric keys, or derived secrets.
-- Majik Key remains the local key-management boundary. SDK adapters request signing through key handles/providers and do not export private bytes.
+- The ordinary issue result, adapters, and generic SDK responses remain secret-free. A dedicated issueWithGeneratedRecipientKey() result is an explicit exception that may return recipient recovery material separately from the license; it is a high-trust, publisher-custodial provisioning mode and must use authenticated out-of-band delivery.
+- Majik Key remains the key-management boundary. SDK adapters request operations through provider/key handles and do not export private bytes through ordinary adapter contracts.
 - Majik Signature performs signing and verification. MajikLicense does not reimplement signature primitives.
 - The default signing profile is Majik Signature Hybrid Standard (Ed25519 + ML-DSA-87). Issuers may choose supported signature-purpose algorithms through the Majik Signature registry; all selected components are mandatory. No partial hybrid signatures, silent algorithm reduction, fallback, or downgrade are accepted. Experimental-algorithm opt-in and the exact public option contract are Phase 1/API-integration work.
 - The optional license expiry source of truth is payload validity. When configured, it must match the signed validUntil value on every required signature record. When absent, no signature expiration is added by default.
@@ -99,6 +101,12 @@ This organization follows the current Majik Signature SDK pattern: [protocol-han
 - Local verification and protect-style wrappers are defense in depth, not DRM. Sensitive authorization requires enforcement by a trusted service.
 
 Majik Envelope is not a required dependency for ordinary signing-key proof of possession. An encrypted challenge for decryption-key possession may be considered only as a separate, optional deployment requirement.
+
+### 6.1 Activation and provisioning design addendum
+
+The issuer explicitly selects activationPolicy: { mode: "none" } or { mode: "required" } in the V1 payload. The required mode blocks use until a separate trusted activation receipt is validated; none requires no receipt. Acceptance, key binding, session proof, and activation are separate policy dimensions.
+
+The recommended key-provisioning mode is recipient-side generation. An opt-in issuer-generated convenience path may return a finalized license and a separate one-time mnemonic result, but that result is intentionally outside the .mjklic document and carries publisher-custody risk. Email may carry a notification/claim link but not the plaintext recovery phrase. The detailed design is in [ACTIVATION_AND_KEY_PROVISIONING.md](ACTIVATION_AND_KEY_PROVISIONING.md).
 
 ## 7. Versioning and deprecation baseline
 
@@ -125,7 +133,9 @@ The following questions were reviewed and assigned to their appropriate phase. T
 | Final issuer algorithm-selection option, experimental opt-in API, and dependency capability snapshot/pin | Phase 1, implemented in Phase 3 | Responsibilities and security rule agreed; exact API/dependency pin deferred. |
 | Exact MJKLIC dispatch fields and wire representation | Phase 2 | Version dimensions and fail-closed behavior agreed; bytes/layout deferred. |
 | Final subject-key binding fields, embedded-key versus resolver policy, and enrollment attestation | Phase 1 and Phase 2 | Trust boundary agreed; schema and wire mapping deferred. |
-| Required enrollment/activation proof frequency and any optional ML-KEM/X25519 decryption-key proof | Phase 1 and Phase 5 | Signing-key proof model agreed; deployment-specific frequency/optional KEM flow deferred. |
+| Required enrollment/session proof frequency and any optional ML-KEM/X25519 decryption-key proof | Phase 1 and Phase 5 | Key proof semantics are separate from activation gating; deployment-specific proof frequency/optional KEM flow deferred. |
+| Activation receipt schema, trusted activation-authority delegation, offline semantics, and activation-service enforcement | Phase 4 and Phase 5 | The issuer-selected none/required policy semantics are agreed; receipt format and service integration remain deferred. |
+| Dedicated issuer-generated recipient-key issuance result and secure mnemonic delivery lifecycle | Phase 3 and Phase 5 | The typed result boundary and custody warning are agreed; exact Majik Key recovery-profile/provider contract remains deferred. |
 | Mapping of the proof bundle and finalization attestation to Majik Signature V2 JSON/CBOR types | Phase 2 | Semantic separation agreed; serialization mapping deferred. |
 | Issuer key delegation and rotation format | Phase 3 | Independent issuer trust and key IDs agreed; delegation format deferred. |
 | Subject entitlement inheritance, overrides, and conflict-resolution rules | Phase 1 | Common-versus-subject scope identified; deterministic resolver deferred. |

@@ -49,7 +49,15 @@ Recipient signatures are distinct from issuer authorization. The protocol should
 
 A license may bind a subject to one or more public-key sets, including Majik Key signing keys. The issuer must validate possession of the corresponding private signing key before asserting that binding: issue a fresh, single-use challenge scoped to the authenticated subject/account, audience, requested key fingerprint, purpose, and expiry; have the unlocked Majik Key sign the canonical challenge; then verify the proof against the proposed public keys. The issued license records the public-key binding and the issuer-authenticated result of that enrollment check.
 
-At activation or session time, a verifier may require another fresh challenge signature from the subject key. This establishes current control of the private signing key, not legal identity or exclusive ownership. Identity association still depends on the publisher's authenticated account/enrollment process. Recipient acceptance (agreement to a grant or terms) remains a separate policy and must not be conflated with proof of possession.
+When activationPolicy is required, the activation authority validates a fresh challenge signature from the recipient key and returns a separate receipt bound to the license and subject. It may use an existing issuer-authenticated binding or perform authenticated first-time key enrollment under publisher policy. Independently, subjectProofPolicy may require new proofs for ongoing sessions. A proof establishes current key control, not legal identity or exclusive ownership; identity association still depends on the publisher's authenticated account/enrollment process. Recipient acceptance (agreement to a grant or terms) remains a separate policy and must not be conflated with proof of possession.
+
+### Activation policy
+
+The issuer explicitly chooses activationPolicy: { mode: "none" } or { mode: "required" } in the signed V1 payload. None means no activation receipt is needed. Required means the finalized license cannot grant entitlements until a separate issuer- or delegated-authority-signed activation receipt is verified for the current subject. Activation does not imply acceptance, and acceptance does not imply activation. The final license remains immutable; the receipt is a separate artifact.
+
+### Recipient key provisioning
+
+Recipient-side Majik Key generation is the recommended default: the publisher receives only the public key. An opt-in issueWithGeneratedRecipientKey() path may generate a key through a trusted provisioning provider and return a dedicated GeneratedRecipientKeyIssueResult containing both the finalized license and separate one-time recovery material. The mnemonic is not part of .mjklic and must be delivered through a separately authenticated one-time reveal; email may carry a claim link, not the phrase. This mode temporarily gives the publisher custody of the recipient key and must be clearly treated as a high-trust convenience mode.
 
 ### Device binding
 
@@ -62,7 +70,7 @@ The following Phase 1 classes and TypeScript contracts are scaffolded and export
 - **MajikLicenseDraft:** validated but unsigned issuance input. It is not an issued license and must not be treated as authorization.
 - **MajikLicense:** immutable issued-document model carrying the license payload and proof bundle. Parsing it does not establish authenticity; verification remains a separate operation.
 - **MajikLicenseFactory:** the single validated construction and parsing boundary for drafts and serialized documents.
-- **MajikLicenseIssuer:** issuer-side service that signs drafts, validates and collects recipient acceptance responses, and finalizes eligible pending licenses. Issuer private keys belong only in trusted publisher infrastructure.
+- **MajikLicenseIssuer:** issuer-side service that signs drafts, validates and collects recipient acceptance responses, and finalizes eligible pending licenses. An explicit opt-in issueWithGeneratedRecipientKey() may return a finalized license plus a separate sensitive recipient-provisioning result; this does not alter the ordinary issue() or license-serialization contract. Issuer private keys belong only in trusted publisher infrastructure.
 - **MajikLicenseRecipient:** recipient-side service that verifies the issuer authorization and signs the recipient-acceptance statement through a local key provider; it never exports private-key bytes.
 - **MajikLicenseVerifier:** standalone trust, signature, and policy evaluator configured with trusted issuers and runtime context.
 - **MajikLicenseRuntime:** optional application-side facade that composes the factory/verifier and exposes license status, entitlement checks, and protected callback wrappers. It must not duplicate verifier logic.
@@ -103,7 +111,7 @@ The public API should expose three distinct trust boundaries:
 - `MajikLicenseIssuer.finalize(pendingLicense)` revalidates the original issuer authorization and every collected acceptance proof, enforces the complete signed policy, then applies the mandatory envelope seal and signs the finalization attestation.
 - `MajikLicenseVerifier.verify(input)` returns `Promise<boolean>` and succeeds only for a fully verified finalized license. `verifyDetailed()` returns a structured result, and `verifyOrThrow()` throws a typed verification error on invalidity.
 
-Recipient acceptance is not a substitute for enrollment proof of possession, activation/session proof, or issuer authorization. Recipient-side signing must never receive or export private-key bytes. The complete expected round trip, including multi-recipient response collection, is specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md).
+Recipient acceptance is not a substitute for enrollment proof of possession, activation, session proof, or issuer authorization. Recipient-side signing must never export private-key bytes. The complete expected round trip is specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md); activation receipts and recovery-secret handling are specified in [docs/ACTIVATION_AND_KEY_PROVISIONING.md](docs/ACTIVATION_AND_KEY_PROVISIONING.md).
 
 ### Runtime integration operations
 
@@ -188,8 +196,9 @@ The intended CLI workflow and implementation status are documented in [docs/CLI.
 - Every finalized license must have a verified Majik Signature V2 envelope seal applied by the issuer after acceptance requirements are satisfied. Unsealed licenses remain pending and cannot be activated.
 - Every finalized license must also carry a separate issuer-signed finalization attestation over the exact sealed-envelope digest and finalization context. This authenticates the seal timestamp/state and prevents unauthorized seal recomputation.
 - Verify the seal separately from the issuer/recipient signatures, then verify the finalization attestation using the trusted issuer key. The seal is a hash-based integrity commitment, not another digital signature or physical write protection; the attestation and license signatures provide authenticated integrity.
-- Never serialize, export, embed, or distribute issuer or end-user private keys in a `.mjklic` file. The format may carry public keys, public-key fingerprints, algorithm/key identifiers, and public signature proofs only.
-- Majik Key private material must remain inside the user's unlocked key-management boundary. The SDK should request signing operations through a narrow provider/adapter and must not ask callers to place a private key, seed, mnemonic, recovery phrase, or passphrase into a license object.
+- Never serialize, export, embed, or distribute issuer or end-user private keys, seeds, mnemonics, or recovery phrases in a `.mjklic` file. The format may carry public keys, public-key fingerprints, algorithm/key identifiers, signed activation policy, and public signature proofs only.
+- The standard SDK and adapter contracts remain secret-free. The sole planned exception is the dedicated sensitive result returned by issueWithGeneratedRecipientKey(), which carries the recovery phrase separately from the license. It is publisher-custodial data, must not be serialized or logged, and requires authenticated out-of-band delivery.
+- Recipient-side key generation remains the recommended high-assurance mode; the issuer-generated path is an explicit convenience trade-off.
 - Use Majik Key for Majik identity/key material through an adapter; do not couple domain objects to a concrete unlocked key instance.
 - Require issuer authorization for every issued license.
 - Bind issuer identity, audience, subjects, entitlements, limits, validity, and policy-relevant fields into the canonical payload.
@@ -208,6 +217,7 @@ The intended CLI workflow and implementation status are documented in [docs/CLI.
 - **Map keys and data model:** map keys are text strings only. MJKLIC V1 numeric claims are safe integers; floating-point values are not part of the license data model. Tags are not used.
 - **Strict decoding:** reject duplicate map keys, tags, indefinite-length items, malformed encodings, trailing bytes, unsupported versions, and unrecognized critical fields.
 - Keep MJKLIC protocol version, payload schema version, container version, and Majik Signature envelope/profile version as separate declarations.
+- Include explicit activationPolicy in the issuer-signed V1 payload; no activation mode is inferred from omission.
 - JSON is a secondary strict interchange/inspection representation. It must normalize to the same model and signed payload bytes, but JSON text is never embedded in a `.mjklic` file.
 - `toCBOR()` and `toBytes()` return the same bytes for V1; `parseCBOR()` and `parse(..., { format: "mjklic" })` read the same top-level item.
 - Binary key/signature fields use CBOR byte strings in the wire mapping and canonical unpadded Base64url in JSON-facing normalized values; the exact Majik Signature V2 field mapping is a Phase 2 codec task.
@@ -226,7 +236,7 @@ The intended CLI workflow and implementation status are documented in [docs/CLI.
 
 ## 10. Scope boundaries
 
-The core SDK should not operate an account database, payment system, activation backend, telemetry service, identity provider, hardware-attestation backend, or global revocation service. It may define interfaces/adapters for these services. Reference server components may be considered separately after the core protocol stabilizes.
+The core SDK should not operate an account database, payment system, activation backend, telemetry service, identity provider, hardware-attestation backend, or global revocation service. It may define activation-policy and receipt-verification interfaces; publishers remain responsible for their activation service, account/seat database, recipient delivery channel, and operational controls. Reference server components may be considered separately after the core protocol stabilizes.
 
 ## 11. Definition of done for the Phase 1 scaffold
 

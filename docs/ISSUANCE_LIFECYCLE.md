@@ -38,8 +38,9 @@ The states below describe the protocol workflow. They are not interchangeable an
 | **Draft** | Normalized claims only; no issuer signature | Issuer-local issuance input. Not a license and grants no rights. |
 | **Pending** | Issuer-signed payload and V2 envelope policy; zero or more valid recipient acceptance records; no seal or finalization attestation | Awaiting recipient acceptance or issuer finalization. Never active. |
 | **Ready to finalize** | A pending document whose signed acceptance policy is satisfied | A derived condition, not a separate serialized state. The issuer still has to verify and finalize it. |
-| **Finalized** | Complete V2 envelope seal plus separate issuer-signed finalization attestation | The issuer has closed the signature-collection phase and authenticated the exact sealed-envelope state. |
-| **Verified / usable** | A finalized document that also passes independent trust and runtime checks | Eligible to be treated as valid for the configured audience, subject, time, revocation, and entitlement policy. |
+| **Finalized** | Complete V2 envelope seal plus separate issuer-signed finalization attestation | The issuer has closed the signature-collection phase and authenticated the exact sealed-envelope state. Finalization does not imply activation. |
+| **Verified** | A finalized document that passes independent issuer trust, signature, policy, validity, audience, and subject checks | Cryptographically valid, but may still be blocked by a required activation policy. |
+| **Activated / usable** | A verified license with a valid activation receipt when required, plus all other runtime checks | Eligible to grant the configured entitlements. With activation mode none, no activation receipt is needed. |
 
 A finalized license can still be expired, revoked, not yet valid, issued by an untrusted issuer, or intended for another audience. Finalization is not a substitute for verification.
 
@@ -51,6 +52,8 @@ A finalized license can still be expired, revoked, not yet valid, issued by an u
 - collectAcceptance() verifies and merges one new recipient proof into the issuer's current Pending document.
 - finalize() rechecks all security conditions, seals, and signs the finalization attestation.
 - verify() validates a Finalized document against independent trust and runtime policy.
+- activate() is a separate operation that obtains an issuer-authorized activation receipt when activationPolicy.mode === "required"; it does not modify the finalized .mjklic.
+- Runtime use checks the signed activation policy and verifies the separate receipt before granting entitlements. For mode none, it skips receipt validation but still enforces every other configured policy.
 
 Any amendment after finalization is a new license with a new license ID and explicit supersession or revocation metadata. A finalized document is never reopened for more signatures.
 
@@ -113,7 +116,7 @@ payloadDigest is computed from the exact canonical issuer-signed payload. accept
 
 If the payload has validity.expiresAt, the recipient signature record's validUntil must equal that exact canonical timestamp. If the payload has no expiry, the record omits validUntil, matching the issuer record. Acceptance statements never contain private or secret material.
 
-Recipient acceptance is an agreement proof. It is distinct from enrollment proof of possession and from a fresh activation/session challenge. The latter may be required later by subjectProofPolicy; it is not implied by accepting the license.
+Recipient acceptance is an agreement proof. It is distinct from enrollment proof of possession, activation, and ongoing session proof. A required activation is controlled by activationPolicy and produces a separate activation receipt; subjectProofPolicy controls additional session proof requirements. None is implied by accepting the license.
 
 ## 6. Proposed SDK API
 
@@ -230,14 +233,51 @@ For all, finalization waits for every subject. For threshold, finalization may p
 
 ### 6.5 Acceptance mode none
 
-When the signed policy is none, no recipient round trip is necessary:
+When the signed acceptance policy is none, no recipient acceptance round trip is necessary:
 
 ~~~typescript
 const finalized = await issuer.issue(draftWithNoAcceptance, options);
 const finalBytes = finalized.toBytes();
 ~~~
 
-The issuer may seal and attest immediately after signing the payload. Its signer allowlist contains only the issuer.
+The issuer may seal and attest immediately after signing the payload. Its signer allowlist contains only the issuer. This says nothing about activation: the signed activationPolicy independently determines whether a receipt is required before use.
+
+### 6.6 Issuer-generated recipient key provisioning
+
+For publishers that require a zero-setup recipient experience, a dedicated, opt-in operation may generate the recipient's Majik Key and return the finalized license together with a separate, sensitive recovery-material response:
+
+~~~typescript
+const result = await issuer.issueWithGeneratedRecipientKey(draft, {
+  recipientKeyProvisioner,
+});
+
+const licenseBytes = result.license.toBytes();
+const mnemonic = result.recipientProvisioning.takeMnemonic();
+
+// Deliver licenseBytes and mnemonic through separate authenticated channels.
+~~~
+
+The proposed method accepts a dedicated RecipientKeyProvisioningProvider, separate from the standard MajikKeyProvider used for local key lookup and signing. GeneratedRecipientKeyIssueResult is not the ordinary issue() result. It contains a MajikLicense and a separate OneTimeRecipientProvisioningMaterial with the public-key fingerprint, recovery-profile ID, and one-time mnemonic accessor. Only public key data is included in the license. The mnemonic is never included in .mjklic, JSON/CBOR serialization, generic adapter results, logs, or CLI arguments.
+
+This initial convenience operation is restricted to acceptancePolicy.mode === "none", so it can return a finalized license without bypassing a recipient acceptance requirement. The publisher temporarily has custody of the generated recovery secret; this is an explicit trust trade-off, not the preferred high-assurance mode. Recipient-side key generation with only the public key sent to the issuer remains the recommended default.
+
+The publisher must reveal the mnemonic separately through an authenticated recipient channel. Email should send a notice or one-time claim link, not the plaintext phrase. A banner may initiate a one-time reveal only in an authenticated recipient session. The core SDK does not send email or render the banner.
+
+### 6.7 Activation is independent of acceptance
+
+Every V1 draft explicitly selects:
+
+~~~typescript
+activationPolicy: { mode: "none" }
+// or
+activationPolicy: { mode: "required" }
+~~~
+
+With none, the finalized, verified license does not require an activation receipt. With required, the finalized license remains unusable until an issuer- or delegated-authority-signed activation receipt is verified. Acceptance mode none can therefore coexist with required activation: the issuer finalizes immediately, then the recipient completes activation later.
+
+The activation receipt is a separate signed artifact. It binds the exact finalized license digest, license ID, issuer, subject, recipient key fingerprint, activation authority, unique challenge/activation IDs, and activation time. It does not alter the finalized document. The activation authority enforces replay and activation/seat limits using trusted state. A purely local flag or recipient self-signature is not sufficient to satisfy required activation.
+
+For multi-subject licenses, activation is evaluated independently for each subject. One subject's receipt cannot activate another subject. Offline activation limitations and receipt details are specified in [ACTIVATION_AND_KEY_PROVISIONING.md](ACTIVATION_AND_KEY_PROVISIONING.md).
 
 ## 7. Mandatory issuer-side revalidation
 
@@ -257,7 +297,7 @@ Before finalization, the issuer repeats all checks against the complete current 
 
 ## 8. Verification and activation
 
-The final recipient or consuming application parses the finalized file, then uses MajikLicenseVerifier with independently provisioned trusted issuer keys and the expected audience/subject context. Successful verification includes:
+The final recipient or consuming application parses the finalized file, then uses MajikLicenseVerifier with independently provisioned trusted issuer keys and the expected audience/subject context. When activationPolicy.mode === "required", verification/runtime integration must additionally validate a separate activation receipt from an independently trusted issuer or delegated activation authority. A missing or invalid receipt means the license is not activated and no protected entitlement may be granted; it does not mean the finalized license bytes should be mutated. Successful verification includes:
 
 1. Strict document and version parsing.
 2. Trusted issuer resolution.
@@ -269,7 +309,7 @@ The final recipient or consuming application parses the finalized file, then use
 8. Finalization-attestation verification and exact payload/envelope/seal digest comparison.
 9. Revocation, trusted-time, offline, and any configured runtime checks.
 
-Only a fully verified finalized license may be treated as usable. An unsealed pending document is never an active license, even when its recipient acceptance policy is already satisfied.
+A finalized license is not automatically usable. It must pass issuer/document verification and, when activationPolicy.mode === "required", have a valid activation receipt for the current subject. With activation mode none, no receipt is required. An unsealed pending document is never active, even when its recipient acceptance policy is already satisfied.
 
 ## 9. Failure and immutability rules
 
@@ -277,4 +317,4 @@ The SDK must fail closed for malformed or changed payloads, untrusted issuer key
 
 A recipient cannot modify claims while accepting. A publisher cannot finalize based on a raw count of signatures. A finalized envelope cannot accept more records. Any correction, renewal, entitlement change, transfer, or other amendment creates a new license ID and uses explicit supersession/revocation semantics.
 
-No .mjklic file or API response may contain issuer or recipient private keys, seeds, mnemonics, recovery phrases, passphrases, unlocked key exports, symmetric keys, or derived secrets. Majik Key remains the local key-management boundary; Majik Signature performs the signing and verification operations through the SDK adapter.
+No .mjklic file, ordinary API result, or adapter result may contain issuer or recipient private keys, seeds, mnemonics, recovery phrases, passphrases, unlocked key exports, symmetric keys, or derived secrets. The sole explicit exception is the dedicated GeneratedRecipientKeyIssueResult, which may expose a recipient mnemonic separately from the license for authenticated out-of-band delivery. It is sensitive publisher-custodial data and must never be serialized with the license or logged. Majik Key remains the key-management boundary; Majik Signature performs signing and verification through the SDK adapter.

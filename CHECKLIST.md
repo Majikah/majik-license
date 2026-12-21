@@ -29,6 +29,9 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] License-scoped and subject-scoped entitlements are explicit; overlapping names are rejected until precedence semantics are formally approved.
 - [x] Entitlements and constraints are generic and provider-neutral.
 - [x] Recipient acceptance policy supports `none`, `all`, and threshold semantics.
+- [ ] Add explicit issuer-signed activation policy with `none` and `required` modes; do not infer a default from an omitted field.
+- [ ] Reconcile the Phase 1 scaffold's `SubjectProofPolicyV1` activation mode with the new separate `LicenseActivationPolicyV1`; retain session proof as its own policy.
+- [ ] Keep activation policy independent from acceptance, subject key binding, session proof, and device binding.
 - [x] `MajikLicenseDraft` is a validated unsigned input; `MajikLicense` is an immutable issued-document model.
 - [x] `MajikLicenseFactory` has one validated construction and document-parsing responsibility.
 - [x] Issuer, recipient, verifier, and runtime facades expose separate dependency-injected operation ports.
@@ -57,6 +60,13 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Subject proof challenges bind protocol, purpose, subject/account, audience, key fingerprint/key IDs, expiry, and a fresh nonce.
 - [ ] Online proof challenges are single-use and tracked by the verifier; expired, replayed, or context-mismatched proofs fail.
 - [ ] Activation/session proof-of-possession policy is separate from recipient acceptance policy.
+- [ ] Required activation blocks entitlement use until a separate, trusted activation receipt is verified for the exact license and subject.
+- [ ] Activation mode none requires no activation receipt and does not silently disable other configured verification/session/device policies.
+- [ ] Activation receipts bind the finalized license digest, license ID, issuer, subject, recipient key fingerprint, activation authority, unique challenge/activation IDs, and time.
+- [ ] When no subject key binding exists at issuance, activation supports authenticated first-time public-key enrollment and includes the verified fingerprint in the activation receipt.
+- [ ] Activation authority trust is configured independently or resolved through an issuer-authorized delegation.
+- [ ] Multi-subject activation is evaluated independently per subject; one subject's receipt cannot activate another subject.
+- [ ] Online activation enforces replay, seat, device-count, transfer, and reactivation limits with trusted state; offline limitations are explicit.
 - [ ] Recipient signatures are counted by subject identity and role, not raw signature count.
 - [ ] Each acceptance-enabled subject has one issuer-authenticated acceptance key binding; selected fingerprints are unique across subjects.
 - [ ] Recipient acceptance signs a separate `MJKLIC:RECIPIENT-ACCEPTANCE:V1` statement bound to license ID, payload digest, issuer, audience, subject, and exact algorithm set.
@@ -84,6 +94,13 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] `.mjklic` files contain no issuer or subject private keys, KEM/key-agreement secret keys, seeds, mnemonics, recovery phrases, passphrases, unlocked account exports, symmetric keys, or derived secrets.
 - [ ] Public-key descriptors embedded in a license are covered by the issuer signature; embedding a public key alone never establishes subject or issuer trust.
 - [ ] Majik Key private material is accessed through local key handles/providers and is never exported just to sign a challenge.
+- [ ] Recipient-side local key generation is the recommended default; only the public key is sent to the issuer.
+- [ ] Add a dedicated `issueWithGeneratedRecipientKey()` path and `GeneratedRecipientKeyIssueResult` for opt-in publisher-custodial provisioning; restrict the initial finalized one-call path to acceptance mode none.
+- [ ] Keep the returned mnemonic outside `MajikLicense`, `.mjklic`, generic issue results, adapter results, serializers, and activation receipts.
+- [ ] Use a versioned Majik Key recovery profile and cryptographically secure key generation for provisioned recipient keys.
+- [ ] Deliver the mnemonic separately through a recipient-authenticated, preferably one-time reveal channel; email may send a claim link but never the plaintext phrase.
+- [ ] Do not log, persist in ordinary databases, put in URLs, shell arguments, analytics, crash reports, or support tickets any provisioning mnemonic.
+- [ ] Explicitly disclose publisher custody and the weaker separation compared with recipient-side generation; document that JavaScript cannot guarantee zeroization.
 - [ ] Issuer key rotation, delegation, compromise, and revocation are specified.
 - [ ] Hybrid/post-quantum profile and dependency versions are recorded in test vectors and documentation.
 
@@ -184,6 +201,10 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Missing, altered, duplicated, or role-mismatched signatures fail.
 - [ ] Audience, subject, entitlement, validity, and constraint tests pass.
 - [ ] Device proof and activation tests cover valid and invalid cases.
+- [ ] Activation mode none succeeds without a receipt; required mode blocks until a valid receipt is supplied.
+- [ ] Activation receipt tests cover wrong license digest, subject, key fingerprint, activation authority, expiry, replay, revocation, and multi-subject isolation.
+- [ ] Issuer-generated provisioning tests verify the dedicated response contains a finalized license and separate mnemonic, with no secret in license bytes or generic results.
+- [ ] Secure-delivery tests verify one-time claim/reveal authorization and ensure email, URLs, logs, analytics, CLI output, and serialization never contain the mnemonic.
 - [ ] Subject key enrollment proof tests cover valid, wrong-key, mismatched-fingerprint, and missing-key cases.
 - [ ] Subject activation/session proof tests cover nonce replay, challenge expiry, wrong audience/subject/license, and partial hybrid signatures.
 - [ ] Tests confirm no private/secret key material is emitted by toJSON(), stringifyJSON(), toCBOR(), or toBytes().
@@ -208,6 +229,8 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Attempt cross-protocol/cross-purpose signature reuse.
 - [ ] Attempt old-version fallback after current-version parse/verification failure.
 - [ ] Attempt to inject private keys, secret keys, seeds, mnemonics, recovery phrases, passphrases, or derived secrets through payloads, extensions, and proof objects.
+- [ ] Attempt to leak the dedicated provisioning mnemonic through `toJSON()`, `stringifyJSON()`, `toCBOR()`, `toBytes()`, generic API results, adapter results, logs, CLI args/output, URLs, analytics, and crash reports.
+- [ ] Attempt to forge/replay activation receipts, self-activate without an authorized receipt, and bypass a required activation policy.
 - [ ] Attempt subject public-key substitution, cross-subject proof reuse, partial hybrid proof, challenge replay, expiry bypass, and purpose/audience/license context substitution.
 - [ ] Feed malformed JSON, duplicate keys, invalid Unicode, and extreme numeric values.
 - [ ] Feed malformed CBOR, duplicate map keys, indefinite lengths where disallowed, and trailing bytes.
@@ -226,6 +249,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 
 - [ ] `MJKLIC_SPEC.md` matches the implementation and includes conformance vectors.
 - [ ] `docs/ISSUANCE_LIFECYCLE.md` documents the complete publisher/recipient round trip, lifecycle states, and intended API usage.
+- [ ] `docs/ACTIVATION_AND_KEY_PROVISIONING.md` documents activation modes, receipts, provisioning modes, mnemonic custody, and delivery requirements.
 - [ ] API reference documents async behavior, trust inputs, errors, and limits.
 - [ ] Security documentation describes threat assumptions and residual limitations.
 - [ ] Examples do not embed issuer private keys in client applications.
