@@ -21,7 +21,7 @@ Package executable aliases are `mjklic` and `majik-license`.
 | `MajikLicenseDraft` | Validated unsigned issuer input | Has no issuer proof and grants no rights |
 | `MajikLicense` | Immutable normalized document with JSON/CBOR serialization and entitlement-claim accessors | Construction validates structure; parsing is not cryptographic verification |
 | `MajikLicenseFactory` | Creates drafts and parses JSON/CBOR/MJKLIC documents | Requires injected strict JSON and deterministic-CBOR codecs |
-| `MajikLicenseIssuer` | `issue`, `collectAcceptance`, and `finalize` facade | Concrete signing, merge verification, seal and attestation are delegated to issuer services |
+| `MajikLicenseIssuer` | `issue`, `collectAcceptance`, and `finalize` facade; future `issueWithGeneratedRecipientKey` convenience operation | Ordinary issue result stays secret-free; dedicated provisioning result is explicitly sensitive and separate from the license |
 | `MajikLicenseRecipient` | `accept` facade for recipient-side acceptance | Recipient key access must remain inside the local Majik Key provider |
 | `MajikLicenseVerifier` | Detailed, boolean and throwing verification facade | Pending `MajikLicense` instances are rejected unconditionally |
 | `MajikLicenseRuntime` | Verifier-backed entitlement checks and protected callback wrapper | Defense in depth only; not a DRM guarantee |
@@ -58,7 +58,8 @@ The `src/core/types/` module exports the normalized domain model:
 - Common JSON types, branded-by-convention identifiers, dates, Base64url and readonly helpers.
 - Issuer, audience, subject, public-key binding and public-key descriptor types.
 - License- and subject-scoped entitlement types, constraints and validity.
-- Recipient acceptance and subject proof-of-possession policies.
+- Recipient acceptance, signed activation policy (`none` / `required`), and subject proof-of-possession policies.
+- Activation receipt and issuer-generated recipient-key provisioning result contracts (planned; not yet scaffolded).
 - Device binding, revocation reference/status and signed supersession/revocation relationship types.
 - Namespaced extensions and `LicensePayloadV1`.
 - Signature-envelope, recipient-acceptance and finalization-attestation types.
@@ -68,7 +69,7 @@ The Phase 1 validator enforces unique subjects/audiences/key IDs/algorithm IDs/f
 
 ## Dependency ports
 
-The scaffold deliberately separates domain operations from concrete cryptographic and external services.
+The scaffold deliberately separates domain operations from concrete cryptographic and external services. The activation policy and provisioning result described here are design contracts for future phases, not implemented APIs.
 
 | Port | Location | Responsibility |
 |---|---|---|
@@ -84,7 +85,7 @@ The scaffold deliberately separates domain operations from concrete cryptographi
 
 These interfaces are security boundaries. Implementations must independently verify the issuer-signed payload, exact signer/algorithm policy, subject binding, acceptance statement, expiry, and finalization evidence. A caller-supplied port is trusted infrastructure; the facade does not claim to prove that an arbitrary injected implementation is correct.
 
-No adapter API may export private key bytes, seeds, mnemonics, passphrases, or recovery material.
+No adapter API may export private key bytes, seeds, mnemonics, passphrases, or recovery material. The sole planned result-level exception is the separately named `GeneratedRecipientKeyIssueResult` returned by the explicit issuer provisioning method; it may expose a mnemonic outside the license. It is not an adapter result, is not serializable with the license, and must be handled as publisher-custodial secret material.
 
 ## Actual `src/` layout
 
@@ -130,5 +131,5 @@ The public root entry exports the classes, types, errors, validators, CBOR and p
 | Phase 2 | Concrete cbor-x adapter, strict JSON parser, exact CBOR wire mapping, `.mjklic` parser/serializer and independent vectors |
 | Phase 3 | Majik Signature/Majik Key adapter implementations, issue/accept/collect/finalize cryptographic orchestration |
 | Phase 4 | Complete verifier, trust resolution, expiry, seal/attestation validation, revocation and entitlement enforcement |
-| Phase 5 onward | Device activation, app integration, adversarial hardening, release readiness |
+| Phase 5 onward | Activation receipt/service integration, device proof, app integration, adversarial hardening, release readiness |
 
