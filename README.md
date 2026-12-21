@@ -29,6 +29,8 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 
 ## Planning documents
 
+- [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md)
+- [Contributor guide](CONTRIBUTING.md)
 - [Master plan](MASTERPLAN.md)
 - [Architecture and API design](docs/ARCHITECTURE.md)
 - [Issuance and recipient-acceptance lifecycle](docs/ISSUANCE_LIFECYCLE.md)
