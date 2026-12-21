@@ -322,7 +322,7 @@ interface MajikLicenseFinalizationStatementV1 {
 
 interface FinalizationAttestationV1 {
   statement: MajikLicenseFinalizationStatementV1;
-  issuerSignature: MajikLicenseSignatureRecordV1; // Majik Signature V2 record, exact required algorithms
+  issuerSignature: MajikSignatureRecordV2; // Majik Signature V2 record, exact required algorithms
 }
 ```
 
