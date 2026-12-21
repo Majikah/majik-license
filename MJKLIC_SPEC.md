@@ -59,27 +59,32 @@ A file MAY contain public keys, public-key fingerprints, algorithm/key identifie
 
 Parsers and serializers MUST use an explicit allowlisted schema, reject unknown or reserved private-key/secret property names at every security-relevant level, and never serialize a Majik Key private-key export. Extension data is public metadata only: an extension MUST NOT carry private keys, seeds, recovery material, passphrases, or reusable secrets. Extensions must use documented, bounded schemas; arbitrary opaque key/account exports are not valid extension values. Because an SDK cannot reliably infer whether arbitrary application-defined text is secret, extension authors and issuers remain responsible for supplying only public data. The SDK should pass a Majik Key handle/provider to cryptographic adapters and request sign/decrypt operations without exporting secret bytes.
 
+
 ### 3.2 Signature envelope and finalization state
 
-The MJKLIC V1 proof bundle MUST carry a Majik Signature V2 multi-signature envelope. Its signer policy MUST always use an explicit allowlist: when recipient acceptance is `none`, the allowlist contains only the issuer; when recipient acceptance is enabled, it contains the issuer and the exact subject public-key descriptors eligible to accept. Unknown signers MUST NOT be appendable. Its algorithm policy MUST use `{ mode: "issuer" }`: the issuer is the first signer and the exact algorithm set selected for the issuer's signature becomes mandatory for every later signer in that license envelope.
+The MJKLIC V1 proof bundle MUST carry a Majik Signature V2 multi-signature envelope. The envelope contains one issuer license-signature record and, when recipient acceptance is enabled, one recipient-acceptance record for each accepting subject. These records are purpose-specific: the issuer record signs the canonical license payload, while each recipient record signs a distinct canonical acceptance statement derived from and bound to that payload. MJKLIC MUST NOT treat an arbitrary extra signature over unrelated bytes as recipient acceptance.
 
-A license may be in a pending, unsealed state while required recipient acceptance signatures are being collected. A pending license is not a finalized, activatable license. Once the configured acceptance policy is satisfied, the issuer applies the Majik Signature V2 envelope seal and then creates a separate issuer-signed finalization attestation over the exact sealed envelope. When acceptance mode is `none`, the issuer may finalize immediately after its own signature. Every finalized MJKLIC V1 document MUST contain a valid envelope seal and a valid issuer-signed finalization attestation.
+The envelope policy MUST be established before the issuer signs. Its signer rule MUST be an explicit allowlist containing the issuer and exactly one designated acceptance signer for each subject eligible to accept. For acceptance mode `none`, the allowlist contains only the issuer. Its algorithm rule MUST be `{ mode: "issuer" }`: the issuer's first signing operation fixes the exact algorithm set required for all subsequent signer records. The envelope may serialize records in canonical signer order; array position is not a role indicator. MJKLIC identifies the issuer and each recipient by the issuer-authenticated signer descriptors and the purpose-specific content each record authenticates.
+
+For `all` and `threshold` acceptance, every subject MUST have exactly one designated acceptance key binding in the issuer-signed payload. The `acceptanceKeyBindingFingerprint` field identifies that binding. The corresponding public-key descriptor MUST provide every algorithm key required by the issuer-selected set. A key binding used for acceptance must have been enrolled and issuer-authenticated; a fingerprint or public key supplied by the recipient after issuance cannot be substituted into the policy.
+
+A license may remain in a pending, unsealed state while acceptance records are collected. A pending license is not finalized and MUST NOT be treated as active. Once its signed acceptance policy is satisfied, the issuer applies the Majik Signature V2 envelope seal and creates a separate issuer-signed finalization attestation over the exact sealed envelope. For acceptance mode `none`, the issuer may finalize immediately after its own license signature. Every finalized MJKLIC V1 document MUST contain a valid envelope seal and a valid issuer-signed finalization attestation.
 
 Conceptual proof-bundle shape:
 
-```typescript
+~~~typescript
 interface LicenseProofBundleV1 {
   signatureEnvelope: MajikSignatureEnvelopeV2;
   // Absent while pending; required on every finalized license.
   finalization?: FinalizationAttestationV1;
 }
-```
+~~~
 
-The finalization attestation is deliberately stored beside, not inside, the signature envelope it authenticates. A finalized document is identified by the presence of a structurally valid finalization block; verification must still authenticate it cryptographically.
+The finalization attestation is stored beside, not inside, the signature envelope it authenticates. The envelope stores the issuer and recipient signature records; the finalization attestation is a separate issuer signature record over the finalization statement.
 
-MJKLIC's `.mjklic` container is its own format, not a native embedded-file format supported by Majik Signature's `sealFile()` helpers. The MJKLIC adapter therefore applies and verifies the V2 envelope-level `withSeal()` / `verifySeal()` contract on the embedded signature envelope before serializing the final container. It then signs a domain-separated finalization statement that binds the exact canonical sealed-envelope digest and relevant license context; this signature is stored beside, not inside, the envelope it commits to.
+MJKLIC's `.mjklic` container is its own format, not a native embedded-file format supported by Majik Signature's `sealFile()` helpers. The MJKLIC adapter therefore applies and verifies the V2 envelope-level `withSeal()` / `verifySeal()` contract on the embedded signature envelope before serializing the final container. It then signs a domain-separated finalization statement that binds the exact canonical sealed-envelope digest and relevant license context.
 
-The seal is an integrity commitment over the current signature-envelope state; it is not an additional digital signature or a storage-level write-protection mechanism. It makes modifications detectable by a conforming verifier and causes the Majik Signature V2 envelope API to reject further signature appends after sealing. Because the seal is an unkeyed hash, MJKLIC MUST add a separate issuer-signed finalization attestation over the canonical digest of the complete sealed envelope and relevant document context. The attestation MUST bind at least the protocol/container/schema versions, license ID, issuer ID, payload digest, sealed-envelope digest (including the seal), seal hash, seal timestamp, `sealedBy`, required algorithm set, and finalization timestamp. It MUST use a MJKLIC-specific domain-separated statement and the same exact issuer-selected algorithm set. The attestation is stored beside, not inside, the envelope it commits to, avoiding recursive hashing. The verifier MUST validate the attestation against independently trusted issuer keys. A changed envelope or recomputed seal then changes the committed digest and invalidates the attestation. This is cryptographic tamper evidence, not physical write protection; no file format can stop an attacker from overwriting bytes. The verifier MUST still independently validate issuer trust, every required signature, envelope policy, acceptance policy, and the finalization attestation. `sealedBy` MUST match the trusted issuer signer.
+The seal is an integrity commitment over the current signature-envelope state; it is not an additional digital signature or a storage-level write-protection mechanism. Because the seal is an unkeyed hash, MJKLIC MUST add a separate issuer-signed finalization attestation over the canonical digest of the complete sealed envelope and relevant document context. The attestation MUST bind at least the protocol/container/schema versions, license ID, issuer ID, payload digest, sealed-envelope digest (including the seal), seal hash, seal timestamp, `sealedBy`, required algorithm set, and finalization timestamp. It MUST use a MJKLIC-specific domain-separated statement and the same exact issuer-selected algorithm set. The attestation is stored beside, not inside, the envelope it commits to, avoiding recursive hashing. A changed envelope or recomputed seal changes the committed digest and invalidates the attestation. This is cryptographic tamper evidence, not physical write protection. The verifier MUST still independently validate issuer trust, every required signature, envelope policy, acceptance policy, and the finalization attestation. `sealedBy` MUST match the trusted issuer signer.
 
 ## 4. Proposed payload schema
 
@@ -106,6 +111,8 @@ interface MajikLicensePayloadV1 {
       value: string;
     };
     role?: string;
+    /** Fingerprint of the one issuer-enrolled key binding authorized to accept this license. */
+    acceptanceKeyBindingFingerprint?: string;
     keyBindings?: Array<{
       provider: "majik-key" | "external";
       keyFingerprint: string;
@@ -189,17 +196,39 @@ Audience values identify the software product(s) or services that may consume th
 
 The spec must define whether common entitlements apply to every subject and how subject-specific overrides combine with common entitlements. Ambiguous merging is forbidden; the initial implementation should define one deterministic precedence rule or reject overlapping grants.
 
+
 ### 4.4 Recipient acceptance
 
 The issuer signature is mandatory for every issued license. `acceptancePolicy` controls whether additional subject signatures are required:
 
-- `none`: no recipient signature required.
-- `all`: every subject selected by the policy must produce a valid acceptance proof.
-- `threshold`: at least `threshold` distinct eligible subjects must produce valid acceptance proofs.
+- `none`: no recipient signature is required; the issuer may finalize immediately.
+- `all`: every subject in the payload must provide one valid acceptance proof.
+- `threshold`: at least `threshold` distinct subjects from the payload must provide valid acceptance proofs.
 
-Acceptance proofs must bind the license ID, canonical payload digest, subject ID/key binding, audience, and acceptance purpose using explicit domain separation. The verifier counts only valid proofs from expected subjects. Signature count alone is insufficient.
+For `all` and `threshold`, every subject MUST identify exactly one designated acceptance key binding using `acceptanceKeyBindingFingerprint`. That fingerprint MUST resolve to exactly one key binding in that subject's `keyBindings`. The selected binding MUST contain the complete public-key set for the issuer-selected signature algorithms. The selected acceptance fingerprints MUST be unique across subjects so that one signer cannot satisfy multiple subjects. The threshold MUST be an integer from 1 through the number of subjects. If any required binding is missing, ambiguous, duplicated, or lacks a required algorithm key, draft validation or issuance MUST fail.
 
-Recipient acceptance is not equivalent to issuer authorization. A subject cannot create or expand its own entitlement by signing arbitrary data.
+Each recipient acceptance proof MUST be a Majik Signature V2 record signing a purpose-specific canonical statement, not merely another signature over the issuer's license-payload bytes. The statement MUST bind at least:
+
+- MJKLIC protocol, payload-schema, and container versions.
+- A fixed purpose value of `accept-license` and the `MJKLIC:RECIPIENT-ACCEPTANCE:V1` domain.
+- License ID, issuer ID, and issuer key ID.
+- The canonical digest of the complete issuer-signed payload.
+- The canonical audience list.
+- The accepting subject ID and the selected subject key fingerprint.
+- The exact issuer-required algorithm set.
+- `acceptedAt`, which MUST equal the signature record's timestamp.
+
+The canonical signing input MUST be deterministic and domain-separated, for example:
+
+~~~text
+UTF8("MJKLIC:RECIPIENT-ACCEPTANCE:V1\\0") || canonicalAcceptanceStatementBytes
+~~~
+
+The recipient signs with the private key corresponding to the exact issuer-authorized acceptance binding. The resulting Majik Signature V2 record is appended to the same V2 envelope as the issuer's license-signature record. The MJKLIC verifier reconstructs the acceptance statement from the signed payload and record, then verifies that record against those exact bytes and the expected subject signer. The envelope's signer allowlist and issuer-selected algorithm policy restrict who may append a record and which algorithm set they must use; MJKLIC's purpose-specific validation determines what each record means.
+
+Acceptance proofs MUST bind the license ID, payload digest, subject ID/key binding, audience, issuer context, purpose, and algorithm set. The verifier counts only valid proofs from distinct expected subjects. It MUST NOT count raw envelope signature count, an issuer record, a record with the wrong purpose, a record from an unlisted signer, or multiple records for one subject as acceptance.
+
+Acceptance establishes the subject's cryptographic agreement to the specific issuer-authenticated license grant. It does not create, expand, or authorize entitlements. Subject acceptance is distinct from enrollment proof of possession and from activation/session proof of possession.
 
 ### 4.5 Subject key binding and proof of possession
 
@@ -272,11 +301,23 @@ A key included in the document cannot establish its own trust.
 
 A proof bundle MAY carry the public-key material needed to perform the signature mathematics, making the signature evidence self-contained in the same practical sense as an MJKSIG envelope. This means a verifier can recompute the cryptographic result from the file; it does not mean the file can establish the signer's identity or authority by itself. The issuer must still match independently configured trust. For a subject key binding, the issuer signature authenticates the association between the subject and the public-key set only after the issuer has validated enrollment proof of possession.
 
-### 6.2 Recipient proofs and signer policy
 
-MJKLIC V1 MUST represent issuer and optional recipient acceptance signatures in a Majik Signature V2 multi-signature envelope over the same canonical MJKLIC payload bytes. The issuer signature is mandatory and MUST be the first signature in the envelope. If recipient acceptance is enabled, each acceptance proof MUST come from an expected subject/key binding in the issuer-signed payload and MUST be counted by subject identity and role, not by raw signature count.
+### 6.2 Issuer authorization, recipient acceptance, and signer policy
 
-The V2 envelope signer policy MUST be established before the issuer signs using `signers: { mode: "allowlist", allowedSigners: [...] }` and `algorithms: { mode: "issuer" }`. The allowlist MUST contain the issuer and only those subject signer descriptors permitted by the signed acceptance policy; for `none`, it contains only the issuer. A finalized license MUST NOT permit new signers after sealing. Acceptance requirements are evaluated before finalization; an unsealed pending envelope does not represent an active license.
+MJKLIC V1 MUST store the mandatory issuer license-signature record and all recipient-acceptance records in one Majik Signature V2 multi-signature envelope. The envelope is a collection of authenticated signature records; each record is verified against its own MJKLIC-defined signing input:
+
+- The issuer record signs the canonical license payload using the `MJKLIC:LICENSE-PAYLOAD:V1` domain.
+- Each recipient record signs the canonical recipient-acceptance statement using the `MJKLIC:RECIPIENT-ACCEPTANCE:V1` domain.
+
+The recipient statement commits to the exact canonical payload digest, so a recipient cannot accept a different payload, audience, issuer, license ID, or acceptance policy. The two proof purposes MUST NOT share an ambiguous or interchangeable domain.
+
+Before the issuer's first signing operation, the V2 envelope policy MUST be established using `signers: { mode: "allowlist", allowedSigners: [...] }` and `algorithms: { mode: "issuer" }`. The allowlist MUST contain the issuer and only the designated acceptance signer descriptor for each subject eligible to accept. For `acceptancePolicy.mode === "none"`, it contains only the issuer. The issuer's first signing operation fixes the exact required algorithm set. Every recipient acceptance record MUST use exactly this set, with every algorithm-specific component present and valid. A signer missing any required keypair MUST fail without fallback or algorithm reduction.
+
+The issuer must be identified by the envelope policy's issuer signer ID and the issuer-authorized public-key descriptor, not by serialized signature-array position. Majik Signature V2 may use canonical signer ordering when serializing the envelope; order is not a substitute for signer identity or proof purpose.
+
+MJKLIC MUST verify the issuer record against the canonical payload bytes and independently trusted issuer keys. It MUST verify each recipient record against the deterministic acceptance statement reconstructed for that record's expected subject. It MUST also validate envelope-policy integrity, exact signer allowlisting, exact algorithm sets, one designated acceptance signer per subject, uniqueness, and the signed acceptance threshold. Envelope parsing and signature-count inspection alone are never verification.
+
+An envelope containing recipient records is still pending until the issuer verifies that the signed acceptance policy is satisfied and performs finalization. A finalized license MUST NOT permit additional signer records after sealing.
 
 ### 6.3 Algorithm agility and issuer-controlled requirements
 
