@@ -1,0 +1,48 @@
+import type { LicenseLimits } from "../../core/limits.js";
+import type { DeterministicCborCodec } from "../../core/cbor/types.js";
+import { DEFAULT_LICENSE_LIMITS } from "../../core/limits.js";
+import { MajikLicenseLimitError } from "../../core/errors/index.js";
+import { validateLicenseDocumentV1 } from "../../core/validation/document-validator.js";
+import type { MjklicDocumentV1 } from "../../core/types/document.js";
+
+/**
+ * MJKLIC V1 container boundary. The file is one top-level deterministic CBOR
+ * document map, without a ZIP wrapper or JSON text payload.
+ */
+export class MjklicContainerCodec {
+  readonly #cbor: DeterministicCborCodec;
+  readonly #limits: LicenseLimits;
+
+  constructor(cbor: DeterministicCborCodec, limits: LicenseLimits = DEFAULT_LICENSE_LIMITS) {
+    this.#cbor = cbor;
+    this.#limits = limits;
+  }
+
+  encode(document: MjklicDocumentV1): Uint8Array {
+    const validated = validateLicenseDocumentV1(document, this.#limits);
+    const bytes = this.#cbor.encode(validated as never);
+    if (!(bytes instanceof Uint8Array)) throw new TypeError("CBOR codec must return Uint8Array");
+    if (bytes.byteLength === 0 || bytes.byteLength > this.#limits.maxDocumentBytes) {
+      throw new MajikLicenseLimitError("MJKLIC encoded size is outside the allowed range", {
+        context: { byteLength: bytes.byteLength, maximum: this.#limits.maxDocumentBytes },
+      });
+    }
+    return bytes.slice();
+  }
+
+  decode(bytes: Uint8Array): MjklicDocumentV1 {
+    if (!(bytes instanceof Uint8Array)) throw new TypeError("MJKLIC input must be Uint8Array");
+    if (bytes.byteLength === 0 || bytes.byteLength > this.#limits.maxDocumentBytes) {
+      throw new MajikLicenseLimitError("MJKLIC input size is outside the allowed range", {
+        context: { byteLength: bytes.byteLength, maximum: this.#limits.maxDocumentBytes },
+      });
+    }
+    const decoded = this.#cbor.decode(bytes, {
+      limits: this.#limits,
+      requireDeterministic: true,
+      allowTags: false,
+      allowIndefiniteLengths: false,
+    });
+    return validateLicenseDocumentV1(decoded, this.#limits);
+  }
+}
