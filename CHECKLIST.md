@@ -19,6 +19,7 @@ Use this checklist to track work across the design, implementation, hardening, a
 - [x] Confirm that no CI workflow is introduced in Phase 0.
 
 See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed baseline and deferred decisions.
+
 ## Phase 1 — Domain model and API contracts
 
 - [ ] Issuer model and issuer key identifiers are explicit.
