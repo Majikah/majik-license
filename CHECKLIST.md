@@ -60,31 +60,31 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 
 ## Cryptography and trust
 
-- [ ] All security-relevant claims are inside the canonical signed payload or authenticated evidence.
-- [ ] Issuer signature is mandatory for issued licenses.
-- [ ] Trusted issuer keys are resolved independently of the license file.
-- [ ] Embedded public keys cannot self-establish trust.
+- [x] All security-relevant license claims are inside the canonical signed payload or authenticated evidence; contextual/device/revocation policy values come from explicitly trusted host inputs.
+- [x] Issuer signature is mandatory for issued licenses.
+- [x] Trusted issuer keys are resolved independently of the license file.
+- [x] Embedded public keys cannot self-establish trust.
 - [ ] Subject/account key binding is authenticated through issuer enrollment and proof of possession of the corresponding private signing key.
 - [ ] Subject proof challenges bind protocol, purpose, subject/account, audience, key fingerprint/key IDs, expiry, and a fresh nonce.
 - [ ] Online proof challenges are single-use and tracked by the verifier; expired, replayed, or context-mismatched proofs fail.
-- [ ] Activation/session proof-of-possession policy is separate from recipient acceptance policy.
-- [ ] Required activation blocks entitlement use until a separate, trusted activation receipt is verified for the exact license and subject.
-- [ ] Activation mode none requires no activation receipt and does not silently disable other configured verification/session/device policies.
+- [x] Activation/session proof-of-possession policy is modeled separately from recipient acceptance policy; concrete session proof enforcement remains open.
+- [x] Required activation blocks entitlement use until a separate, trusted activation receipt is verified for the exact license and subject.
+- [x] Activation mode none requires no activation receipt and does not silently disable other configured verification/session/device policies.
 - [ ] Activation receipts bind the finalized license digest, license ID, issuer, subject, complete public SubjectKeyBinding and fingerprint, activation authority, required algorithms, unique challenge/activation IDs, and time.
 - [ ] When no subject key binding exists at issuance, activation supports authenticated first-time public-key enrollment and includes the verified fingerprint in the activation receipt.
 - [ ] Activation authority trust is configured independently or resolved through an issuer-authorized delegation.
-- [ ] Multi-subject activation is evaluated independently per subject; one subject's receipt cannot activate another subject.
+- [x] Multi-subject activation is evaluated independently per subject; one subject's receipt cannot activate another subject.
 - [x] The concrete V1 receipt verifier requires a state provider and fails closed unless that provider confirms one-time challenge consumption or the exact same still-active activation.
 - [ ] Production online activation enforces replay, seat, device-count, transfer, and reactivation limits with durable trusted state; offline limitations are explicit.
 - [x] Issuer collection/finalization counts recipient signatures by distinct subject identity and designated acceptance role, not raw signature count.
-- [ ] Each acceptance-enabled subject has one issuer-authenticated acceptance key binding; selected fingerprints are unique across subjects.
+- [x] Each acceptance-enabled subject has one issuer-authenticated acceptance key binding; selected fingerprints are unique across subjects.
 - [x] Issuer-side acceptance verification reconstructs the separate `MJKLIC:RECIPIENT-ACCEPTANCE:V1` statement bound to license ID, payload digest, issuer, audience, subject, and exact algorithm set.
 - [x] Recipient acceptance resolves issuer trust independently and requires the trusted issuer identity/key to match the signed payload and envelope policy.
 - [x] Recipient acceptance checks its required application audience and authenticated subject's designated local key binding before signing.
 - [x] Recipient acceptance verifies existing recipient proofs, then appends exactly one purpose-specific signature and verifies the returned signature, timestamp, expiry, and complete algorithm set.
 - [x] Recipient acceptance preserves all existing envelope signatures and rejects duplicate subject acceptance.
 - [x] Acceptance verification requires `acceptedAt` to match the signature record timestamp and every required record to match payload `expiresAt` / `validUntil`.
-- [ ] Signatures use explicit license-specific domain separation.
+- [x] License payload, recipient acceptance, finalization, and activation receipt signatures use distinct explicit domain-separated identifiers.
 - [x] Required algorithms are enforced by the concrete signing adapter; no silent downgrade/fallback is permitted.
 - [x] Default issuer signature profile is Majik Signature Hybrid Standard (Ed25519 + ML-DSA-87).
 - [x] Issuers can select supported, registered signature-purpose algorithm sets dynamically from Majik Signature, not from a duplicated MajikLicense registry.
@@ -98,16 +98,16 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Every license returned as finalized by the issuer service has a Majik Signature V2 envelope seal applied after required acceptance is complete.
 - [x] Every license returned as finalized by the issuer service has a separate issuer-signed finalization attestation over the exact sealed-envelope digest and license context.
 - [x] The issuer finalization attestation uses the dedicated MJKLIC finalization domain, exact issuer-required algorithm set, and the same `validUntil` as the license signature.
-- [ ] The verifier checks seal presence/integrity, verifies the finalization attestation against trusted issuer keys, matches payload/envelope/seal digests, and then independently verifies issuer/recipient signatures, policy, and payload.
-- [ ] `sealedBy` matches the independently trusted issuer signer; seal metadata alone is not accepted as identity proof.
+- [x] The verifier checks seal presence/integrity, verifies the finalization attestation against trusted issuer keys, matches payload/envelope/seal digests, and then independently verifies issuer/recipient signatures, policy, and payload.
+- [x] `sealedBy` matches the independently trusted issuer signer; seal metadata alone is not accepted as identity proof.
 - [x] Sealed envelopes reject further signature appends; amendments are new license IDs, not in-place edits.
-- [ ] Documentation states that the V2 seal is a hash-based integrity commitment, not physical write protection or a new digital signature.
+- [x] Documentation states that the V2 seal is a hash-based integrity commitment, not physical write protection or a new digital signature.
 - [x] Majik Signature is used through a narrow adapter; cryptographic primitives are not duplicated.
 - [x] Majik Key is used through a narrow identity/key adapter; private key material never enters a license file.
-- [ ] `.mjklic` files contain no issuer or subject private keys, KEM/key-agreement secret keys, seeds, mnemonics, recovery phrases, passphrases, unlocked account exports, symmetric keys, or derived secrets.
-- [ ] Public-key descriptors embedded in a license are covered by the issuer signature; embedding a public key alone never establishes subject or issuer trust.
+- [x] `.mjklic` files reject issuer or subject private keys, KEM/key-agreement secret keys, seeds, mnemonics, recovery phrases, passphrases, unlocked account exports, symmetric keys, and derived secrets.
+- [x] Public-key descriptors embedded in a license are covered by the issuer signature; embedding a public key alone never establishes subject or issuer trust.
 - [x] Majik Key private material is accessed through local key handles/providers and is never exported just to sign a challenge.
-- [ ] Recipient-side local key generation is the recommended default; only the public key is sent to the issuer.
+- [x] Recipient-side local key generation is documented as the recommended default; only the public key is sent to the issuer.
 - [x] Define the dedicated `issueWithGeneratedRecipientKey()` facade/port, `RecipientKeyProvisioningProvider`, `GeneratedRecipientKeyIssueResult`, and one-time recovery handle contracts; restrict the initial contract to one subject, acceptance mode none, and subjectProofPolicy omitted/none.
 - [x] Keep the returned mnemonic outside `MajikLicense`, `.mjklic`, generic issue results, adapter results, serializers, and activation receipts.
 - [x] Implement issuer-side cryptographic issue/collect/finalize orchestration and disposal of the generated-recipient recovery handle on failure. A concrete secure key-generation provider and authenticated delivery remain application/provider work.
@@ -149,24 +149,24 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Verify JSON and object payload inputs map to identical canonical signed payload bytes (Phase 2).
 - [x] Implement schema-defined public-key, V2 signature/envelope, and finalization digest byte-string mapping; reject secret-bearing document data before model/CBOR serialization (Phase 2).
 - [x] Keep MJKLIC protocol, payload schema, container, and Majik Signature envelope/profile versions independent and explicit.
-- [ ] Test unknown critical fields/extensions against conformance vectors (Phase 2); existing protocol-dispatch tests confirm exact tuple selection and no fallback.
+- [x] Unknown schema fields are rejected; unsupported critical extensions fail closed unless the host declares the namespace supported; unknown non-critical extensions may be ignored. Independent conformance vectors remain a release task.
 - [x] Test .mjklic encoding/decoding through root, factory, model and container APIs, plus strict single-item parser behavior.
 - [x] Keep parsing distinct from authenticity and active-license status.
 
 ## Bounded input and graceful errors
 
-- [ ] Total input byte limit is enforced before parsing.
-- [ ] Payload byte limit is enforced.
-- [ ] Subject count limit is enforced.
-- [ ] Signature/proof count limit is enforced.
-- [ ] Entitlement/constraint collection limits are enforced.
-- [ ] String and extension size limits are enforced.
-- [ ] Nesting/depth limits are enforced.
-- [ ] Duplicate IDs, duplicate subjects, and duplicate signer proofs are rejected.
-- [ ] Date/time formats and validity intervals are strictly checked.
-- [ ] Typed errors have stable codes and categories.
+- [x] Total input byte limit is enforced before document normalization/parsing.
+- [x] Canonical payload byte limit is enforced.
+- [x] Subject count limit is enforced.
+- [x] Recipient signature-proof count is bounded during structural document validation before cryptographic verification; the required issuer record is counted separately.
+- [x] Entitlement and constraint collection limits are enforced.
+- [x] String, metadata, and extension size limits are enforced.
+- [x] Nesting/depth limits are enforced.
+- [x] Duplicate IDs, duplicate subjects, duplicate key fingerprints, and duplicate/unexpected signer proofs are rejected.
+- [x] Date/time formats and validity intervals are strictly checked.
+- [x] Typed errors have stable codes and categories.
 - [ ] Error messages do not expose keys, recovery phrases, raw sensitive subject data, or unbounded hostile input.
-- [ ] Expected invalidity is distinguishable from unexpected programming/runtime errors.
+- [x] Expected invalidity is represented in detailed verification results and distinct from unexpected service/runtime failures.
 
 ## Device, account, and runtime enforcement
 
@@ -180,11 +180,11 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Hardware/OS fingerprints are supplementary signals, not sole trust anchors.
 - [ ] Device replacement and reactivation behavior is documented.
 - [ ] Offline verification and trusted-time limitations are explicit.
-- [ ] Revocation evidence is authenticated and freshness-bounded.
-- [ ] `protect()` checks entitlements at documented action boundaries.
+- [x] Revocation status comes from an independently configured trusted provider and is checked against the exact signed reference, license, issuer, maximum status age, and expiry. Provider authentication remains the host's responsibility.
+- [x] `protect()` checks entitlements before invoking the wrapped callback.
 - [ ] Verification caching/lease freshness has a defined upper bound.
-- [ ] Client-side checks are not represented as unpatchable DRM.
-- [ ] High-value server-side operations enforce authorization independently.
+- [x] Client-side checks are documented as defense in depth, not unpatchable DRM.
+- [x] Documentation requires high-value server-side operations to enforce authorization independently.
 
 ## Unit tests — Vitest is mandatory
 
