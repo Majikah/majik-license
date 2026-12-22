@@ -39,13 +39,25 @@ describe("MajikLicense Commander program", () => {
     const handlers = createHandlers();
     const program = createProgram({ handlers });
     await runProgram(program, ["node", "mjklic", "issue", "./draft.json", "--issuer-key", "./issuer.mjkkey", "--output", "./pending.mjklic"]);
-    await runProgram(program, ["node", "mjklic", "accept", "./pending.mjklic", "--subject", "subject-1", "--key", "./recipient.mjkkey", "--output", "./accepted.mjklic"]);
-    await runProgram(program, ["node", "mjklic", "collect", "./pending.mjklic", "./accepted.mjklic", "--output", "./collected.mjklic"]);
+    await runProgram(program, ["node", "mjklic", "accept", "./pending.mjklic", "--subject", "subject-1", "--audience", "com.publisher.desktop", "--key", "./recipient.mjkkey", "--trust-store", "./publisher-trust.json", "--output", "./accepted.mjklic"]);
+    await runProgram(program, ["node", "mjklic", "collect", "./pending.mjklic", "./accepted.mjklic", "--issuer-key", "./issuer.mjkkey", "--output", "./collected.mjklic"]);
     await runProgram(program, ["node", "mjklic", "finalize", "./collected.mjklic", "--issuer-key", "./issuer.mjkkey", "--output", "./final.mjklic"]);
 
     expect(handlers.issue).toHaveBeenCalledWith({ draftPath: "./draft.json", issuerKeyPath: "./issuer.mjkkey", outputPath: "./pending.mjklic" });
-    expect(handlers.accept).toHaveBeenCalledWith({ pendingPath: "./pending.mjklic", subjectId: "subject-1", keyPath: "./recipient.mjkkey", outputPath: "./accepted.mjklic" });
-    expect(handlers.collect).toHaveBeenCalledWith({ currentPendingPath: "./pending.mjklic", recipientResponsePath: "./accepted.mjklic", outputPath: "./collected.mjklic" });
+    expect(handlers.accept).toHaveBeenCalledWith({
+      pendingPath: "./pending.mjklic",
+      subjectId: "subject-1",
+      audience: "com.publisher.desktop",
+      keyPath: "./recipient.mjkkey",
+      trustStorePath: "./publisher-trust.json",
+      outputPath: "./accepted.mjklic",
+    });
+    expect(handlers.collect).toHaveBeenCalledWith({
+      currentPendingPath: "./pending.mjklic",
+      recipientResponsePath: "./accepted.mjklic",
+      issuerKeyPath: "./issuer.mjkkey",
+      outputPath: "./collected.mjklic",
+    });
     expect(handlers.finalize).toHaveBeenCalledWith({ pendingPath: "./collected.mjklic", issuerKeyPath: "./issuer.mjkkey", outputPath: "./final.mjklic" });
   });
 
@@ -93,7 +105,7 @@ describe("MajikLicense Commander program", () => {
     }
   });
 
-  it("returns promised PHASE_NOT_IMPLEMENTED failures from every remaining future-phase default handler", async () => {
+  it("distinguishes unconfigured Phase 3 providers from the unimplemented Phase 4 commands", async () => {
     const handlers = createDefaultCliHandlers();
     const results = await Promise.all([
       handlers.issue({
@@ -128,7 +140,13 @@ describe("MajikLicense Commander program", () => {
     ]);
 
     expect(results).toHaveLength(6);
-    for (const result of results) {
+    for (const result of results.slice(0, 4)) {
+      expect(result).toMatchObject({
+        ok: false,
+        code: "CLI_PROVIDER_NOT_CONFIGURED",
+      });
+    }
+    for (const result of results.slice(4)) {
       expect(result).toMatchObject({
         ok: false,
         code: "PHASE_NOT_IMPLEMENTED",
