@@ -8,7 +8,7 @@ import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
 import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-provider-adapter.js";
 import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
 import { MajikLicenseActivationReceiptVerifierV1 } from "../../src/activation/activation-receipt-verifier-v1.js";
-import { encodeActivationReceiptStatementV1 } from "../../src/protocol/v1/activation-receipt.js";
+import { activationReceiptStatementToCborWire, encodeActivationReceiptStatementV1 } from "../../src/protocol/v1/activation-receipt.js";
 import { MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN } from "../../src/protocol/v1/canonical.js";
 import type { ActivationReceiptV1, ActivationReceiptStatementV1 } from "../../src/core/types/activation.js";
 import type { ActivationReceiptVerificationContext, TrustedActivationAuthority } from "../../src/activation/types.js";
@@ -153,6 +153,17 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
   afterAll(() => {
     authorityKey?.lock();
     recipientKey?.lock();
+  });
+
+  it("maps only schema-defined recipient public-key fields to CBOR byte strings", async () => {
+    const receipt = await createReceipt();
+    const wire = activationReceiptStatementToCborWire(receipt.statement) as unknown as {
+      recipientKeyBinding: { keys: readonly { publicKey: unknown }[] };
+      finalizedLicenseDigest: { algorithm: unknown; value: unknown };
+    };
+    expect(wire.recipientKeyBinding.keys[0]?.publicKey).toBeInstanceOf(Uint8Array);
+    expect(wire.finalizedLicenseDigest.algorithm).toBe(receipt.statement.finalizedLicenseDigest.algorithm);
+    expect(wire.finalizedLicenseDigest.value).toBe(receipt.statement.finalizedLicenseDigest.value);
   });
 
   it("verifies a receipt using independently trusted authority keys and canonical statement bytes", async () => {
