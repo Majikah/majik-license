@@ -315,7 +315,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
         error instanceof Error ? error.message : "Unable to parse MJKLIC V1 document",
       );
       checks.version = false;
-      return finish(false, "required");
+      return finish(false, "invalid");
     }
 
     const payload = license.payload;
@@ -722,7 +722,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     }
     checks["finalization-attestation"] = true;
 
-    this.#evaluateConstraints(payload, options, checks, issues, addIssue);
+    this.#evaluateConstraints(payload, options, checks, addIssue);
 
     if (payload.revocation || options.requireRevocationCheck) {
       if (!payload.revocation) {
@@ -782,17 +782,28 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
             binding.fingerprint === receiptStatement.recipientKeyFingerprint,
           ) ?? [];
           const exactLicenseDigest = digestBytes(license.toBytes());
+          const receiptDigest = receiptStatement.finalizedLicenseDigest;
+          const receiptDigestWellFormed = Boolean(
+            receiptDigest &&
+            typeof receiptDigest === "object" &&
+            typeof receiptDigest.algorithm === "string" &&
+            typeof receiptDigest.value === "string",
+          );
           if (
             receipt.format !== "MJKLIC-ACTIVATION-RECEIPT" ||
             receipt.version !== 1 ||
             receiptStatement.purpose !== "activate-license" ||
+            !receiptStatement.activationAuthority ||
+            typeof receiptStatement.activationAuthority.authorityId !== "string" ||
+            typeof receiptStatement.activationAuthority.keyId !== "string" ||
             !subject ||
             matches.length !== 1 ||
             receiptStatement.recipientKeyBinding?.fingerprint !== receiptStatement.recipientKeyFingerprint ||
             receiptStatement.licenseId !== payload.licenseId ||
             receiptStatement.issuerId !== payload.issuer.issuerId ||
             receiptStatement.subjectId !== options.subjectId ||
-            !sameDigest(receiptStatement.finalizedLicenseDigest, exactLicenseDigest)
+            !receiptDigestWellFormed ||
+            !sameDigest(receiptDigest, exactLicenseDigest)
           ) {
             activationStatus = "invalid";
             addIssue("activation", "ACTIVATION_RECEIPT_BINDING_INVALID", "Activation receipt does not bind this exact finalized license, issuer, subject, and issuer-signed recipient key.");
@@ -839,7 +850,6 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     payload: LicensePayloadV1,
     options: VerificationOptions,
     checks: CheckMap,
-    issues: VerificationIssue[],
     addIssue: (check: VerificationCheck, code: string, message: string) => void,
   ): void {
     const constraints = payload.constraints ?? [];
