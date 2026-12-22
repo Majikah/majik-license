@@ -61,6 +61,30 @@ describe("MajikLicense Commander program", () => {
     expect(handlers.finalize).toHaveBeenCalledWith({ pendingPath: "./collected.mjklic", issuerKeyPath: "./issuer.mjkkey", outputPath: "./final.mjklic" });
   });
 
+
+  it("requires audience and independent trust for acceptance, and issuer context for collection", async () => {
+    const handlers = createHandlers();
+    const acceptProgram = createProgram({ handlers });
+    await runProgram(acceptProgram, [
+      "node", "mjklic", "accept", "pending.mjklic",
+      "--subject", "subject-1",
+      "--key", "recipient.mjkkey",
+      "--trust-store", "publishers.json",
+      "--output", "accepted.mjklic",
+    ]);
+    expect(process.exitCode).toBe(2);
+    expect(handlers.accept).not.toHaveBeenCalled();
+
+    process.exitCode = 0;
+    const collectProgram = createProgram({ handlers });
+    await runProgram(collectProgram, [
+      "node", "mjklic", "collect", "pending.mjklic", "accepted.mjklic",
+      "--output", "collected.mjklic",
+    ]);
+    expect(process.exitCode).toBe(2);
+    expect(handlers.collect).not.toHaveBeenCalled();
+  });
+
   it("dispatches inspect, verify and entitlement commands", async () => {
     const handlers = createHandlers();
     const program = createProgram({ handlers });
