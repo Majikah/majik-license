@@ -149,7 +149,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Verify JSON and object payload inputs map to identical canonical signed payload bytes (Phase 2).
 - [x] Implement schema-defined public-key, V2 signature/envelope, and finalization digest byte-string mapping; reject secret-bearing document data before model/CBOR serialization (Phase 2).
 - [x] Keep MJKLIC protocol, payload schema, container, and Majik Signature envelope/profile versions independent and explicit.
-- [x] Unknown schema fields are rejected; unsupported critical extensions fail closed unless the host declares the namespace supported; unknown non-critical extensions may be ignored. Independent conformance vectors remain a release task.
+- [x] Unknown schema fields are rejected; critical extensions require a trusted evaluator to recognize and actually evaluate the signed value in verifier-derived context; unknown non-critical extensions may be ignored. Independent conformance vectors remain a release task.
 - [x] Test .mjklic encoding/decoding through root, factory, model and container APIs, plus strict single-item parser behavior.
 - [x] Keep parsing distinct from authenticity and active-license status.
 
