@@ -40,6 +40,12 @@ describe("validateLicenseDocumentV1", () => {
     expect(value.proofs.signatureEnvelope.version).toBe(2);
   });
 
+  it("requires the mandatory issuer signature record even while a license is pending", () => {
+    const unsignedPending = document();
+    unsignedPending.proofs.signatureEnvelope.signatures = [];
+    expect(() => validateLicenseDocumentV1(unsignedPending)).toThrow(MajikLicenseLimitError);
+  });
+
   it("rejects unsupported protocol, container and signature-envelope versions", () => {
     expect(() => validateLicenseDocumentV1({ ...document(), protocolVersion: 2 })).toThrow(/protocol version/);
     expect(() => validateLicenseDocumentV1({ ...document(), containerVersion: 2 })).toThrow(/container version/);
