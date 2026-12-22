@@ -57,12 +57,15 @@ $env:MJKLIC_CLI_PROVIDER_MODULE = "C:\\publisher\\majik-license-cli-provider.mjs
 mjklic issue .\\license-draft.json --issuer-key publisher-issuer-key --output .\\pending.mjklic
 ```
 
-The module exports `createMajikLicenseCliHandlers()`. A typical module constructs the concrete SDK factory and supplies host-owned resolvers:
+The module exports `createMajikLicenseCliHandlers()`. A typical module constructs the concrete SDK factory and supplies host-owned issuer, recipient, and verifier resolvers:
 
 ```typescript
 import {
   CborXDeterministicCodec,
   MajikLicenseFactory,
+  MajikLicenseVerifier,
+  MajikLicenseVerifierV1Service,
+  MajikSignatureV2Adapter,
   StrictJsonCodecV1,
 } from "@majikah/majik-license";
 import { createLifecycleCliHandlers } from "@majikah/majik-license/cli";
@@ -71,8 +74,9 @@ import {
   resolveLocalRecipient,
 } from "./secure-local-key-runtime.js";
 
+const cbor = new CborXDeterministicCodec();
 const factory = new MajikLicenseFactory({
-  cbor: new CborXDeterministicCodec(),
+  cbor,
   json: new StrictJsonCodecV1(),
 });
 
@@ -95,6 +99,14 @@ export function createMajikLicenseCliHandlers() {
       audience,
       factory,
     }),
+    resolveVerifier: async ({ trustStorePath }) =>
+      new MajikLicenseVerifier(new MajikLicenseVerifierV1Service({
+        factory,
+        cbor,
+        signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+        issuerTrustProvider: await loadIssuerTrustProvider(trustStorePath),
+        // Supply activationReceiptVerifier when the host supports trusted activation authorities.
+      })),
   });
 }
 ```
@@ -121,11 +133,13 @@ mjklic inspect ./final.mjklic
 mjklic inspect ./final.mjklic --json
 mjklic verify ./final.mjklic --trust-store ./publisher-trust.json --audience com.publisher.desktop
 mjklic entitlements ./final.mjklic --trust-store ./publisher-trust.json --audience com.publisher.desktop --subject subject-123
+mjklic verify ./final.mjklic --trust-store ./publisher-trust.json --audience com.publisher.desktop --subject subject-123 --activation-receipt ./activation-receipt.json
 ```
 
 - `inspect` is **operational**. It parses the single-item deterministic-CBOR `.mjklic` document through `MajikLicenseFactory` and displays a bounded structural summary. The result explicitly says `verificationStatus: "unverified"`; inspection does not authenticate the issuer or verify signatures.
-- `verify` remains a **Phase 4** command contract. It requires an independently provisioned trust store and expected application context.
-- `entitlements` remains a **Phase 4** command contract. It requires the same independent issuer trust configuration and must display entitlements only after successful verification.
+- `verify` is **implemented** when the host provider supplies `resolveVerifier`. It checks the issuer against independently configured trust, verifies each purpose-specific signature, the seal, and the detached finalization attestation, and reports `valid` separately from `usable`.
+- `entitlements` is **implemented** through `MajikLicenseRuntime`. It displays effective grants only when the document is finalized, valid, and usable under activation, revocation, device, and constraint policy.
+- Both commands support `--activation-receipt <path>` for a detached activation-receipt JSON file. The host verifier must be configured with an `ActivationReceiptVerifier`; a receipt is never trusted merely because it parses.
 
 ## Output and exit behavior
 
@@ -133,8 +147,9 @@ mjklic entitlements ./final.mjklic --trust-store ./publisher-trust.json --audien
 - A successful operation sets exit code `0`.
 - A command operation failure sets exit code `1`.
 - Commander usage/argument errors set exit code `2`.
-- If no provider module is configured, lifecycle commands return `CLI_PROVIDER_NOT_CONFIGURED`; they do not print success or create an output file.
-- `verify` and `entitlements` return a typed `PHASE_NOT_IMPLEMENTED` failure until Phase 4.
+- If no provider module is configured, key lifecycle commands return `CLI_PROVIDER_NOT_CONFIGURED`; verification commands return `CLI_VERIFIER_NOT_CONFIGURED`. They never print success.
+- `verify` may report a cryptographically valid but activation-pending license as `valid: true`, `usable: false`. This is not permission to use the license.
+- `entitlements` fails closed unless `valid`, `finalized`, and `usable` all pass.
 
 ## Security rules
 
@@ -144,7 +159,7 @@ mjklic entitlements ./final.mjklic --trust-store ./publisher-trust.json --audien
 - `--trust-store` is an independently configured issuer trust reference. The document cannot establish its own issuer trust.
 - A provider module is executable code with the CLI process's permissions. Configure only a module that the operator trusts.
 - Never put private keys, raw key bytes, seeds, mnemonics, passphrases, recovery phrases, or unlocked key exports in shell history, process arguments, CLI output, logs, URLs, or analytics.
-- The issuer must explicitly select `activationPolicy: { mode: "none" }` or `activationPolicy: { mode: "required" }`. CLI verification/runtime commands must not treat a finalized license as usable when required activation is missing; activation receipt support is a later implementation phase.
+- The issuer must explicitly select `activationPolicy: { mode: "none" }` or `activationPolicy: { mode: "required" }`. A required activation receipt is detached, bound to the exact finalized license bytes and authenticated subject, and must be checked by the host-provided activation verifier before `usable` becomes true.
 - Email notifications may contain a one-time claim link, never the plaintext recipient mnemonic.
 - Inspection must clearly mark parsed data as untrusted until verification succeeds.
 - No command may claim activation, validity, or successful verification unless the corresponding service operation has actually completed.
