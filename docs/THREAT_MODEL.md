@@ -58,6 +58,8 @@ The base threat model does not assume the attacker can break the selected signat
 - Subject and audience matching must be explicit; a valid signature does not imply a matching user or product.
 - Replay-sensitive operations must use nonces/challenges and server-side state where applicable.
 - Device binding must rely on proof of possession of a device key; hardware properties are supplementary signals.
+- Revocation freshness must be enforced against an independently configured provider: bind evidence to the exact revocation reference/license/issuer, reject future or stale checks, and require an unexpired status. The default maximum status age is five minutes, with a 24-hour hard cap.
+- Unknown critical extensions must fail closed unless the host explicitly declares support; non-critical unknown extensions may be ignored.
 - Offline and revocation freshness trade-offs must be documented and configurable, never silently assumed.
 
 ## 5. Threats and mitigations
@@ -84,10 +86,14 @@ The base threat model does not assume the attacker can break the selected signat
 | Resource exhaustion | Byte, count, string, depth, and signature-count limits | Applications must still limit concurrency and frequency |
 | Replay | Challenge nonce, expiry, server-side activation state | Offline operation cannot provide immediate global replay prevention |
 | Clock rollback | Signed validity plus trusted time/lease policy | Fully offline clients cannot reliably know current wall-clock time |
-| Revocation bypass | Authenticated, freshness-bounded revocation evidence | Offline clients may only enforce last-known status or short leases |
+| Revocation bypass | Independently configured `RevocationProvider`; exact reference/license/issuer binding, five-minute default maximum age (24-hour cap), and status-expiry checks | Provider authentication is a host responsibility; offline clients cannot obtain fresh status without an explicit short lease policy |
 | Device spoofing | Device key proof-of-possession; attestation where available | Compromised OS/process may still impersonate the device |
 | Local guard bypass | `protect()` as defense in depth; server-side authorization | A hostile user controlling the process can patch local enforcement |
 | Issuer key compromise | Offline root, delegated keys, rotation and revocation | Already-issued offline licenses may remain usable until expiry/refresh |
+
+The V1 verifier treats `RevocationProvider` as a trusted host integration, not as a self-authenticating response. It validates the provider result's `revocationId`, license ID, issuer ID, status value, `checkedAt` age, and `expiresAt`; a provider returning `good` for another reference or an old status cannot activate the license.
+
+Critical extension processing follows a fail-closed compatibility rule: if an extension is marked critical, the verifier requires the host to declare that namespace as supported. This declaration is not inferred from the untrusted license file.
 
 ## 6. Device identity policy
 
