@@ -134,12 +134,13 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [x] Reject unsealed pending licenses as inactive.
 - [x] Enforce `activationPolicy.mode === "none"` without requiring an activation receipt; reject an unexpected receipt.
 - [x] Enforce `activationPolicy.mode === "required"` by requiring a separately supplied and host-verified activation receipt before entitlement use.
-- [ ] Verify receipt signature against independently trusted or issuer-delegated activation authority and bind receipt to exact finalized license digest and subject.
+- [x] Verify receipt signature against independently provisioned activation-authority keys and bind receipt to the exact finalized license digest, issuer, pre-enrolled subject key, and validity window.
+- [ ] Support issuer-delegated activation-authority trust chains.
 - [x] Integrate the `ActivationReceiptVerifier` port with the concrete verifier implementation; derive `activationStatus` and `usable` from receipt-verification results and signed policy, never a local status flag.
 - [ ] Support authenticated first-time recipient key enrollment during activation when the license was issued without a subject key binding; have the signed receipt bind the resulting key fingerprint to the subject/license.
 - [x] Distinguish finalized, cryptographically verified, activated, and usable states in detailed verification/runtime results.
 - [ ] Implement account-key binding checks.
-- [ ] Implement activation-receipt verification according to `activationPolicy`.
+- [x] Implement concrete V1 detached activation-receipt signature verification and integrate it with `activationPolicy` for directly trusted authorities.
 - [ ] Implement ongoing session proof-of-possession checks according to `subjectProofPolicy`.
 - [ ] Enforce nonce freshness, purpose/context binding, expiry, and single-use challenge tracking for online verification.
 - [ ] Define clock and offline validity policy.
