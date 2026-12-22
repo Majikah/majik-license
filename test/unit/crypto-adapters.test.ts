@@ -297,7 +297,8 @@ describe("concrete Majik crypto adapters", () => {
     const issuer = new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor });
     const recipient = new MajikSignatureV2Adapter({ signingKey: recipientKey, cbor });
     const verifier = new MajikSignatureV2Adapter({ cbor });
-    const allowlist = [signerDescriptor(issuerKey), signerDescriptor(recipientKey)];
+    const algorithms = ["classic:ed25519"];
+    const allowlist = [signerDescriptor(issuerKey, algorithms), signerDescriptor(recipientKey, algorithms)];
     const sharedPayload = new TextEncoder().encode("identical bytes must remain purpose-bound");
     const issuedAt = "2026-12-23T10:00:00.000Z";
     const acceptedAt = "2026-12-23T10:01:00.000Z";
@@ -313,14 +314,14 @@ describe("concrete Majik crypto adapters", () => {
     const issued = await issuer.sign({
       payload: sharedPayload,
       domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
-      requiredAlgorithms: ALGORITHMS,
+      requiredAlgorithms: algorithms,
       signerAllowlist: allowlist,
       timestamp: issuedAt,
     });
     const accepted = await recipient.appendSignature(issued, {
       payload: sharedPayload,
       domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
-      requiredAlgorithms: ALGORITHMS,
+      requiredAlgorithms: algorithms,
       signerAllowlist: allowlist,
       timestamp: acceptedAt,
     });
@@ -345,7 +346,7 @@ describe("concrete Majik crypto adapters", () => {
         envelope: accepted,
         payload: sharedPayload,
         domain: candidate.domain,
-        requiredAlgorithms: ALGORITHMS,
+        requiredAlgorithms: algorithms,
         expectedSigner: signerDescriptor(candidate.signer),
         expectedTimestamp: candidate.timestamp,
       }), candidate.name).resolves.toBe(true);
@@ -356,7 +357,7 @@ describe("concrete Majik crypto adapters", () => {
           envelope: accepted,
           payload: sharedPayload,
           domain: otherDomain,
-          requiredAlgorithms: ALGORITHMS,
+          requiredAlgorithms: algorithms,
           expectedSigner: signerDescriptor(candidate.signer),
           expectedTimestamp: candidate.timestamp,
         }), `${candidate.name} reused under ${otherDomain}`).resolves.toBe(false);
@@ -374,12 +375,12 @@ describe("concrete Majik crypto adapters", () => {
       sealHash: { algorithm: "sha-256", value: "3".repeat(64) },
       sealTimestamp: finalizedAt,
       sealedBy: issuerKey.fingerprint,
-      requiredAlgorithms: ALGORITHMS,
+      requiredAlgorithms: algorithms,
       finalizedAt,
     };
     const finalizationRecord = await issuer.signFinalization(
       finalizationStatement,
-      ALGORITHMS,
+      algorithms,
     );
     const finalizationPayload = cbor.encode(
       finalizationStatement as never,
@@ -389,7 +390,7 @@ describe("concrete Majik crypto adapters", () => {
     const activationEnvelope = await issuer.sign({
       payload: sharedPayload,
       domain: MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
-      requiredAlgorithms: ALGORITHMS,
+      requiredAlgorithms: algorithms,
       signerAllowlist: [signerDescriptor(issuerKey)],
       timestamp: activationAt,
     });
@@ -420,7 +421,7 @@ describe("concrete Majik crypto adapters", () => {
         record: candidate.record,
         payload: candidate.payload,
         domain: candidate.domain,
-        requiredAlgorithms: ALGORITHMS,
+        requiredAlgorithms: algorithms,
         expectedSigner: signerDescriptor(issuerKey),
         expectedTimestamp: candidate.timestamp,
       }), candidate.name).resolves.toBe(true);
@@ -431,7 +432,7 @@ describe("concrete Majik crypto adapters", () => {
           record: candidate.record,
           payload: candidate.payload,
           domain: otherDomain,
-          requiredAlgorithms: ALGORITHMS,
+          requiredAlgorithms: algorithms,
           expectedSigner: signerDescriptor(issuerKey),
           expectedTimestamp: candidate.timestamp,
         }), `${candidate.name} reused under ${otherDomain}`).resolves.toBe(false);
