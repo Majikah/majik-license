@@ -1,5 +1,4 @@
 import { MajikLicenseAuthorizationError, MajikLicenseConfigurationError, MajikLicenseInputError, MajikLicensePolicyError } from "../core/errors/index.js";
-import { MajikLicenseAuthorizationError, MajikLicenseConfigurationError, MajikLicenseInputError, MajikLicensePolicyError } from "../core/errors/index.js";
 import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import { MajikLicense } from "../core/model/majik-license.js";
 import type { IssueOptions } from "../core/types/options.js";
@@ -41,9 +40,9 @@ function removeProvisionedKeyBinding(
       return false;
     });
     if (originalSubject?.keyBindings === undefined && keyBindings.length === 0) {
-      const withoutKeyBindings: Record<string, unknown> = { ...subject };
+      const withoutKeyBindings = { ...subject };
       delete withoutKeyBindings.keyBindings;
-      return withoutKeyBindings as typeof subject;
+      return withoutKeyBindings;
     }
     return { ...subject, keyBindings };
   });
