@@ -348,6 +348,43 @@ describe("MajikLicenseVerifierV1Service", () => {
     });
   });
 
+  it("rejects changes to each major issuer-signed payload claim", async () => {
+    const { provider } = trustProvider();
+    const mutations: Array<{
+      readonly name: string;
+      readonly update: (payload: LicensePayloadV1) => LicensePayloadV1;
+    }> = [
+      { name: "license ID", update: (payload) => ({ ...payload, licenseId: payload.licenseId + "-changed" }) },
+      { name: "issuer display name", update: (payload) => ({ ...payload, issuer: { ...payload.issuer, displayName: "Substituted Publisher" } }) },
+      { name: "audience", update: (payload) => ({ ...payload, audience: ["com.attacker.application"] }) },
+      { name: "subject ID", update: (payload) => ({ ...payload, subjects: payload.subjects.map((subject) => ({ ...subject, subjectId: "subject-attacker" })) }) },
+      { name: "subject metadata", update: (payload) => ({ ...payload, subjects: payload.subjects.map((subject) => ({ ...subject, metadata: { role: "administrator" } })) }) },
+      { name: "license entitlement", update: (payload) => ({ ...payload, entitlements: payload.entitlements.map((grant) => ({ ...grant, quantity: 999 })) }) },
+      { name: "subject entitlement", update: (payload) => ({ ...payload, subjects: payload.subjects.map((subject) => ({ ...subject, entitlements: [{ name: "feature.admin", scope: { kind: "subject", subjectId: subject.subjectId }, value: true }] })) }) },
+      { name: "device-count constraint", update: (payload) => ({ ...payload, constraints: [{ type: "max-devices", maximum: 1 }] }) },
+      { name: "issued-at timestamp", update: (payload) => ({ ...payload, validity: { ...payload.validity, issuedAt: new Date(Date.parse(payload.validity.issuedAt) - 1_000).toISOString() } }) },
+      { name: "not-before timestamp", update: (payload) => ({ ...payload, validity: { ...payload.validity, notBefore: new Date(Date.parse(payload.validity.issuedAt) + 1_000).toISOString() } }) },
+      { name: "activation policy", update: (payload) => ({ ...payload, activationPolicy: { mode: "required" } }) },
+      { name: "device-binding policy", update: (payload) => ({ ...payload, deviceBindingPolicy: { mode: "registered-key", required: true } }) },
+      { name: "revocation reference", update: (payload) => ({ ...payload, revocation: { revocationId: "revocation-substituted", statusUrl: "https://revocation.example/status" } }) },
+      { name: "license relationship", update: (payload) => ({ ...payload, relationships: [{ kind: "supersedes", licenseId: "license-previous" }] }) },
+      { name: "non-critical extension", update: (payload) => ({ ...payload, extensions: [{ namespace: "com.example.display", critical: false, value: { banner: "substituted" } }] }) },
+    ];
+
+    for (const [index, mutation] of mutations.entries()) {
+      const signed = await issue("license-verifier-payload-tamper-" + index);
+      const tampered = withPayload(signed, mutation.update(signed.payload));
+      const result = await createVerifier(provider).verifyDetailed(tampered, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: new Date().toISOString(),
+      });
+      expect(result.valid, mutation.name).toBe(false);
+      expect(result.usable, mutation.name).toBe(false);
+      expect(result.issues.map((issue) => issue.code), mutation.name).toContain("ISSUER_SIGNATURE_INVALID");
+    }
+  });
+
   it("never trusts issuer key material supplied only by the license", async () => {
     const license = await issue("license-verifier-untrusted");
     const verifier = createVerifier({
