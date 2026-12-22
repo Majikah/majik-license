@@ -252,6 +252,20 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
     });
   }
 
+  it("rejects malformed results from the activation state provider", async () => {
+    const receipt = await createReceipt();
+    const { provider } = authorityTrust();
+    const stateProvider = testStateProvider();
+    stateProvider.consumeChallenge = async () =>
+      undefined as unknown as ActivationStateConsumptionResult;
+
+    const result = await createVerifier(provider.resolve, stateProvider).verify(receipt, currentContext());
+    expect(result).toMatchObject({
+      valid: false,
+      reasonCode: "ACTIVATION_STATE_RESULT_INVALID",
+    });
+  });
+
   it("fails closed when durable activation state is unavailable", async () => {
     const receipt = await createReceipt();
     const { provider } = authorityTrust();
