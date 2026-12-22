@@ -14,6 +14,8 @@ import {
 import { MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN } from "../protocol/v1/canonical.js";
 import type {
   ActivationAuthorityTrustProvider,
+  ActivationStateProvider,
+  ActivationStateConsumptionResult,
   ActivationReceiptVerificationContext,
   ActivationReceiptVerificationResult,
   ActivationReceiptVerifier,
@@ -237,20 +239,23 @@ function invalid(reasonCode: string): ActivationReceiptVerificationResult {
 /**
  * Concrete activation receipt verifier for V1 detached Majik Signature records.
  *
- * This version supports directly trusted activation authorities. Trust chains,
- * issuer delegation, one-time challenge consumption, and activation-seat state
- * remain application/service responsibilities.
+ * This version supports directly trusted activation authorities and requires a
+ * durable host state provider to consume the challenge and commit its seat.
+ * Trust chains, issuer delegation, and the provider's database implementation
+ * remain host/service responsibilities.
  */
 export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceiptVerifier {
   readonly #cbor: DeterministicCborCodec;
   readonly #signature: MajikSignatureAdapter;
   readonly #trust: ActivationAuthorityTrustProvider;
+  readonly #state: ActivationStateProvider;
   readonly #allowExperimental: boolean;
 
   constructor(options: {
     readonly cbor: DeterministicCborCodec;
     readonly signatureAdapter: MajikSignatureAdapter;
     readonly authorityTrustProvider: ActivationAuthorityTrustProvider;
+    readonly activationStateProvider: ActivationStateProvider;
     readonly allowExperimental?: boolean;
   }) {
     if (!options?.cbor || typeof options.cbor.encode !== "function") {
@@ -265,9 +270,15 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
         typeof options.authorityTrustProvider.resolve !== "function") {
       throw new MajikLicenseConfigurationError("Activation receipt verifier requires an independent activation-authority trust provider");
     }
+    if (!options.activationStateProvider ||
+        typeof options.activationStateProvider.issueChallenge !== "function" ||
+        typeof options.activationStateProvider.consumeChallenge !== "function") {
+      throw new MajikLicenseConfigurationError("Activation receipt verifier requires a durable activation-state provider");
+    }
     this.#cbor = options.cbor;
     this.#signature = options.signatureAdapter;
     this.#trust = options.authorityTrustProvider;
+    this.#state = options.activationStateProvider;
     this.#allowExperimental = options.allowExperimental === true;
     Object.freeze(this);
   }
@@ -404,7 +415,7 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
         return invalid("ACTIVATION_AUTHORITY_KEY_INVALID");
       }
       const encoded = encodeActivationReceiptStatementV1(this.#cbor, statement);
-      const valid = await this.#signature.verifyDetached!({
+      const signatureValid = await this.#signature.verifyDetached!({
         record: authoritySignature as unknown as JsonObject,
         payload: encoded,
         domain: MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
@@ -415,7 +426,56 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
         expectedValidUntil: statement.expiresAt,
         now: context.now,
       });
-      return valid ? Object.freeze({ valid: true }) : invalid("ACTIVATION_RECEIPT_SIGNATURE_INVALID");
+      if (!signatureValid) return invalid("ACTIVATION_RECEIPT_SIGNATURE_INVALID");
+
+      let stateResult: ActivationStateConsumptionResult;
+      try {
+        stateResult = await this.#state.consumeChallenge({
+          activationAuthority: statement.activationAuthority,
+          challengeId: statement.challengeId,
+          activationId: statement.activationId,
+          licenseId: context.licenseId,
+          finalizedLicenseDigest: context.finalizedLicenseDigest,
+          issuerId: context.issuerId,
+          subjectId: context.subjectId,
+          recipientKeyFingerprint: context.recipientKeyFingerprint,
+          requiredAlgorithms: statement.requiredAlgorithms,
+          ...(context.deviceKeyFingerprint !== undefined
+            ? { deviceKeyFingerprint: context.deviceKeyFingerprint }
+            : {}),
+          activatedAt: statement.activatedAt,
+          ...(statement.expiresAt !== undefined ? { expiresAt: statement.expiresAt } : {}),
+          ...(statement.seatReference !== undefined ? { seatReference: statement.seatReference } : {}),
+          ...(statement.activationScope !== undefined ? { activationScope: statement.activationScope } : {}),
+        });
+      } catch {
+        return invalid("ACTIVATION_STATE_UNAVAILABLE");
+      }
+
+      if (!stateResult || typeof stateResult !== "object" || typeof stateResult.status !== "string") {
+        return invalid("ACTIVATION_STATE_RESULT_INVALID");
+      }
+
+      switch (stateResult.status) {
+        case "consumed":
+        case "already-active":
+          return Object.freeze({ valid: true });
+        case "challenge-not-found":
+          return invalid("ACTIVATION_CHALLENGE_NOT_FOUND");
+        case "challenge-expired":
+          return invalid("ACTIVATION_CHALLENGE_EXPIRED");
+        case "challenge-binding-mismatch":
+          return invalid("ACTIVATION_CHALLENGE_BINDING_MISMATCH");
+        case "replay-detected":
+          return invalid("ACTIVATION_REPLAY_DETECTED");
+        case "activation-id-conflict":
+          return invalid("ACTIVATION_ID_CONFLICT");
+        case "seat-limit-exceeded":
+          return invalid("ACTIVATION_SEAT_LIMIT_EXCEEDED");
+        case "seat-reservation-invalid":
+          return invalid("ACTIVATION_SEAT_RESERVATION_INVALID");
+      }
+      return invalid("ACTIVATION_STATE_RESULT_INVALID");
     } catch {
       return invalid("ACTIVATION_RECEIPT_INVALID");
     }

@@ -16,6 +16,12 @@ import { MajikLicenseActivationReceiptVerifierV1 } from "../../src/activation/ac
 import { encodeActivationReceiptStatementV1 } from "../../src/protocol/v1/activation-receipt.js";
 import { MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN } from "../../src/protocol/v1/canonical.js";
 import type { ActivationReceiptV1, ActivationReceiptStatementV1 } from "../../src/core/types/activation.js";
+import type {
+  ActivationChallengeRequest,
+  ActivationChallengeV1,
+  ActivationStateConsumptionRequest,
+  ActivationStateProvider,
+} from "../../src/activation/types.js";
 import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
 import type { SignerDescriptor, SubjectKeyBinding } from "../../src/core/types/key.js";
 import type { JsonObject } from "../../src/core/types/common.js";
@@ -90,12 +96,103 @@ function activationAuthorityTrustProvider() {
   };
 }
 
+function memoryActivationStateProvider(maxActiveSeats = 1): ActivationStateProvider & {
+  expireChallenge(challengeId: string): void;
+} {
+  const challenges = new Map<string, {
+    readonly request: ActivationChallengeRequest;
+    readonly challenge: ActivationChallengeV1;
+    activeRequest?: ActivationStateConsumptionRequest;
+  }>();
+  const activationIds = new Map<string, string>();
+  let challengeSequence = 0;
+
+  return {
+    issueChallenge: async (request) => {
+      const now = Date.now();
+      const activeReservations = [...challenges.values()].filter((entry) => {
+        if (!entry.activeRequest) return Date.parse(entry.challenge.expiresAt) > now;
+        const end = entry.activeRequest.expiresAt ?? entry.request.licenseExpiresAt;
+        return end === undefined || Date.parse(end) > now;
+      }).length;
+      if (activeReservations >= maxActiveSeats) return { status: "seat-limit-exceeded" };
+
+      const issuedAt = new Date(now).toISOString();
+      const policyExpiry = request.licenseExpiresAt === undefined
+        ? now + 10 * 60 * 1_000
+        : Math.min(now + 10 * 60 * 1_000, Date.parse(request.licenseExpiresAt));
+      if (policyExpiry <= now) return { status: "seat-limit-exceeded" };
+      const challenge: ActivationChallengeV1 = Object.freeze({
+        challengeId: "challenge-" + (++challengeSequence),
+        issuedAt,
+        expiresAt: new Date(policyExpiry).toISOString(),
+        seatReference: "seat-" + challengeSequence,
+        activationScope: request.activationScope ?? "default",
+      });
+      challenges.set(challenge.challengeId, { request, challenge });
+      return { status: "issued", challenge };
+    },
+
+    consumeChallenge: async (request) => {
+      const stored = challenges.get(request.challengeId);
+      if (!stored) return { status: "challenge-not-found" };
+      if (stored.activeRequest) {
+        return JSON.stringify(stored.activeRequest) === JSON.stringify(request)
+          ? { status: "already-active" }
+          : { status: "replay-detected" };
+      }
+      if (
+        Date.now() >= Date.parse(stored.challenge.expiresAt) ||
+        Date.parse(request.activatedAt) < Date.parse(stored.challenge.issuedAt) ||
+        Date.parse(request.activatedAt) > Date.parse(stored.challenge.expiresAt)
+      ) {
+        return { status: "challenge-expired" };
+      }
+      const expected = stored.request;
+      if (
+        request.activationAuthority.authorityId !== expected.activationAuthority.authorityId ||
+        request.activationAuthority.keyId !== expected.activationAuthority.keyId ||
+        request.licenseId !== expected.licenseId ||
+        JSON.stringify(request.finalizedLicenseDigest) !== JSON.stringify(expected.finalizedLicenseDigest) ||
+        request.issuerId !== expected.issuerId ||
+        request.subjectId !== expected.subjectId ||
+        request.recipientKeyFingerprint !== expected.recipientKeyFingerprint ||
+        request.deviceKeyFingerprint !== expected.deviceKeyFingerprint ||
+        request.activationScope !== stored.challenge.activationScope ||
+        request.seatReference !== stored.challenge.seatReference
+      ) {
+        return { status: "challenge-binding-mismatch" };
+      }
+
+      const priorActivation = activationIds.get(request.activationId);
+      if (priorActivation !== undefined) return { status: "activation-id-conflict" };
+
+      stored.activeRequest = request;
+      activationIds.set(request.activationId, request.challengeId);
+      return { status: "consumed" };
+    },
+    expireChallenge: (challengeId) => {
+      const stored = challenges.get(challengeId);
+      if (!stored) throw new Error("Unknown test challenge");
+      challenges.set(challengeId, {
+        ...stored,
+        challenge: Object.freeze({
+          ...stored.challenge,
+          expiresAt: new Date(Date.now() - 1_000).toISOString(),
+        }),
+      });
+    },
+  };
+}
+
 async function signActivationReceipt(
   licenseId: string,
   issuerId: string,
   finalizedLicenseDigest: { algorithm: string; value: string },
   activatedAt: string,
   expiresAt: string,
+  challenge: ActivationChallengeV1,
+  activationId = "activation-" + licenseId,
 ): Promise<ActivationReceiptV1> {
   const statement: ActivationReceiptStatementV1 = Object.freeze({
     protocolVersion: 1,
@@ -113,10 +210,12 @@ async function signActivationReceipt(
     recipientKeyBinding: recipientBinding,
     recipientKeyFingerprint: recipientBinding.fingerprint,
     requiredAlgorithms: ALGORITHMS,
-    activationId: "activation-" + licenseId,
-    challengeId: "challenge-" + licenseId,
+    activationId,
+    challengeId: challenge.challengeId,
     activatedAt,
     expiresAt,
+    ...(challenge.seatReference !== undefined ? { seatReference: challenge.seatReference } : {}),
+    ...(challenge.activationScope !== undefined ? { activationScope: challenge.activationScope } : {}),
   });
   const payload = encodeActivationReceiptStatementV1(cbor, statement);
   const domain = new TextEncoder().encode(MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN);
@@ -207,6 +306,19 @@ describe("V1 activation receipt integration", () => {
       algorithm: digest.alg.replace(/^hash:/, ""),
       value: digest.hash,
     };
+    const stateProvider = memoryActivationStateProvider(1);
+    const challengeResult = await stateProvider.issueChallenge({
+      activationAuthority: { authorityId: AUTHORITY_ID, keyId: AUTHORITY_KEY_ID },
+      licenseId: payload.licenseId,
+      finalizedLicenseDigest,
+      issuerId: ISSUER_ID,
+      licenseIssuedAt: issuedAt,
+      licenseExpiresAt,
+      subjectId: "subject-001",
+      recipientKeyFingerprint: recipientBinding.fingerprint,
+    });
+    expect(challengeResult.status).toBe("issued");
+    if (challengeResult.status !== "issued") throw new Error("Expected activation challenge issuance");
     const activatedAt = new Date().toISOString();
     const receiptExpiresAt = new Date(Date.now() + 60 * 60 * 1_000).toISOString();
     const receipt = await signActivationReceipt(
@@ -215,11 +327,13 @@ describe("V1 activation receipt integration", () => {
       finalizedLicenseDigest,
       activatedAt,
       receiptExpiresAt,
+      challengeResult.challenge,
     );
     const activationVerifier = new MajikLicenseActivationReceiptVerifierV1({
       cbor,
       signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
       authorityTrustProvider: activationAuthorityTrustProvider(),
+      activationStateProvider: stateProvider,
     });
     const verifier = new MajikLicenseVerifierV1Service({
       factory,
@@ -254,5 +368,56 @@ describe("V1 activation receipt integration", () => {
       usable: true,
     });
     expect(result.checks.activation).toBe(true);
+
+    // Challenge expiry closes the issuance window, not an already committed activation.
+    stateProvider.expireChallenge(challengeResult.challenge.challengeId);
+
+    const repeated = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      activationReceipt: receipt,
+      now: new Date().toISOString(),
+    });
+    expect(repeated).toMatchObject({
+      valid: true,
+      activationStatus: "activated",
+      usable: true,
+    });
+
+    const replay = await signActivationReceipt(
+      payload.licenseId,
+      ISSUER_ID,
+      finalizedLicenseDigest,
+      activatedAt,
+      receiptExpiresAt,
+      challengeResult.challenge,
+      "different-activation-id",
+    );
+    const replayResult = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      activationReceipt: replay,
+      now: new Date().toISOString(),
+    });
+    expect(replayResult).toMatchObject({
+      valid: true,
+      activationStatus: "invalid",
+      usable: false,
+    });
+    expect(replayResult.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "ACTIVATION_REPLAY_DETECTED" }),
+    ]));
+
+    const secondChallenge = await stateProvider.issueChallenge({
+      activationAuthority: { authorityId: AUTHORITY_ID, keyId: AUTHORITY_KEY_ID },
+      licenseId: payload.licenseId,
+      finalizedLicenseDigest,
+      issuerId: ISSUER_ID,
+      licenseIssuedAt: issuedAt,
+      licenseExpiresAt,
+      subjectId: "subject-001",
+      recipientKeyFingerprint: recipientBinding.fingerprint,
+    });
+    expect(secondChallenge).toEqual({ status: "seat-limit-exceeded" });
   });
 });

@@ -1,6 +1,6 @@
 # First-party cryptographic adapters
 
-**Status:** Concrete Majik Key and Majik Signature V2 adapters, issuer/recipient V1 lifecycle services, the V1 license verifier, and the direct-trust V1 activation-receipt verifier are implemented. License issuers and activation authorities are resolved through independent trust providers. The CLI delegates key/trust loading to host-supplied providers. Issuer-delegated activation authority, stateful replay/seat policy, application key/trust storage, authenticated enrollment, and generated-key delivery remain host/application work.
+**Status:** Concrete Majik Key and Majik Signature V2 adapters, issuer/recipient V1 lifecycle services, the V1 license verifier, and the direct-trust V1 activation-receipt verifier are implemented. The concrete activation verifier requires a host-supplied `ActivationStateProvider` for durable challenge consumption and seat-state enforcement. The SDK defines the provider contract; publishers supply the shared database/transaction implementation and trusted seat configuration. Issuer-delegated activation authority, application key/trust storage, authenticated enrollment, and generated-key delivery remain host/application work.
 
 ## MajikKeyProviderAdapter
 
@@ -114,7 +114,7 @@ Verify recipient acceptance separately using its exact canonical statement bytes
 
 An activation receipt is detached from the immutable license document. Its statement is encoded with the V1 deterministic-CBOR profile and signed under the separate `MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN`. Only the schema-defined `recipientKeyBinding.keys[].publicKey` fields are converted from Base64url text to CBOR byte strings by `encodeActivationReceiptStatementV1()`; the remaining fields and array order are preserved.
 
-A host configures the verifier with an independent activation-authority trust provider:
+A host configures the verifier with independent activation-authority trust and a durable activation-state provider:
 
 ```ts
 import {
@@ -129,6 +129,7 @@ const activationReceiptVerifier = new MajikLicenseActivationReceiptVerifierV1({
   cbor,
   signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
   authorityTrustProvider: activationAuthorityTrustStore,
+  activationStateProvider: activationStateStore,
 });
 ```
 
@@ -138,8 +139,12 @@ The verifier checks the exact finalized `.mjklic` digest, issuer, subject, pre-e
 
 When a receipt is device-bound, pass `deviceKeyFingerprint` through `VerificationOptions` from the trusted local device-key provider. The verifier never takes that fingerprint from the receipt as its own expectation.
 
-This implementation supports independently trusted authorities, optionally scoped to issuer IDs. It does not implement issuer-delegated authority chains, stateful one-time challenge consumption, replay detection across requests, activation-seat limits, transfers, or revocation/status databases. Those require an online host/service policy and durable state; a valid detached signature alone does not prove a challenge has never been used.
+The verifier supports directly trusted authorities, optionally scoped to issuer IDs. After signature verification it requires `ActivationStateProvider.consumeChallenge()` to confirm an unused challenge and atomically commit the reserved seat. A second verification of the exact same still-active activation is idempotent; a changed receipt or reused challenge is rejected. The provider must use durable shared storage, unique constraints for challenge/activation IDs, and a transaction or equivalent atomic compare-and-swap for challenge consumption and seat allocation. A process-local implementation is not safe across workers or restarts.
+
+`issueChallenge()` creates the server-side challenge and reserves a seat under the provider's configured policy. It returns the opaque `challengeId`, validity window, and optional `seatReference` / `activationScope` for the authority-signed receipt. Seat limits are resolved from trusted publisher/service configuration, never from untrusted receipt fields. Pending reservations expire when their challenge expires; an active seat remains allocated until its receipt/license expiry or an authenticated host-side deactivation operation. The V1 signed activation policy remains `none` / `required`; the seat count and seat scope are currently activation-service policy, not new V1 payload fields.
+
+Issuer-delegated authority chains, first-time enrollment, transfer/reactivation APIs, revocation/status databases, and bounded offline policy remain future work. See [activation state and seat policy](ACTIVATION_STATE_AND_SEATS.md) for the provider contract and lifecycle.
 
 ## Remaining work
 
-The SDK defines `IssuerDescriptor`, `TrustedIssuerKey`, and `IssuerTrustProvider`; the recipient lifecycle service resolves trust independently for each acceptance. The CLI lifecycle handler factory connects issue/accept/collect/finalize to the existing facades and delegates key unlocking and trust-store loading to a trusted host provider module. Remaining Phase 3 work includes authenticated subject enrollment/proof-of-possession and concrete secure generated-recipient-key provisioning and delivery. Phase 4 now includes the independent V1 verifier and runtime-gated entitlement CLI. Remaining work includes issuer-delegated activation-authority chains, first-time enrollment, account-key binding, session/device proof-of-possession, online challenge replay and activation-seat controls, and broader clock/offline and revocation policy.
+The SDK defines `IssuerDescriptor`, `TrustedIssuerKey`, and `IssuerTrustProvider`; the recipient lifecycle service resolves trust independently for each acceptance. The CLI lifecycle handler factory connects issue/accept/collect/finalize to the existing facades and delegates key unlocking and trust-store loading to a trusted host provider module. Remaining Phase 3 work includes authenticated subject enrollment/proof-of-possession and concrete secure generated-recipient-key provisioning and delivery. Phase 4 now includes the independent V1 verifier, mandatory state-provider challenge consumption, replay outcomes, and seat reservation/commit contracts. Remaining work includes issuer-delegated activation-authority chains, first-time enrollment, account-key binding, session/device proof-of-possession, a production durable provider implementation, transfer/reactivation, and broader clock/offline and revocation policy.
