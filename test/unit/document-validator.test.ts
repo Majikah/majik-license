@@ -29,7 +29,7 @@ const document = (): TestDocument => ({
     acceptancePolicy: { mode: "none" },
     activationPolicy: { mode: "none" },
   },
-  proofs: { signatureEnvelope: { version: 2, records: [] } },
+  proofs: { signatureEnvelope: { version: 2, signatures: [{}] } },
 });
 
 describe("validateLicenseDocumentV1", () => {
@@ -46,6 +46,13 @@ describe("validateLicenseDocumentV1", () => {
     const value = document();
     value.proofs.signatureEnvelope.version = 1;
     expect(() => validateLicenseDocumentV1(value)).toThrow(/Majik Signature V2/);
+  });
+
+  it("bounds recipient signature proofs before cryptographic verification", () => {
+    const value = document();
+    value.proofs.signatureEnvelope.signatures = [{ issuer: true }, { recipient: true }, { unexpected: true }];
+    expect(() => validateLicenseDocumentV1(value, { maxSignatureProofs: 1 }))
+      .toThrow(MajikLicenseLimitError);
   });
 
   it("rejects secret-bearing fields even when nested in proof data", () => {
