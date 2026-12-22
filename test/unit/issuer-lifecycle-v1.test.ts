@@ -470,7 +470,7 @@ describe("MajikLicenseIssuerV1Service", () => {
     for (const variant of invalidResponses) {
       const response = await createAcceptanceResponse(pending, variant.options);
       await expect(issuer.collectAcceptance(pending, response), variant.name)
-        .rejects.toThrow();
+        .rejects.toThrow(/Recipient acceptance signature verification failed for subject subject-001/i);
       expect(JSON.stringify(pending.toJSON()), variant.name).toBe(originalPending);
     }
   });
