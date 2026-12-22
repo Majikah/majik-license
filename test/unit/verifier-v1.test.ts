@@ -750,9 +750,32 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.issues.map((issue) => issue.code)).toContain("LICENSE_PENDING");
   });
 
-  it("rejects removed, duplicated, and altered issuer signature records", async () => {
-    const license = await issue("license-verifier-issuer-record-tampering");
+  it("rejects removed, duplicated, altered, and role-confused issuer signature records", async () => {
+    const keyProvider = new MajikKeyProviderAdapter({
+      resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+    });
+    const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    const payload = createPayload({
+      licenseId: "license-verifier-issuer-record-tampering",
+      acceptance: "all",
+      binding,
+    });
+    const issuer = createIssuer();
+    const pending = await issuer.issue(MajikLicenseFactory.createDraft(payload));
     const { provider } = trustProvider();
+    const recipient = new MajikLicenseRecipient(new MajikLicenseRecipientV1Service({
+      factory,
+      cbor,
+      signatureAdapter: new MajikSignatureV2Adapter({ signingKey: recipientKey, cbor }),
+      issuerTrustProvider: provider,
+    }));
+    const accepted = await recipient.accept(pending, {
+      subjectId: "subject-001",
+      audience: AUDIENCE,
+      keyProvider,
+    });
+    const collected = await issuer.collectAcceptance(pending, accepted);
+    const license = await issuer.finalize(collected);
     const verifier = createVerifier(provider);
     const envelope = license.document.proofs.signatureEnvelope;
     const records = asJsonArray(envelope["signatures"], "signatureEnvelope.signatures");
@@ -784,6 +807,14 @@ describe("MajikLicenseVerifierV1Service", () => {
         envelope: updateSignatureRecords(envelope, (record) =>
           record["signerId"] === issuerKey.fingerprint
             ? { ...record, timestamp: "2020-01-01T00:00:00.000Z" }
+            : record,
+        ),
+      },
+      {
+        name: "recipient record presented as issuer",
+        envelope: updateSignatureRecords(envelope, (record) =>
+          record["signerId"] === recipientKey.fingerprint
+            ? { ...record, signerId: issuerKey.fingerprint }
             : record,
         ),
       },
