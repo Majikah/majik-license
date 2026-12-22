@@ -16,6 +16,7 @@ import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
 import type { JsonObject, JsonValue } from "../../src/core/types/common.js";
 import type { MajikLicenseFinalizationStatementV1, MajikSignatureEnvelopeV2Data } from "../../src/core/types/proofs.js";
 import type { SignerDescriptor } from "../../src/core/types/key.js";
+import type { IssuerTrustProvider, TrustedIssuerKey } from "../../src/core/types/issuer.js";
 
 const PASSPHRASE = "majik-license-verifier-v1-test";
 const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
@@ -51,26 +52,27 @@ function signerDescriptor(key: MajikKey): SignerDescriptor {
   });
 }
 
-function trustProvider() {
+function trustProvider(): {
+  readonly trusted: TrustedIssuerKey;
+  readonly provider: IssuerTrustProvider;
+} {
   const descriptor = signerDescriptor(issuerKey);
-  const trusted = Object.freeze({
+  const trusted: TrustedIssuerKey = Object.freeze({
     issuerId: ISSUER_ID,
     keyId: ISSUER_KEY_ID,
     signerId: issuerKey.fingerprint,
     keys: descriptor.keys,
-    status: "active" as const,
+    status: "active",
   });
-  return {
-    trusted,
-    provider: {
-      resolve: async (issuerId: string, keyId: string) =>
-        issuerId === ISSUER_ID && keyId === ISSUER_KEY_ID ? trusted : undefined,
-    },
-  };
+  const provider: IssuerTrustProvider = Object.freeze({
+    resolve: async (issuerId: string, keyId: string): Promise<TrustedIssuerKey | undefined> =>
+      issuerId === ISSUER_ID && keyId === ISSUER_KEY_ID ? trusted : undefined,
+  });
+  return { trusted, provider };
 }
 
 function createVerifier(
-  issuerTrustProvider = trustProvider().provider,
+  issuerTrustProvider: IssuerTrustProvider = trustProvider().provider,
   extra: {
     activationReceiptVerifier?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["activationReceiptVerifier"];
     revocationProvider?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["revocationProvider"];
@@ -549,7 +551,9 @@ describe("MajikLicenseVerifierV1Service", () => {
       audience: AUDIENCE,
       now: new Date().toISOString(),
     });
-    expect(substitutedKeyResult.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
+    // The verifier compares independently trusted keys with the signed V2
+    // signer allowlist before attempting the payload signature operation.
+    expect(substitutedKeyResult.issues.map((issue) => issue.code)).toContain("SIGNER_ALLOWLIST_INVALID");
 
     const acceptedLicense = await issueAcceptedLicense("license-verifier-subject-public-key-substitution");
     const subject = acceptedLicense.payload.subjects[0];
@@ -1407,7 +1411,9 @@ describe("MajikLicenseVerifierV1Service", () => {
             ? { ...record, signerId: "unlisted-recipient-fingerprint" }
             : record,
         ),
-        expectedCode: "RECIPIENT_SIGNER_UNEXPECTED",
+        // The V2 parser rejects signer identities outside its authenticated
+        // allowlist before the MJKLIC verifier can classify recipient policy.
+        expectedCode: "SIGNATURE_ENVELOPE_INVALID",
       },
       {
         name: "recipient record presented as issuer",
