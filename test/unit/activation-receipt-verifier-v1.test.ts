@@ -280,7 +280,7 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
     const receipt = await createReceipt();
     const { provider } = authorityTrust({ status: "revoked" });
     const result = await createVerifier(provider.resolve).verify(receipt, currentContext());
-    expect(result).toMatchObject({ valid: false, reasonCode: "ACTIVATION_AUTHORITY_TRUST_INVALID" });
+    expect(result).toMatchObject({ valid: false, reasonCode: "ACTIVATION_AUTHORITY_REVOKED" });
   });
 
   it("restricts directly trusted authority entries to explicitly allowed issuer IDs", async () => {
