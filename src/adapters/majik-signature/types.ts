@@ -62,7 +62,7 @@ export interface MajikSignatureAdapter {
   resolveAlgorithms(request: ResolveSignatureAlgorithmsRequest): ResolvedSignatureAlgorithms;
   sign(request: MajikSignatureSignRequest): Promise<MajikSignatureEnvelopeV2Data>;
   appendSignature(envelope: MajikSignatureEnvelopeV2Data, request: MajikSignatureSignRequest): Promise<MajikSignatureEnvelopeV2Data>;
-  /** Verify one role-specific record; issuer and recipient records use distinct canonical inputs. */
+  /** Verify one role-specific record; finalized-envelope seals must be checked separately with verifySeal(). */
   verify(request: MajikSignatureVerifyRequest): Promise<boolean>;
   /** Verify a separate signed record that is not embedded in the envelope. */
   verifyDetached?(request: MajikSignatureDetachedVerifyRequest): Promise<boolean>;
