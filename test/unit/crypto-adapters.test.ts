@@ -16,7 +16,8 @@ import {
 import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-provider-adapter.js";
 import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
 import type { SignerDescriptor } from "../../src/core/types/key.js";
-import type { MajikLicenseFinalizationStatementV1 } from "../../src/core/types/proofs.js";
+import type { MajikLicenseFinalizationStatementV1, MajikSignatureEnvelopeV2Data } from "../../src/core/types/proofs.js";
+import type { JsonObject, JsonValue } from "../../src/core/types/common.js";
 
 const passphrase = "majik-license-adapter-test-passphrase";
 const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
@@ -53,6 +54,36 @@ function signerDescriptor(key: MajikKey, algorithms: readonly string[] = ALGORIT
       publicKey: bytesToBase64Url(key.getPublicKey(algorithmId)),
     })),
   };
+}
+
+function asJsonObject(value: JsonValue | undefined, field: string): JsonObject {
+  if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(field + " must be a JSON object");
+  }
+  return value;
+}
+
+function asJsonArray(value: JsonValue | undefined, field: string): readonly JsonValue[] {
+  if (!Array.isArray(value)) throw new Error(field + " must be a JSON array");
+  return value;
+}
+
+function stripOneSignatureComponent(
+  envelope: MajikSignatureEnvelopeV2Data,
+  signerId: string,
+): MajikSignatureEnvelopeV2Data {
+  let found = false;
+  const records = asJsonArray(envelope["signatures"], "signatureEnvelope.signatures");
+  const signatures = records.map((value) => {
+    const record = asJsonObject(value, "signature record");
+    if (record["signerId"] !== signerId) return record;
+    const components = asJsonArray(record["signatures"], "signature record signatures");
+    if (components.length < 2) throw new Error("Expected a hybrid signature record");
+    found = true;
+    return { ...record, signatures: components.slice(0, -1) };
+  });
+  if (!found) throw new Error("Expected the requested signer record");
+  return { ...envelope, signatures };
 }
 
 describe("concrete Majik crypto adapters", () => {
@@ -192,6 +223,14 @@ describe("concrete Majik crypto adapters", () => {
 
     await expect(verifier.verify({
       envelope: pendingResponse,
+      payload: issuerPayload,
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: [ALGORITHMS[0]!],
+      expectedSigner: signerDescriptor(issuerKey, [ALGORITHMS[0]!]),
+    })).resolves.toBe(false);
+
+    await expect(verifier.verify({
+      envelope: pendingResponse,
       payload: acceptanceBytes,
       domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
       requiredAlgorithms: ALGORITHMS,
@@ -228,6 +267,44 @@ describe("concrete Majik crypto adapters", () => {
     })).rejects.toThrow(/sealed/i);
   });
 
+  it("rejects hybrid issuer or recipient records after any required signature component is stripped", async () => {
+    const cbor = new CborXDeterministicCodec();
+    const issuer = new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor });
+    const recipient = new MajikSignatureV2Adapter({ signingKey: recipientKey, cbor });
+    const verifier = new MajikSignatureV2Adapter({ cbor });
+    const allowlist = [signerDescriptor(issuerKey), signerDescriptor(recipientKey)];
+    const payload = new TextEncoder().encode("hybrid component stripping must fail closed");
+    const acceptedAt = "2026-12-23T11:00:00.000Z";
+    const issued = await issuer.sign({
+      payload,
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      signerAllowlist: allowlist,
+      timestamp: "2026-12-23T10:59:00.000Z",
+    });
+    const accepted = await recipient.appendSignature(issued, {
+      payload,
+      domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      signerAllowlist: allowlist,
+      timestamp: acceptedAt,
+    });
+
+    const roles = [
+      { signer: issuerKey, domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN },
+      { signer: recipientKey, domain: MJKLIC_V1_ACCEPTANCE_DOMAIN },
+    ] as const;
+    for (const role of roles) {
+      const stripped = stripOneSignatureComponent(accepted, role.signer.fingerprint);
+      await expect(verifier.verify({
+        envelope: stripped,
+        payload,
+        domain: role.domain,
+        requiredAlgorithms: ALGORITHMS,
+        expectedSigner: signerDescriptor(role.signer),
+      }), role.signer.fingerprint).resolves.toBe(false);
+    }
+  });
   it("supports an issuer-selected non-default signature profile", async () => {
     const cbor = new CborXDeterministicCodec();
     const algorithms = ["classic:ed25519"];
@@ -438,6 +515,37 @@ describe("concrete Majik crypto adapters", () => {
         }), `${candidate.name} reused under ${otherDomain}`).resolves.toBe(false);
       }
     }
+  });
+
+  it("rejects a foreign-protocol signature when the same bytes are verified as an MJKLIC payload", async () => {
+    const cbor = new CborXDeterministicCodec();
+    const issuer = new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor });
+    const verifier = new MajikSignatureV2Adapter({ cbor });
+    const algorithms = ["classic:ed25519"];
+    const payload = new TextEncoder().encode("same bytes, different protocol purpose");
+    const foreignProtocolDomain = "EXAMPLE-OTHER-PROTOCOL:MESSAGE:V1\0";
+    const envelope = await issuer.sign({
+      payload,
+      domain: foreignProtocolDomain,
+      requiredAlgorithms: algorithms,
+      signerAllowlist: [signerDescriptor(issuerKey, algorithms)],
+    });
+
+    await expect(verifier.verify({
+      envelope,
+      payload,
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: algorithms,
+      expectedSigner: signerDescriptor(issuerKey, algorithms),
+    })).resolves.toBe(false);
+
+    await expect(verifier.verify({
+      envelope,
+      payload,
+      domain: foreignProtocolDomain,
+      requiredAlgorithms: algorithms,
+      expectedSigner: signerDescriptor(issuerKey, algorithms),
+    })).resolves.toBe(true);
   });
 
   it("requires explicit experimental-algorithm opt-in and refuses an unlisted signer", async () => {

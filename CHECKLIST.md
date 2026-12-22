@@ -242,34 +242,46 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [ ] Run and record `npm run build`.
 ## Adversarial and security-focused testing — release gate
 
-- [ ] Flip each security-relevant payload field and confirm signature failure.
-- [ ] Replace issuer ID, issuer key ID, public key, or signature.
-- [ ] Substitute one subject for another or alter subject-key binding.
-- [ ] Strip issuer or recipient signatures.
-- [ ] Add duplicate or unexpected signer records.
-- [ ] Attempt signer-role confusion and threshold-count manipulation.
-- [ ] Attempt algorithm downgrade, algorithm-set subset substitution, unsupported-algorithm fallback, mixed signer algorithm sets, and partial hybrid signatures.
-- [ ] Attempt to bypass expiry by removing/changing `validUntil`, mismatching it with payload `expiresAt`, changing the verifier clock, or reusing an expired signature.
-- [ ] Attempt finalization before recipient acceptance, removing an acceptance proof, modifying an envelope after seal, changing `sealedBy`, and recomputing the unkeyed seal over an altered envelope; ensure the issuer-signed finalization attestation and signed acceptance policy reject unauthorized changes.
-- [ ] Attempt cross-protocol signature reuse across distinct protocol implementations.
+- [x] Mutate the major signed claim groups—license ID, issuer display name, audience, subject ID/identity, metadata, entitlements, constraints, issuance/not-before times, activation/device/subject-proof policies, revocation reference, relationships, and extensions—and require issuer-signature failure; see `test/unit/verifier-v1.test.ts`.
+- [x] Replace issuer ID/key ID/signer ID, independently trusted issuer public keys, recipient-bound public keys, and raw issuer/recipient signature components; see `test/unit/verifier-v1.test.ts`.
+- [x] Reject subject-ID and subject-public-key binding substitution; activation receipts are also checked against exact subject and key context. See `test/unit/verifier-v1.test.ts` and `test/unit/activation-receipt-verifier-v1.test.ts`.
+- [x] Reject missing issuer records and stripped recipient records, as well as raw signature-component corruption; see `test/unit/verifier-v1.test.ts`.
+- [x] Reject duplicate issuer/recipient records and unexpected recipient signer identities; see `test/unit/verifier-v1.test.ts`.
+- [x] Reject recipient-as-issuer role confusion, duplicate signer counting, unexpected signer records, and post-issuance acceptance-policy/threshold substitution; same-base distinct-recipient threshold behavior is covered in `test/unit/recipient-lifecycle-v1.test.ts` and verifier adversarial cases are in `test/unit/verifier-v1.test.ts`.
+- [x] Reject algorithm-set subset verification, mixed issuer/recipient algorithm sets, partial hybrid signatures, and unsupported experimental-algorithm use without explicit opt-in; see `test/unit/crypto-adapters.test.ts`. Independent algorithm implementation review remains external release work.
+- [x] Adapter-level real-key tests additionally reject a hybrid issuer or recipient record after one required algorithm component is stripped; see `test/unit/crypto-adapters.test.ts`.
+- [x] Reject issuer/recipient `validUntil` mismatches and payload-expiry substitution, enforce exact expiry and not-before/future-issuance boundaries, and reject malformed caller-supplied verification time; see `test/unit/verifier-v1.test.ts`.
+- [x] Issuer lifecycle tests reject premature finalization; verifier tests reject stripped acceptance, post-seal mutation, changed `sealedBy`, changed seal fields, and a recomputed seal lacking a matching issuer finalization attestation; see `test/unit/issuer-lifecycle-v1.test.ts` and `test/unit/verifier-v1.test.ts`.
+- [x] Reject a real-key signature created under a synthetic foreign protocol domain when verified as an MJKLIC payload; see `test/unit/crypto-adapters.test.ts`. This verifies the domain boundary only, not interoperability with a separate protocol implementation.
+- [ ] Validate cross-protocol reuse against a distinct independently implemented protocol.
 - [x] Verify MJKLIC V1 issuer payload, recipient acceptance, finalization-attestation, and activation-receipt signatures cannot be reused across purpose domains; see `test/unit/crypto-adapters.test.ts` (manual execution required).
 - [x] Protocol-dispatch tests reject unsupported schema/container versions and verify there is no older-version fallback; local execution remains required.
 - [x] Document/serialization tests reject secret-bearing properties in payload, extension, metadata, and proof data; the dedicated provisioning result remains separately typed and excluded from license serialization. Local execution remains required.
-- [ ] Attempt to leak the dedicated provisioning mnemonic through `toJSON()`, `stringifyJSON()`, `toCBOR()`, `toBytes()`, generic API results, adapter results, logs, CLI args/output, URLs, analytics, and crash reports.
+- [x] SDK-level provisioning tests verify one-time recovery reveal/disposal and keep mnemonic material out of the license model, JSON serialization, generic recovery-handle serialization, and generic API results; see `test/unit/issuer-recipient.test.ts` and `test/unit/document-serialization.test.ts`.
+- [ ] Publisher-host tests must still verify that real email/reveal-page, URL, CLI, log, analytics, crash-report, and support integrations never expose the mnemonic.
 - [x] Real-key activation tests cover independent authority trust, required-policy gating, tampered receipt signatures, challenge consumption, replay rejection, and seat exhaustion; local execution remains required.
-- [ ] Attempt subject public-key substitution, cross-subject proof reuse, partial hybrid proof, challenge replay, expiry bypass, and purpose/audience/license context substitution.
+- [x] Activation receipt verification rejects license ID, issuer ID, subject ID, finalized digest, recipient fingerprint, and key-binding context mix-ups; see `test/unit/activation-receipt-verifier-v1.test.ts`.
+- [ ] Authenticated first-time subject enrollment, ongoing session/device proof-of-possession, and partial hybrid challenge proofs remain open host/Phase 5 work.
 - [x] Strict JSON tests cover malformed/trailing input, duplicate keys at nested depths, invalid Unicode/surrogates, and unsafe numeric values; local execution remains required.
-- [x] Deterministic-CBOR tests cover duplicate map keys, invalid/unsupported values, canonical ordering, and strict preflight rejection paths; broader malformed-container vectors remain a release task and local execution is required.
-- [x] Limit/validator tests cover byte, collection, string, nesting, and total signature-record ceilings; boundary execution remains required.
+- [x] Deterministic-CBOR tests cover duplicate map keys, invalid/unsupported values, canonical ordering, and strict preflight rejection paths; malformed-container boundary vectors are tracked in `test/unit/cbor-container.test.ts` and UNIT-04, with local execution required.
+- [x] Phase 6 parser hardening includes deterministic JSON/CBOR mutation samples and exact resource-ceiling tests; local execution is still required.
+- [x] Limit/validator tests cover byte, collection, string, nesting, and total signature-record ceilings; `test/unit/phase6-parser-hardening.test.ts` additionally exercises exact JSON/CBOR byte, string, depth, and node boundaries.
 - [x] Payload-validator tests cover sparse/invalid arrays, inherited and accessor properties, non-enumerable fields, and unexpected object prototypes; local execution remains required.
-- [ ] Test replayed activation/device challenges and stale responses.
-- [ ] Test clock rollback, expired/not-yet-valid documents, and stale offline leases.
+- [x] Activation challenge replay, exact-repeat idempotency, changed activation replay, and seat exhaustion are covered with test providers; see `test/unit/activation-receipt-verifier-v1.test.ts` and `test/unit/verifier-activation.integration.test.ts`.
+- [x] A multi-subject finalized license verifies that each subject's activation receipt is isolated to its own subject and cannot activate another subject; see `test/unit/verifier-activation.integration.test.ts`.
+- [ ] Device/session challenge replay and stale device proofs remain open because production device/session proof flows are not shipped.
+- [x] Test exact expiry, not-before, future issuance, and malformed verification time in `test/unit/verifier-v1.test.ts`; stale/future revocation evidence is covered in the same verifier suite.
+- [ ] Clock rollback and stale offline leases require a trusted host time/lease policy that is not implemented by the SDK; remain a release/integration gate.
 - [x] Verifier tests cover revoked/unknown/stale/expired/mismatched revocation results, missing providers, provider exceptions, and invalid freshness configuration; local execution remains required.
-- [ ] Test device metadata spoofing and device-key substitution.
-- [ ] Test corrupted, truncated, concatenated, and ambiguous `.mjklic` containers.
-- [ ] Run fuzz/property-based tests against parsers and canonicalization.
-- [ ] Run differential tests against published test vectors and, where possible, another implementation.
-- [ ] Review all remaining findings and explicitly document residual risks.
+- [x] Verify that self-asserted subject device metadata or `deviceKeyFingerprint` alone cannot satisfy a registered-device policy; see `test/unit/verifier-v1.test.ts`.
+- [ ] Production device-key proof, key substitution, and attestation verification remain open because no production device proof verifier is shipped.
+- [x] Container tests reject malformed, truncated, concatenated, and ambiguous `.mjklic` CBOR inputs; see `test/unit/cbor-container.test.ts` and `test/unit/phase6-parser-hardening.test.ts`.
+- [x] Add a deterministic seeded parser mutation/property regression corpus plus shared JSON/CBOR value round trips; see `test/unit/phase6-parser-hardening.test.ts`. This is not a substitute for a sustained coverage-guided fuzz campaign.
+- [ ] Run a sustained coverage-guided fuzz campaign against parsers and canonicalization before stable release.
+- [x] Cross-check a deterministic seeded shared-value corpus through strict JSON and deterministic CBOR; existing CBOR tests also include RFC 8949 reference examples.
+- [x] Publish versioned V1 deterministic-CBOR and purpose-domain byte vectors in `test/vectors/phase6-v1-conformance-vectors.json`, executed by `test/unit/phase6-conformance-vectors.test.ts`.
+- [ ] Run those vectors against an independent MJKLIC implementation; no second implementation is currently available in this repository.
+- [x] Record the repository-level Phase 6 security review, evidence matrix, host-owned boundaries, and remaining release gates in `docs/PHASE_6_SECURITY_REVIEW.md`; residual risks are also reflected in `docs/THREAT_MODEL.md`.
 
 ## Documentation and release
 
@@ -277,7 +289,8 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] `docs/ISSUANCE_LIFECYCLE.md` documents the publisher/recipient round trip, lifecycle states, and intended API usage.
 - [x] `docs/ACTIVATION_AND_KEY_PROVISIONING.md` documents activation modes, receipt verification/state boundaries, provisioning modes, publisher custody, mnemonic separation, and delivery requirements.
 - [x] API reference documents async behavior, trust inputs, error handling, dependency ports, verification policies, and resource limits.
-- [x] Security documentation records threat assumptions, trust boundaries, mitigations, and residual limitations; review/expansion remains required before stable release.
+- [x] Security documentation records threat assumptions, trust boundaries, mitigations, and residual limitations; Phase 6 repository review and release gates are recorded in `docs/PHASE_6_SECURITY_REVIEW.md`.
+- [ ] Independent cryptographic review and production publisher-host security tests remain required before stable release.
 - [x] CLI/API examples resolve local issuer key handles and independent trust providers; they do not embed issuer private keys in client applications.
 - [x] Package exports use an explicit allowlist for the root API, CLI, protocol, V1 protocol, and CBOR entrypoints.
 - [ ] Runtime and dependency support matrix is documented.

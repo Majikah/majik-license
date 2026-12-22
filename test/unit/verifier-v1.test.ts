@@ -16,6 +16,7 @@ import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
 import type { JsonObject, JsonValue } from "../../src/core/types/common.js";
 import type { MajikLicenseFinalizationStatementV1, MajikSignatureEnvelopeV2Data } from "../../src/core/types/proofs.js";
 import type { SignerDescriptor } from "../../src/core/types/key.js";
+import type { IssuerTrustProvider, TrustedIssuerKey } from "../../src/core/types/issuer.js";
 
 const PASSPHRASE = "majik-license-verifier-v1-test";
 const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
@@ -51,26 +52,27 @@ function signerDescriptor(key: MajikKey): SignerDescriptor {
   });
 }
 
-function trustProvider() {
+function trustProvider(): {
+  readonly trusted: TrustedIssuerKey;
+  readonly provider: IssuerTrustProvider;
+} {
   const descriptor = signerDescriptor(issuerKey);
-  const trusted = Object.freeze({
+  const trusted: TrustedIssuerKey = Object.freeze({
     issuerId: ISSUER_ID,
     keyId: ISSUER_KEY_ID,
     signerId: issuerKey.fingerprint,
     keys: descriptor.keys,
-    status: "active" as const,
+    status: "active",
   });
-  return {
-    trusted,
-    provider: {
-      resolve: async (issuerId: string, keyId: string) =>
-        issuerId === ISSUER_ID && keyId === ISSUER_KEY_ID ? trusted : undefined,
-    },
-  };
+  const provider: IssuerTrustProvider = Object.freeze({
+    resolve: async (issuerId: string, keyId: string): Promise<TrustedIssuerKey | undefined> =>
+      issuerId === ISSUER_ID && keyId === ISSUER_KEY_ID ? trusted : undefined,
+  });
+  return { trusted, provider };
 }
 
 function createVerifier(
-  issuerTrustProvider = trustProvider().provider,
+  issuerTrustProvider: IssuerTrustProvider = trustProvider().provider,
   extra: {
     activationReceiptVerifier?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["activationReceiptVerifier"];
     revocationProvider?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["revocationProvider"];
@@ -93,6 +95,8 @@ function createPayload(options: {
   binding?: Awaited<ReturnType<MajikKeyProviderAdapter["getSubjectKeyBindings"]>>[number];
   revocation?: { readonly revocationId: string; readonly statusUrl?: string };
   extensions?: LicensePayloadV1["extensions"];
+  deviceBindingPolicy?: LicensePayloadV1["deviceBindingPolicy"];
+  subjectMetadata?: LicensePayloadV1["subjects"][number]["metadata"];
 }): LicensePayloadV1 {
   const issuedAt = new Date(Date.now() - 1_000).toISOString();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString();
@@ -115,6 +119,7 @@ function createPayload(options: {
             keyBindings: [options.binding],
           }
         : {}),
+      ...(options.subjectMetadata !== undefined ? { metadata: options.subjectMetadata } : {}),
     }],
     entitlements: [{
       name: "feature.premium",
@@ -124,21 +129,30 @@ function createPayload(options: {
     validity: { issuedAt, expiresAt },
     acceptancePolicy: acceptance === "none" ? { mode: "none" } : { mode: "all" },
     activationPolicy: { mode: options.activation ?? "none" },
+    ...(options.deviceBindingPolicy !== undefined ? { deviceBindingPolicy: options.deviceBindingPolicy } : {}),
     ...(options.revocation !== undefined ? { revocation: options.revocation } : {}),
     ...(options.extensions !== undefined ? { extensions: options.extensions } : {}),
   };
 }
 
-function createIssuer(): MajikLicenseIssuer {
+function createIssuerFor(
+  issuerId: string,
+  issuerKeyId: string,
+  signingKey: MajikKey,
+): MajikLicenseIssuer {
   const service = new MajikLicenseIssuerV1Service({
-    issuerId: ISSUER_ID,
-    issuerKeyId: ISSUER_KEY_ID,
-    signingKey: issuerKey,
+    issuerId,
+    issuerKeyId,
+    signingKey,
     factory,
     cbor,
-    signatureAdapter: new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor }),
+    signatureAdapter: new MajikSignatureV2Adapter({ signingKey, cbor }),
   });
   return new MajikLicenseIssuer(service);
+}
+
+function createIssuer(): MajikLicenseIssuer {
+  return createIssuerFor(ISSUER_ID, ISSUER_KEY_ID, issuerKey);
 }
 
 async function issue(
@@ -156,6 +170,31 @@ async function issue(
   return createIssuer().issue(MajikLicenseFactory.createDraft(payload));
 }
 
+
+async function issueAcceptedLicense(licenseId: string): Promise<MajikLicense> {
+  const keyProvider = new MajikKeyProviderAdapter({
+    resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+  });
+  const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+  if (!binding) throw new Error("Expected a recipient acceptance key binding");
+  const payload = createPayload({ licenseId, acceptance: "all", binding });
+  const issuer = createIssuer();
+  const pending = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+  const { provider } = trustProvider();
+  const recipient = new MajikLicenseRecipient(new MajikLicenseRecipientV1Service({
+    factory,
+    cbor,
+    signatureAdapter: new MajikSignatureV2Adapter({ signingKey: recipientKey, cbor }),
+    issuerTrustProvider: provider,
+  }));
+  const accepted = await recipient.accept(pending, {
+    subjectId: "subject-001",
+    audience: AUDIENCE,
+    keyProvider,
+  });
+  return issuer.finalize(await issuer.collectAcceptance(pending, accepted));
+}
+
 function isJsonObject(value: JsonValue | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -168,6 +207,57 @@ function asJsonObject(value: JsonValue | undefined, field: string): JsonObject {
 function asJsonArray(value: JsonValue | undefined, field: string): readonly JsonValue[] {
   if (!Array.isArray(value)) throw new Error(field + " must be a JSON array");
   return value;
+}
+
+function withPayload(
+  license: MajikLicense,
+  payload: LicensePayloadV1,
+): MajikLicense {
+  const document = license.toJSON();
+  const attestation = document.proofs.finalizationAttestation;
+  return factory.fromJSON({
+    ...document,
+    payload,
+    proofs: attestation
+      ? {
+          ...document.proofs,
+          finalizationAttestation: {
+            ...attestation,
+            // Keep the document structurally parseable so verification reaches
+            // the unchanged cryptographic proofs. The detached signature is
+            // deliberately not recomputed and must therefore fail verification.
+            statement: {
+              ...attestation.statement,
+              licenseId: payload.licenseId,
+              issuerId: payload.issuer.issuerId,
+            },
+          },
+        }
+      : document.proofs,
+  });
+}
+
+function corruptSignatureComponent(
+  envelope: MajikSignatureEnvelopeV2Data,
+  signerId: string,
+): MajikSignatureEnvelopeV2Data {
+  let changed = false;
+  const signatures = asJsonArray(envelope["signatures"], "signatureEnvelope.signatures");
+  const updated = signatures.map((value) => {
+    const record = asJsonObject(value, "signature record");
+    if (record["signerId"] !== signerId) return record;
+    const components = asJsonArray(record["signatures"], "signature record signatures");
+    const first = asJsonObject(components[0], "signature component");
+    const signature = first["signature"];
+    if (typeof signature !== "string" || signature.length < 2) {
+      throw new Error("Expected a non-empty encoded signature component");
+    }
+    changed = true;
+    const replacement = (signature[0] === "A" ? "B" : "A") + signature.slice(1);
+    return { ...record, signatures: [{ ...first, signature: replacement }, ...components.slice(1)] };
+  });
+  if (!changed) throw new Error("Expected the requested signer record");
+  return { ...envelope, signatures: updated };
 }
 
 function withEnvelope(
@@ -289,6 +379,95 @@ describe("MajikLicenseVerifierV1Service", () => {
     });
   });
 
+  it("rejects changes to each major issuer-signed payload claim", async () => {
+    const { provider } = trustProvider();
+    const mutations: Array<{
+      readonly name: string;
+      readonly update: (payload: LicensePayloadV1) => LicensePayloadV1;
+    }> = [
+      { name: "license ID", update: (payload) => ({ ...payload, licenseId: payload.licenseId + "-changed" }) },
+      { name: "issuer display name", update: (payload) => ({ ...payload, issuer: { ...payload.issuer, displayName: "Substituted Publisher" } }) },
+      { name: "audience", update: (payload) => ({ ...payload, audience: ["com.attacker.application"] }) },
+      { name: "subject ID", update: (payload) => ({ ...payload, subjects: payload.subjects.map((subject) => ({ ...subject, subjectId: "subject-attacker" })) }) },
+      { name: "subject metadata", update: (payload) => ({ ...payload, subjects: payload.subjects.map((subject) => ({ ...subject, metadata: { role: "administrator" } })) }) },
+      { name: "license entitlement", update: (payload) => ({ ...payload, entitlements: payload.entitlements.map((grant) => ({ ...grant, quantity: 999 })) }) },
+      { name: "subject entitlement", update: (payload) => ({ ...payload, subjects: payload.subjects.map((subject) => ({ ...subject, entitlements: [{ name: "feature.admin", scope: { kind: "subject", subjectId: subject.subjectId }, value: true }] })) }) },
+      { name: "device-count constraint", update: (payload) => ({ ...payload, constraints: [{ type: "max-devices", maximum: 1 }] }) },
+      { name: "issued-at timestamp", update: (payload) => ({ ...payload, validity: { ...payload.validity, issuedAt: new Date(Date.parse(payload.validity.issuedAt) - 1_000).toISOString() } }) },
+      { name: "not-before timestamp", update: (payload) => ({ ...payload, validity: { ...payload.validity, notBefore: new Date(Date.parse(payload.validity.issuedAt) + 1_000).toISOString() } }) },
+      { name: "activation policy", update: (payload) => ({ ...payload, activationPolicy: { mode: "required" } }) },
+      { name: "device-binding policy", update: (payload) => ({ ...payload, deviceBindingPolicy: { mode: "registered-key", required: true } }) },
+      { name: "revocation reference", update: (payload) => ({ ...payload, revocation: { revocationId: "revocation-substituted", statusUrl: "https://revocation.example/status" } }) },
+      { name: "license relationship", update: (payload) => ({ ...payload, relationships: [{ kind: "supersedes", licenseId: "license-previous" }] }) },
+      { name: "non-critical extension", update: (payload) => ({ ...payload, extensions: [{ namespace: "com.example.display", critical: false, value: { banner: "substituted" } }] }) },
+    ];
+
+    for (const [index, mutation] of mutations.entries()) {
+      const signed = await issue("license-verifier-payload-tamper-" + index);
+      const tampered = withPayload(signed, mutation.update(signed.payload));
+      const result = await createVerifier(provider).verifyDetailed(tampered, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: new Date().toISOString(),
+      });
+      expect(result.valid, mutation.name).toBe(false);
+      expect(result.usable, mutation.name).toBe(false);
+      expect(result.issues.map((issue) => issue.code), mutation.name).toContain("ISSUER_SIGNATURE_INVALID");
+    }
+  });
+
+  it("rejects subject identity and subject-proof policy changes after issuance", async () => {
+    const identityBase = createPayload({ licenseId: "license-verifier-subject-identity-tampering" });
+    const baseSubject = identityBase.subjects[0];
+    if (!baseSubject) throw new Error("Expected one subject in the test payload");
+    const identityPayload: LicensePayloadV1 = {
+      ...identityBase,
+      subjects: [{
+        ...baseSubject,
+        identity: { type: "account", value: "account-001" },
+      }],
+    };
+    const identityLicense = await createIssuer().issue(MajikLicenseFactory.createDraft(identityPayload));
+    const changedIdentity = withPayload(identityLicense, {
+      ...identityPayload,
+      subjects: [{
+        ...identityPayload.subjects[0]!,
+        identity: { type: "account", value: "account-002" },
+      }],
+    });
+    const { provider } = trustProvider();
+    const identityResult = await createVerifier(provider).verifyDetailed(changedIdentity, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(identityResult.valid).toBe(false);
+    expect(identityResult.usable).toBe(false);
+    expect(identityResult.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
+
+    const keyProvider = new MajikKeyProviderAdapter({
+      resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+    });
+    const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    if (!binding) throw new Error("Expected the subject proof key binding");
+    const proofPayload = createPayload({
+      licenseId: "license-verifier-subject-proof-policy-tampering",
+      binding,
+    });
+    const proofLicense = await createIssuer().issue(MajikLicenseFactory.createDraft(proofPayload));
+    const changedProofPolicy = withPayload(proofLicense, {
+      ...proofPayload,
+      subjectProofPolicy: { mode: "session", maxAgeSeconds: 300 },
+    });
+    const proofPolicyResult = await createVerifier(provider).verifyDetailed(changedProofPolicy, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(proofPolicyResult.valid).toBe(false);
+    expect(proofPolicyResult.usable).toBe(false);
+    expect(proofPolicyResult.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
+  });
   it("never trusts issuer key material supplied only by the license", async () => {
     const license = await issue("license-verifier-untrusted");
     const verifier = createVerifier({
@@ -325,6 +504,180 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.usable).toBe(false);
     expect(result.checks["issuer-trust"]).toBe(false);
     expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_DESCRIPTOR_MISMATCH");
+  });
+
+  it("rejects issuer identity, key-ID, signer-ID, and trusted public-key substitution", async () => {
+    const license = await issue("license-verifier-issuer-substitution");
+    const { trusted, provider } = trustProvider();
+
+    const issuerIdChanged = withPayload(license, {
+      ...license.payload,
+      issuer: { ...license.payload.issuer, issuerId: "attacker.example" },
+    });
+    const issuerIdResult = await createVerifier(provider).verifyDetailed(issuerIdChanged, {
+      audience: AUDIENCE,
+      now: new Date().toISOString(),
+    });
+    expect(issuerIdResult.issues.map((issue) => issue.code)).toContain("ISSUER_NOT_TRUSTED");
+
+    const keyIdChanged = withPayload(license, {
+      ...license.payload,
+      issuer: { ...license.payload.issuer, keyId: "attacker-key-id" },
+    });
+    const keyIdResult = await createVerifier(provider).verifyDetailed(keyIdChanged, {
+      audience: AUDIENCE,
+      now: new Date().toISOString(),
+    });
+    expect(keyIdResult.issues.map((issue) => issue.code)).toContain("ISSUER_NOT_TRUSTED");
+
+    const signerIdChanged = withPayload(license, {
+      ...license.payload,
+      issuer: { ...license.payload.issuer, signerId: "attacker-signer-id" },
+    });
+    const signerIdResult = await createVerifier(provider).verifyDetailed(signerIdChanged, {
+      audience: AUDIENCE,
+      now: new Date().toISOString(),
+    });
+    expect(signerIdResult.issues.map((issue) => issue.code)).toContain("ISSUER_DESCRIPTOR_MISMATCH");
+
+    const substitutedKeys = trusted.keys.map((key) => ({
+      ...key,
+      publicKey: bytesToBase64Url(recipientKey.getPublicKey(key.algorithmId as KeyId)),
+    }));
+    const substitutedTrustVerifier = createVerifier({
+      resolve: async () => ({ ...trusted, keys: substitutedKeys }),
+    });
+    const substitutedKeyResult = await substitutedTrustVerifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      now: new Date().toISOString(),
+    });
+    // The verifier compares independently trusted keys with the signed V2
+    // signer allowlist before attempting the payload signature operation.
+    expect(substitutedKeyResult.issues.map((issue) => issue.code)).toContain("SIGNER_ALLOWLIST_INVALID");
+
+    const acceptedLicense = await issueAcceptedLicense("license-verifier-subject-public-key-substitution");
+    const subject = acceptedLicense.payload.subjects[0];
+    const originalBinding = subject?.keyBindings?.[0];
+    if (!originalBinding) throw new Error("Expected the issuer-signed subject key binding");
+    const substitutedBinding = {
+      ...originalBinding,
+      keys: originalBinding.keys.map((key) => ({
+        ...key,
+        publicKey: bytesToBase64Url(issuerKey.getPublicKey(key.algorithmId as KeyId)),
+      })),
+    };
+    const subjectBindingChanged = withPayload(acceptedLicense, {
+      ...acceptedLicense.payload,
+      subjects: acceptedLicense.payload.subjects.map((candidate) => ({
+        ...candidate,
+        keyBindings: candidate.keyBindings?.map((binding) =>
+          binding.fingerprint === originalBinding.fingerprint ? substitutedBinding : binding,
+        ),
+      })),
+    });
+    const subjectBindingResult = await createVerifier(provider).verifyDetailed(subjectBindingChanged, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(subjectBindingResult.usable).toBe(false);
+    expect(subjectBindingResult.issues.map((issue) => issue.code)).toContain("SIGNER_ALLOWLIST_INVALID");
+  });
+
+  it("rejects a publisher license used under another publisher trust and cross-publisher payload injection", async () => {
+    const secondPublisherKey = await createKey("MJKLIC second publisher");
+    const secondPublisherId = "second-publisher.example";
+    const secondPublisherKeyId = "second-publisher-signing-key-01";
+    const secondPublisherTrusted = Object.freeze({
+      issuerId: secondPublisherId,
+      keyId: secondPublisherKeyId,
+      signerId: secondPublisherKey.fingerprint,
+      keys: signerDescriptor(secondPublisherKey).keys,
+      status: "active" as const,
+    });
+    const firstPublisherTrusted = trustProvider().trusted;
+    const bothPublishersProvider = {
+      resolve: async (issuerId: string, keyId: string) => {
+        if (issuerId === firstPublisherTrusted.issuerId && keyId === firstPublisherTrusted.keyId) {
+          return firstPublisherTrusted;
+        }
+        if (issuerId === secondPublisherTrusted.issuerId && keyId === secondPublisherTrusted.keyId) {
+          return secondPublisherTrusted;
+        }
+        return undefined;
+      },
+    };
+
+    try {
+      const firstPublisherLicense = await createIssuer().issue(
+        MajikLicenseFactory.createDraft(createPayload({
+          licenseId: "license-first-publisher-owned",
+        })),
+      );
+
+      const secondPublisherBase = createPayload({
+        licenseId: "license-second-publisher-owned",
+      });
+      const secondPublisherPayload: LicensePayloadV1 = {
+        ...secondPublisherBase,
+        issuer: {
+          issuerId: secondPublisherId,
+          keyId: secondPublisherKeyId,
+          signerId: secondPublisherKey.fingerprint,
+        },
+      };
+      const secondPublisherLicense = await createIssuerFor(
+        secondPublisherId,
+        secondPublisherKeyId,
+        secondPublisherKey,
+      ).issue(MajikLicenseFactory.createDraft(secondPublisherPayload));
+
+      const verificationNow = new Date(Date.now() + 60_000).toISOString();
+      const bothPublishersVerifier = createVerifier(bothPublishersProvider);
+      const firstPublisherValid = await bothPublishersVerifier.verifyDetailed(firstPublisherLicense, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: verificationNow,
+      });
+      const secondPublisherValid = await bothPublishersVerifier.verifyDetailed(secondPublisherLicense, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: verificationNow,
+      });
+      expect(firstPublisherValid).toMatchObject({ valid: true, finalized: true, usable: true });
+      expect(secondPublisherValid).toMatchObject({ valid: true, finalized: true, usable: true });
+
+      // A license file copied to another publisher's application is not trusted
+      // merely because the local application trusts its own publisher.
+      const secondPublisherOnlyVerifier = createVerifier({
+        resolve: async (issuerId: string, keyId: string) =>
+          issuerId === secondPublisherTrusted.issuerId && keyId === secondPublisherTrusted.keyId
+            ? secondPublisherTrusted
+            : undefined,
+      });
+      const stolenLicenseResult = await secondPublisherOnlyVerifier.verifyDetailed(firstPublisherLicense, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: verificationNow,
+      });
+      expect(stolenLicenseResult.valid).toBe(false);
+      expect(stolenLicenseResult.usable).toBe(false);
+      expect(stolenLicenseResult.issues.map((issue) => issue.code)).toContain("ISSUER_NOT_TRUSTED");
+
+      // Replace publisher B's payload with publisher A's valid payload while
+      // retaining B's envelope and detached finalization signature.
+      const injectedPayloadLicense = withPayload(secondPublisherLicense, firstPublisherLicense.payload);
+      const injectedResult = await bothPublishersVerifier.verifyDetailed(injectedPayloadLicense, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: verificationNow,
+      });
+      expect(injectedResult.valid).toBe(false);
+      expect(injectedResult.usable).toBe(false);
+      expect(injectedResult.issues.map((issue) => issue.code)).toContain("SIGNATURE_POLICY_INVALID");
+    } finally {
+      secondPublisherKey.lock();
+    }
   });
 
   it("rejects a revoked issuer signing key", async () => {
@@ -504,6 +857,128 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(atExpiry.issues.map((issue) => issue.code)).toContain("LICENSE_EXPIRED");
   });
 
+  it("rejects not-yet-valid and future-issued licenses using the supplied verification time", async () => {
+    const nowMs = Date.now();
+    const issuedAt = new Date(nowMs - 10 * 60_000).toISOString();
+    const notBefore = new Date(nowMs + 5 * 60_000).toISOString();
+    const expiresAt = new Date(nowMs + 24 * 60 * 60_000).toISOString();
+    const notYetValidPayload: LicensePayloadV1 = {
+      ...createPayload({ licenseId: "license-verifier-not-before" }),
+      validity: { issuedAt, notBefore, expiresAt },
+    };
+    const notYetValidLicense = await createIssuer().issue(
+      MajikLicenseFactory.createDraft(notYetValidPayload),
+    );
+    const { provider } = trustProvider();
+    const verificationNow = new Date(nowMs + 2 * 60_000).toISOString();
+    const notYetValid = await createVerifier(provider).verifyDetailed(notYetValidLicense, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: verificationNow,
+    });
+    expect(notYetValid.valid).toBe(false);
+    expect(notYetValid.usable).toBe(false);
+    expect(notYetValid.issues.map((issue) => issue.code)).toContain("LICENSE_NOT_YET_VALID");
+
+    const futureIssuedAt = new Date(nowMs + 5 * 60_000).toISOString();
+    const futureIssuedPayload: LicensePayloadV1 = {
+      ...createPayload({ licenseId: "license-verifier-future-issued" }),
+      validity: {
+        issuedAt: futureIssuedAt,
+        notBefore: futureIssuedAt,
+        expiresAt: new Date(nowMs + 24 * 60 * 60_000).toISOString(),
+      },
+    };
+    const futureIssuedLicense = await createIssuer().issue(
+      MajikLicenseFactory.createDraft(futureIssuedPayload),
+    );
+    const futureIssued = await createVerifier(provider).verifyDetailed(futureIssuedLicense, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: verificationNow,
+    });
+    expect(futureIssued.valid).toBe(false);
+    expect(futureIssued.usable).toBe(false);
+    expect(futureIssued.issues.map((issue) => issue.code)).toContain("LICENSE_NOT_YET_ISSUED");
+
+    const invalidClock = await createVerifier(provider).verifyDetailed(notYetValidLicense, {
+      audience: AUDIENCE,
+      now: "not-a-canonical-time",
+    });
+    expect(invalidClock.valid).toBe(false);
+    expect(invalidClock.usable).toBe(false);
+    expect(invalidClock.issues.map((issue) => issue.code)).toContain("VERIFICATION_TIME_INVALID");
+  });
+
+  it("does not treat device metadata or a fingerprint alone as registered-device proof", async () => {
+    const payload = createPayload({
+      licenseId: "license-verifier-device-proof-required",
+      deviceBindingPolicy: {
+        mode: "registered-key",
+        required: true,
+        allowedFingerprints: ["registered-device-fingerprint"],
+      },
+      subjectMetadata: {
+        deviceFingerprint: "registered-device-fingerprint",
+        deviceName: "Publisher workstation",
+      },
+    });
+    const license = await createIssuer().issue(MajikLicenseFactory.createDraft(payload));
+    const { provider } = trustProvider();
+    const verifier = createVerifier(provider);
+    const now = new Date(Date.now() + 60_000).toISOString();
+
+    const metadataOnly = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now,
+    });
+    expect(metadataOnly.valid).toBe(false);
+    expect(metadataOnly.usable).toBe(false);
+    expect(metadataOnly.checks.device).toBe(false);
+    expect(metadataOnly.issues.map((issue) => issue.code)).toContain("DEVICE_PROOF_REQUIRED");
+
+    const assertedFingerprint = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      deviceKeyFingerprint: "registered-device-fingerprint",
+      now,
+    });
+    expect(assertedFingerprint.valid).toBe(false);
+    expect(assertedFingerprint.usable).toBe(false);
+    expect(assertedFingerprint.checks.device).toBe(false);
+    expect(assertedFingerprint.issues.map((issue) => issue.code)).toContain("DEVICE_PROOF_REQUIRED");
+
+    const spoofedFingerprint = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      deviceKeyFingerprint: "attacker-controlled-fingerprint",
+      now,
+    });
+    expect(spoofedFingerprint.usable).toBe(false);
+    expect(spoofedFingerprint.issues.map((issue) => issue.code)).toContain("DEVICE_PROOF_REQUIRED");
+  });
+
+  it("rejects a payload expiry change when the signed signature validUntil remains unchanged", async () => {
+    const license = await issue("license-verifier-expiry-payload-tampering");
+    const tampered = withPayload(license, {
+      ...license.payload,
+      validity: {
+        ...license.payload.validity,
+        expiresAt: new Date(Date.parse(license.payload.validity.expiresAt!) - 60 * 60_000).toISOString(),
+      },
+    });
+    const { provider } = trustProvider();
+    const result = await createVerifier(provider).verifyDetailed(tampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_ALGORITHM_POLICY");
+  });
+
   it("rejects an issuer signature whose validUntil differs from the signed payload expiry", async () => {
     const license = await issue("license-verifier-valid-until-mismatch");
     const wrongValidUntil = new Date(Date.now() + 48 * 60 * 60_000).toISOString();
@@ -570,6 +1045,32 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.valid).toBe(false);
     expect(result.usable).toBe(false);
     expect(result.issues.map((issue) => issue.code)).toContain("ACCEPTANCE_TIME_INVALID");
+  });
+
+  it("rejects a recomputed envelope seal without a matching issuer finalization attestation", async () => {
+    const license = await issue("license-verifier-recomputed-seal");
+    const { seal: _originalSeal, ...unsealedEnvelope } = license.document.proofs.signatureEnvelope;
+
+    // A fresh hash seal can be created without a new signature, so it must not
+    // replace the separate issuer-signed commitment to the finalized envelope.
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+    const resealed = await new MajikSignatureV2Adapter({
+      signingKey: issuerKey,
+      cbor,
+    }).seal(unsealedEnvelope, issuerKey.fingerprint);
+    const tampered = withEnvelope(license, () => resealed.envelope);
+    const { provider } = trustProvider();
+    const result = await createVerifier(provider).verifyDetailed(tampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(Date.now() + 60_000).toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.checks.seal).toBe(true);
+    expect(result.checks["finalization-attestation"]).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("FINALIZATION_ATTESTATION_INVALID");
   });
 
   it("rejects missing, modified, or misattributed envelope seals", async () => {
@@ -832,6 +1333,111 @@ describe("MajikLicenseVerifierV1Service", () => {
       expect(result.issues.length, variant.name).toBeGreaterThan(0);
     }
     expect(issuerRecordObject["signerId"]).toBe(issuerKey.fingerprint);
+  });
+
+  it("rejects a post-issuance acceptance-policy and threshold substitution", async () => {
+    const license = await issueAcceptedLicense("license-verifier-acceptance-threshold-tampering");
+    const { provider } = trustProvider();
+    const tampered = withPayload(license, {
+      ...license.payload,
+      acceptancePolicy: { mode: "threshold", threshold: 1 },
+    });
+    const result = await createVerifier(provider).verifyDetailed(tampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(Date.now() + 60_000).toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
+  });
+
+  it("rejects raw signature corruption, stripped acceptance, duplicate signers, and unexpected recipients", async () => {
+    const license = await issueAcceptedLicense("license-verifier-recipient-record-tampering");
+    const { provider } = trustProvider();
+    const verifier = createVerifier(provider);
+    const envelope = license.document.proofs.signatureEnvelope;
+    const records = asJsonArray(envelope["signatures"], "signatureEnvelope.signatures");
+    const recipientRecord = records.find((record) =>
+      asJsonObject(record, "signature record")["signerId"] === recipientKey.fingerprint,
+    );
+    if (!recipientRecord) throw new Error("Expected recipient signature record");
+
+    const issuerSignatureTampered = withEnvelope(license, (value) =>
+      corruptSignatureComponent(value, issuerKey.fingerprint),
+    );
+    const issuerSignatureResult = await verifier.verifyDetailed(issuerSignatureTampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(issuerSignatureResult.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
+
+    const recipientSignatureTampered = withEnvelope(license, (value) =>
+      corruptSignatureComponent(value, recipientKey.fingerprint),
+    );
+    const recipientSignatureResult = await verifier.verifyDetailed(recipientSignatureTampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(recipientSignatureResult.issues.map((issue) => issue.code)).toContain("ACCEPTANCE_SIGNATURE_INVALID");
+
+    const variants: Array<{
+      readonly name: string;
+      readonly envelope: MajikSignatureEnvelopeV2Data;
+      readonly expectedCode: string;
+    }> = [
+      {
+        name: "stripped recipient record",
+        envelope: {
+          ...envelope,
+          signatures: records.filter((record) =>
+            asJsonObject(record, "signature record")["signerId"] !== recipientKey.fingerprint,
+          ),
+        },
+        expectedCode: "ACCEPTANCE_POLICY_NOT_MET",
+      },
+      {
+        name: "duplicated recipient record",
+        envelope: { ...envelope, signatures: [...records, recipientRecord] },
+        expectedCode: "SIGNATURE_ENVELOPE_INVALID",
+      },
+      {
+        name: "unlisted recipient signer",
+        envelope: updateSignatureRecords(envelope, (record) =>
+          record["signerId"] === recipientKey.fingerprint
+            ? { ...record, signerId: "unlisted-recipient-fingerprint" }
+            : record,
+        ),
+        // The V2 parser rejects signer identities outside its authenticated
+        // allowlist before the MJKLIC verifier can classify recipient policy.
+        expectedCode: "SIGNATURE_ENVELOPE_INVALID",
+      },
+      {
+        name: "recipient record presented as issuer",
+        envelope: updateSignatureRecords(envelope, (record) =>
+          record["signerId"] === recipientKey.fingerprint
+            ? { ...record, signerId: issuerKey.fingerprint }
+            : record,
+        ),
+        // Reassigning the recipient signer ID violates the envelope's
+        // issuer-authenticated signer allowlist, so V2 parsing rejects it first.
+        expectedCode: "SIGNATURE_ENVELOPE_INVALID",
+      },
+    ];
+
+    for (const variant of variants) {
+      const result = await verifier.verifyDetailed(withEnvelope(license, () => variant.envelope), {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: new Date().toISOString(),
+      });
+      expect(result.valid, variant.name).toBe(false);
+      expect(result.usable, variant.name).toBe(false);
+      expect(result.issues.map((issue) => issue.code), variant.name).toContain(variant.expectedCode);
+    }
   });
 
   it("verifies every recipient acceptance statement before honoring the signed all policy", async () => {

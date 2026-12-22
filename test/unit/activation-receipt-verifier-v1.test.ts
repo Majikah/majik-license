@@ -318,6 +318,21 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
       recipientKeyFingerprint: otherBinding!.fingerprint,
       expectedSubjectKeyBinding: otherBinding!,
     })).resolves.toMatchObject({ valid: false, reasonCode: "ACTIVATION_RECEIPT_CONTEXT_MISMATCH" });
+
+    const mismatchedContexts = [
+      { name: "license ID", value: { ...context, licenseId: "license-other" } },
+      { name: "issuer ID", value: { ...context, issuerId: "another-publisher.example" } },
+      { name: "subject ID", value: { ...context, subjectId: "subject-002" } },
+    ] as const;
+    for (const mismatch of mismatchedContexts) {
+      await expect(
+        createVerifier(provider.resolve).verify(receipt, mismatch.value),
+        "receipt reused for a different " + mismatch.name,
+      ).resolves.toMatchObject({
+        valid: false,
+        reasonCode: "ACTIVATION_RECEIPT_CONTEXT_MISMATCH",
+      });
+    }
   });
 
   it("rejects receipts that self-assert a device fingerprint without a trusted local device context", async () => {
