@@ -106,6 +106,6 @@ npx mjklic --help
 npx mjklic draft validate ./license-draft.json
 ```
 
-Draft validation, structural `inspect`, provider-backed lifecycle operations, and Phase 4 `verify` / `entitlements` handlers are available. `inspect` explicitly labels the document unverified. Verification commands require a host provider that resolves issuer trust independently from the license; `entitlements` uses the runtime gate and exposes grants only when the finalized license is verified and usable. Required activation receipts are supplied as detached JSON and checked through the host-provided activation verifier. See the [CLI guide](docs/CLI.md).
+Draft validation, structural `inspect`, provider-backed lifecycle operations, and Phase 4 `verify` / `entitlements` handlers are available. `inspect` explicitly labels the document unverified. Verification commands require a host provider that resolves issuer trust independently from the license; `entitlements` uses the runtime gate and exposes grants only when the finalized license is verified and usable. Required activation receipts are supplied as detached JSON and verified against independently trusted activation-authority keys; replay and seat state remain host-service responsibilities. See the [CLI guide](docs/CLI.md).
 
 No CI workflow is added by this phase.
