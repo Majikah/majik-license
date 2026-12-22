@@ -59,7 +59,7 @@ The base threat model does not assume the attacker can break the selected signat
 - Replay-sensitive operations must use nonces/challenges and server-side state where applicable.
 - Device binding must rely on proof of possession of a device key; hardware properties are supplementary signals.
 - Revocation freshness must be enforced against an independently configured provider: bind evidence to the exact revocation reference/license/issuer, reject future or stale checks, and require an unexpired status. The default maximum status age is five minutes, with a 24-hour hard cap.
-- Unknown critical extensions must fail closed unless the host explicitly declares support; non-critical unknown extensions may be ignored.
+- Unknown critical extensions must fail closed unless a trusted host evaluator recognizes the namespace and successfully evaluates the exact signed extension value in verifier-derived context; non-critical unknown extensions may be ignored.
 - Offline and revocation freshness trade-offs must be documented and configurable, never silently assumed.
 
 ## 5. Threats and mitigations
@@ -93,7 +93,7 @@ The base threat model does not assume the attacker can break the selected signat
 
 The V1 verifier treats `RevocationProvider` as a trusted host integration, not as a self-authenticating response. It validates the provider result's `revocationId`, license ID, issuer ID, status value, `checkedAt` age, and `expiresAt`; a provider returning `good` for another reference or an old status cannot activate the license.
 
-Critical extension processing follows a fail-closed compatibility rule: if an extension is marked critical, the verifier requires the host to declare that namespace as supported. This declaration is not inferred from the untrusted license file.
+Critical extension processing follows a fail-closed compatibility rule: if an extension is marked critical, the verifier requires an injected trusted `CriticalExtensionEvaluator` to recognize its namespace and successfully evaluate the exact extension value. A namespace allowlist alone does not prove the policy was applied, and support is never inferred from the untrusted license file.
 
 ## 6. Device identity policy
 
