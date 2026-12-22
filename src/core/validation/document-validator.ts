@@ -147,11 +147,11 @@ export function validateLicenseDocumentV1(input: unknown, overrides: Partial<Lic
   const envelope = assertPlainRecord(proofs.signatureEnvelope, "proofs.signatureEnvelope");
   assertExactKeys(envelope, Object.keys(envelope), "proofs.signatureEnvelope");
   if (envelope.version !== 2) throw new MajikLicenseUnsupportedVersionError("MJKLIC V1 requires a Majik Signature V2 envelope");
-  // The issuer record is mandatory and sits outside the recipient-proof ceiling.
+  // maxSignatureProofs bounds the complete V2 signature-record array, including the issuer record.
   assertDenseArray(
     envelope.signatures,
     "proofs.signatureEnvelope.signatures",
-    limits.maxSignatureProofs + 1,
+    limits.maxSignatureProofs,
     1,
   );
 
