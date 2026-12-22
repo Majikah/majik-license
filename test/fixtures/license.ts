@@ -66,7 +66,7 @@ export function createPendingDocument(
         : { mode: "required" as const },
     },
     proofs: {
-      signatureEnvelope: { version: 2 as const, alg: [] as string[], signatures: [] as never[] },
+      signatureEnvelope: { version: 2 as const, alg: [] as string[], signatures: [createFinalizationSignatureRecord()] },
     },
   };
 }
@@ -108,7 +108,7 @@ export function createFinalizedDocument(activationMode: "none" | "required" = "n
   return {
     ...document,
     proofs: {
-      signatureEnvelope: { version: 2 as const, alg: [] as string[], signatures: [] as never[] },
+      signatureEnvelope: { version: 2 as const, alg: [] as string[], signatures: [createFinalizationSignatureRecord()] },
       finalizationAttestation: {
         statement: {
           protocolVersion: 1 as const,
