@@ -265,6 +265,7 @@ describe("MJKLIC V1 CBOR wire mapping", () => {
       .toEqual(new Uint8Array([0x61, 0x62, 0x63]));
 
     const reordered = Object.fromEntries(Object.entries(payload).reverse()) as unknown as LicensePayloadV1;
-    expect(canonicalizer.encode(reordered)).toEqual(bytes);
+    // Compare the actual wire bytes, not typed-array object metadata/prototypes.
+    expect(Array.from(canonicalizer.encode(reordered))).toEqual(Array.from(bytes));
   });
 });
