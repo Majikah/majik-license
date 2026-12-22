@@ -547,6 +547,7 @@ describe("concrete Majik crypto adapters", () => {
       expectedSigner: signerDescriptor(issuerKey, algorithms),
     })).resolves.toBe(true);
   });
+
   it("requires explicit experimental-algorithm opt-in and refuses an unlisted signer", async () => {
     const cbor = new CborXDeterministicCodec();
     const issuer = new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor });
