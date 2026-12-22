@@ -439,6 +439,7 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
           issuerId: context.issuerId,
           subjectId: context.subjectId,
           recipientKeyFingerprint: context.recipientKeyFingerprint,
+          requiredAlgorithms: statement.requiredAlgorithms,
           ...(context.deviceKeyFingerprint !== undefined
             ? { deviceKeyFingerprint: context.deviceKeyFingerprint }
             : {}),
