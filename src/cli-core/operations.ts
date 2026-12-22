@@ -1,3 +1,4 @@
+import { DEFAULT_LICENSE_LIMITS } from "../core/limits.js";
 import { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import { MajikLicenseError } from "../core/errors/index.js";
 import { CborXDeterministicCodec } from "../core/cbor/cbor-x-codec.js";
@@ -18,6 +19,7 @@ const strictJson = new StrictJsonCodecV1();
 export async function runDraftValidate(options: DraftValidateCliOptions): Promise<CliResult<DraftValidationSummary>> {
   const text = await readUtf8File(options.inputPath);
   const input = strictJson.decode(text, {
+    limits: DEFAULT_LICENSE_LIMITS,
     rejectDuplicateObjectKeys: true,
     rejectPrototypeSensitiveKeys: true,
   });
