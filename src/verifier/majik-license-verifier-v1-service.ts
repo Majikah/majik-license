@@ -22,8 +22,10 @@ import type {
   IssuerTrustProvider,
   TrustedIssuerKey,
 } from "../core/types/issuer.js";
-import type {
-  RevocationProvider,
+import {
+  DEFAULT_REVOCATION_STATUS_MAX_AGE_SECONDS,
+  MAX_REVOCATION_STATUS_MAX_AGE_SECONDS,
+  type RevocationProvider,
 } from "../core/types/revocation.js";
 import type {
   FinalizationAttestationV1,
@@ -730,26 +732,64 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       } else if (!this.#revocationProvider) {
         addIssue("revocation", "REVOCATION_PROVIDER_UNAVAILABLE", "A license with a revocation reference requires a configured revocation provider.");
       } else {
-        try {
-          const status = await this.#revocationProvider.check(payload.revocation, {
-            licenseId: payload.licenseId,
-            issuerId: payload.issuer.issuerId,
-          });
-          assertCanonicalTimestamp(status.checkedAt, "revocation.checkedAt");
-          assertCanonicalTimestamp(status.expiresAt, "revocation.expiresAt");
-          if (
-            status.licenseId !== payload.licenseId ||
-            status.issuerId !== payload.issuer.issuerId ||
-            status.status !== "good" ||
-            Date.parse(status.checkedAt) > nowMs ||
-            Date.parse(status.expiresAt) <= nowMs
-          ) {
-            addIssue("revocation", "REVOCATION_STATUS_INVALID", "Revocation status is revoked, unknown, stale, or bound to another license.");
-          } else {
-            checks.revocation = true;
+        const maximumStatusAgeSeconds = options.maximumRevocationStatusAgeSeconds ??
+          DEFAULT_REVOCATION_STATUS_MAX_AGE_SECONDS;
+        if (
+          !Number.isSafeInteger(maximumStatusAgeSeconds) ||
+          maximumStatusAgeSeconds < 1 ||
+          maximumStatusAgeSeconds > MAX_REVOCATION_STATUS_MAX_AGE_SECONDS
+        ) {
+          addIssue(
+            "revocation",
+            "REVOCATION_MAX_AGE_INVALID",
+            `maximumRevocationStatusAgeSeconds must be a positive safe integer no greater than ${MAX_REVOCATION_STATUS_MAX_AGE_SECONDS}.`,
+          );
+        } else {
+          try {
+            const status = await this.#revocationProvider.check(payload.revocation, {
+              licenseId: payload.licenseId,
+              issuerId: payload.issuer.issuerId,
+              now,
+              maximumStatusAgeSeconds,
+            });
+            assertCanonicalTimestamp(status.checkedAt, "revocation.checkedAt");
+            assertCanonicalTimestamp(status.expiresAt, "revocation.expiresAt");
+
+            const checkedAtMs = Date.parse(status.checkedAt);
+            const expiresAtMs = Date.parse(status.expiresAt);
+            const statusAgeMs = nowMs - checkedAtMs;
+            const contextMatches =
+              status.revocationId === payload.revocation.revocationId &&
+              status.licenseId === payload.licenseId &&
+              status.issuerId === payload.issuer.issuerId;
+            const freshnessValid =
+              checkedAtMs <= nowMs &&
+              statusAgeMs <= maximumStatusAgeSeconds * 1_000 &&
+              expiresAtMs > nowMs &&
+              expiresAtMs > checkedAtMs;
+
+            if (!contextMatches) {
+              addIssue(
+                "revocation",
+                "REVOCATION_STATUS_CONTEXT_MISMATCH",
+                "Revocation status is bound to a different revocation reference, license, or issuer.",
+              );
+            } else if (!freshnessValid) {
+              addIssue(
+                "revocation",
+                "REVOCATION_STATUS_STALE_OR_INVALID",
+                "Revocation status is future-dated, stale, expired, or has an invalid validity interval.",
+              );
+            } else if (status.status === "revoked") {
+              addIssue("revocation", "LICENSE_REVOKED", "The trusted revocation provider reports that this license is revoked.");
+            } else if (status.status !== "good") {
+              addIssue("revocation", "REVOCATION_STATUS_UNKNOWN", "The trusted revocation provider could not establish a good status for this license.");
+            } else {
+              checks.revocation = true;
+            }
+          } catch {
+            addIssue("revocation", "REVOCATION_CHECK_FAILED", "Unable to obtain a fresh, valid revocation status.");
           }
-        } catch {
-          addIssue("revocation", "REVOCATION_CHECK_FAILED", "Unable to obtain a fresh, valid revocation status.");
         }
       }
     }
