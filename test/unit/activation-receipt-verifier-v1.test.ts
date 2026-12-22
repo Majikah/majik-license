@@ -11,7 +11,13 @@ import { MajikLicenseActivationReceiptVerifierV1 } from "../../src/activation/ac
 import { activationReceiptStatementToCborWire, encodeActivationReceiptStatementV1 } from "../../src/protocol/v1/activation-receipt.js";
 import { MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN } from "../../src/protocol/v1/canonical.js";
 import type { ActivationReceiptV1, ActivationReceiptStatementV1 } from "../../src/core/types/activation.js";
-import type { ActivationReceiptVerificationContext, TrustedActivationAuthority } from "../../src/activation/types.js";
+import type {
+  ActivationReceiptVerificationContext,
+  ActivationStateConsumptionRequest,
+  ActivationStateConsumptionResult,
+  ActivationStateProvider,
+  TrustedActivationAuthority,
+} from "../../src/activation/types.js";
 import type { SubjectKeyBinding } from "../../src/core/types/key.js";
 import type { JsonObject } from "../../src/core/types/common.js";
 
@@ -131,13 +137,30 @@ async function createReceipt(
   });
 }
 
+function testStateProvider(
+  result: ActivationStateConsumptionResult = { status: "consumed" },
+  calls?: ActivationStateConsumptionRequest[],
+): ActivationStateProvider {
+  return {
+    issueChallenge: async () => {
+      throw new Error("Challenge issuance is not exercised by this verifier test double");
+    },
+    consumeChallenge: async (request) => {
+      calls?.push(request);
+      return result;
+    },
+  };
+}
+
 function createVerifier(
   resolve: (authorityId: string, keyId: string) => Promise<TrustedActivationAuthority | undefined>,
+  activationStateProvider: ActivationStateProvider = testStateProvider(),
 ): MajikLicenseActivationReceiptVerifierV1 {
   return new MajikLicenseActivationReceiptVerifierV1({
     cbor,
     signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
     authorityTrustProvider: { resolve },
+    activationStateProvider,
   });
 }
 
@@ -175,6 +198,68 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
     const { provider } = authorityTrust();
     const result = await createVerifier(provider.resolve).verify(receipt, currentContext());
     expect(result).toEqual({ valid: true });
+  });
+
+  it("consumes the matching challenge only after the authority signature verifies", async () => {
+    const receipt = await createReceipt();
+    const { provider } = authorityTrust();
+    const calls: ActivationStateConsumptionRequest[] = [];
+    const result = await createVerifier(provider.resolve, testStateProvider({ status: "consumed" }, calls))
+      .verify(receipt, currentContext());
+
+    expect(result).toEqual({ valid: true });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      activationAuthority: { authorityId: AUTHORITY_ID, keyId: AUTHORITY_KEY_ID },
+      challengeId: receipt.statement.challengeId,
+      activationId: receipt.statement.activationId,
+      licenseId: receipt.statement.licenseId,
+      finalizedLicenseDigest: receipt.statement.finalizedLicenseDigest,
+      issuerId: receipt.statement.issuerId,
+      subjectId: receipt.statement.subjectId,
+      recipientKeyFingerprint: receipt.statement.recipientKeyFingerprint,
+      activatedAt: receipt.statement.activatedAt,
+      expiresAt: receipt.statement.expiresAt,
+    });
+  });
+
+  it("treats verification of the exact same active receipt as idempotent", async () => {
+    const receipt = await createReceipt();
+    const { provider } = authorityTrust();
+    const result = await createVerifier(provider.resolve, testStateProvider({ status: "already-active" }))
+      .verify(receipt, currentContext());
+    expect(result).toEqual({ valid: true });
+  });
+
+  const stateFailures = [
+    ["challenge-not-found", "ACTIVATION_CHALLENGE_NOT_FOUND"],
+    ["challenge-expired", "ACTIVATION_CHALLENGE_EXPIRED"],
+    ["challenge-binding-mismatch", "ACTIVATION_CHALLENGE_BINDING_MISMATCH"],
+    ["replay-detected", "ACTIVATION_REPLAY_DETECTED"],
+    ["activation-id-conflict", "ACTIVATION_ID_CONFLICT"],
+    ["seat-limit-exceeded", "ACTIVATION_SEAT_LIMIT_EXCEEDED"],
+    ["seat-reservation-invalid", "ACTIVATION_SEAT_RESERVATION_INVALID"],
+  ] as const;
+
+  for (const [status, reasonCode] of stateFailures) {
+    it(`rejects activation when durable state reports ${status}`, async () => {
+      const receipt = await createReceipt();
+      const { provider } = authorityTrust();
+      const result = await createVerifier(provider.resolve, testStateProvider({ status }))
+        .verify(receipt, currentContext());
+      expect(result).toMatchObject({ valid: false, reasonCode });
+    });
+  }
+
+  it("fails closed when durable activation state is unavailable", async () => {
+    const receipt = await createReceipt();
+    const { provider } = authorityTrust();
+    const stateProvider = testStateProvider();
+    stateProvider.consumeChallenge = async () => {
+      throw new Error("database unavailable");
+    };
+    const result = await createVerifier(provider.resolve, stateProvider).verify(receipt, currentContext());
+    expect(result).toMatchObject({ valid: false, reasonCode: "ACTIVATION_STATE_UNAVAILABLE" });
   });
 
   it("rejects an authority that is not in the independent trust provider", async () => {
