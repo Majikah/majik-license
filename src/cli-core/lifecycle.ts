@@ -2,6 +2,10 @@ import { MajikLicenseConfigurationError } from "../core/errors/index.js";
 import { DEFAULT_LICENSE_LIMITS } from "../core/limits.js";
 import type { IssuerDescriptor } from "../core/types/issuer.js";
 import type { MajikKeyProvider } from "../adapters/majik-key/types.js";
+import { MajikLicenseRuntime } from "../runtime/majik-license-runtime.js";
+import type { MajikLicenseVerifier } from "../verifier/majik-license-verifier.js";
+import type { VerificationOptions } from "../core/types/options.js";
+import type { ActivationReceiptV1 } from "../core/types/activation.js";
 import { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import type { MajikLicense } from "../core/model/majik-license.js";
 import type { MajikLicenseIssuer } from "../issuer/majik-license-issuer.js";
@@ -19,6 +23,8 @@ import type {
   CollectCliOptions,
   FinalizeCliOptions,
   IssueCliOptions,
+  VerifyCliOptions,
+  EntitlementsCliOptions,
   MajikLicenseCliHandlers,
 } from "./types.js";
 
@@ -43,6 +49,11 @@ export interface CliRecipientContext {
   readonly keyProvider: MajikKeyProvider;
 }
 
+export interface CliVerifierResolverRequest {
+  /** Independent issuer trust-store location; never sourced from the license. */
+  readonly trustStorePath: string;
+}
+
 /**
  * Host-owned key and trust integration for the provider-neutral CLI.
  *
@@ -55,6 +66,8 @@ export interface LifecycleCliDependencies {
   readonly factory: MajikLicenseFactory;
   readonly resolveIssuer: (request: CliIssuerResolverRequest) => Promise<MajikLicenseIssuer>;
   readonly resolveRecipient: (request: CliRecipientResolverRequest) => Promise<CliRecipientContext>;
+  /** Optional until the host wires its independent issuer trust and signature verification providers. */
+  readonly resolveVerifier?: (request: CliVerifierResolverRequest) => Promise<MajikLicenseVerifier>;
 }
 
 const strictJson = new StrictJsonCodecV1();
@@ -71,6 +84,148 @@ async function readDraft(path: string) {
 
 async function readLicense(factory: MajikLicenseFactory, path: string): Promise<MajikLicense> {
   return factory.parseCBOR(await readBinaryFile(path));
+}
+
+
+async function readActivationReceipt(path: string): Promise<ActivationReceiptV1> {
+  const text = await readUtf8File(path);
+  const input = strictJson.decode(text, {
+    limits: DEFAULT_LICENSE_LIMITS,
+    rejectDuplicateObjectKeys: true,
+    rejectPrototypeSensitiveKeys: true,
+  });
+  return input as ActivationReceiptV1;
+}
+
+function verificationOptions(
+  options: VerifyCliOptions,
+  activationReceipt?: ActivationReceiptV1,
+): VerificationOptions {
+  return {
+    ...(options.audience !== undefined ? { audience: options.audience } : {}),
+    ...(options.subjectId !== undefined ? { subjectId: options.subjectId } : {}),
+    ...(activationReceipt !== undefined ? { activationReceipt } : {}),
+  };
+}
+
+function verifierNotConfigured(command: string): CliResult {
+  return {
+    ok: false,
+    command,
+    code: "CLI_VERIFIER_NOT_CONFIGURED",
+    message: `${command} requires a host verifier configured with an independent issuer trust store and Majik Signature V2 verification adapter.`,
+  };
+}
+
+function assertVerifier(value: unknown): asserts value is MajikLicenseVerifier {
+  if (!value || typeof value !== "object" ||
+      typeof (value as MajikLicenseVerifier).verifyDetailed !== "function") {
+    throw new MajikLicenseConfigurationError(
+      "CLI verifier resolver must return a configured MajikLicenseVerifier facade",
+    );
+  }
+}
+
+async function resolveVerification(
+  factory: MajikLicenseFactory,
+  dependencies: LifecycleCliDependencies,
+  options: VerifyCliOptions,
+): Promise<{
+  readonly license: MajikLicense;
+  readonly verifier: MajikLicenseVerifier;
+  readonly verification: VerificationOptions;
+}> {
+  if (!dependencies.resolveVerifier) {
+    throw new MajikLicenseConfigurationError(
+      "CLI verifier resolver is not configured",
+    );
+  }
+  const license = await readLicense(factory, options.inputPath);
+  const verifier = await dependencies.resolveVerifier({
+    trustStorePath: options.trustStorePath,
+  });
+  assertVerifier(verifier);
+  const activationReceipt = options.activationReceiptPath
+    ? await readActivationReceipt(options.activationReceiptPath)
+    : undefined;
+  return {
+    license,
+    verifier,
+    verification: verificationOptions(options, activationReceipt),
+  };
+}
+
+async function verify(
+  factory: MajikLicenseFactory,
+  dependencies: LifecycleCliDependencies,
+  options: VerifyCliOptions,
+): Promise<CliResult> {
+  if (!dependencies.resolveVerifier) return verifierNotConfigured("verify");
+  const { license, verifier, verification } = await resolveVerification(factory, dependencies, options);
+  const result = await verifier.verifyDetailed(license, verification);
+  if (!result.valid) {
+    const issue = result.issues.find((candidate) => candidate.check !== "activation");
+    return {
+      ok: false,
+      command: "verify",
+      code: issue?.code ?? "LICENSE_INVALID",
+      message: issue?.message ?? "License verification failed.",
+    };
+  }
+  return {
+    ok: true,
+    command: "verify",
+    message: result.usable
+      ? "License cryptography, trust, validity, and applicable runtime gates passed."
+      : "License is cryptographically valid but is not currently usable; inspect activation and runtime checks.",
+    data: {
+      licenseId: license.payload.licenseId,
+      issuerId: license.payload.issuer.issuerId,
+      valid: result.valid,
+      finalized: result.finalized,
+      activationStatus: result.activationStatus,
+      usable: result.usable,
+      checks: result.checks,
+      issues: result.issues,
+    },
+  };
+}
+
+async function entitlements(
+  factory: MajikLicenseFactory,
+  dependencies: LifecycleCliDependencies,
+  options: EntitlementsCliOptions,
+): Promise<CliResult> {
+  if (!dependencies.resolveVerifier) return verifierNotConfigured("entitlements");
+  const { license, verifier, verification } = await resolveVerification(factory, dependencies, options);
+  const runtime = MajikLicenseRuntime.create({ license, verifier, verification });
+  const result = await runtime.verifyDetailed();
+  if (!result.valid || !result.finalized || !result.usable) {
+    const activationIssue = result.issues.find((candidate) => candidate.check === "activation");
+    const issue = result.issues.find((candidate) => candidate.check !== "activation");
+    return {
+      ok: false,
+      command: "entitlements",
+      code: result.activationStatus === "required"
+        ? "ACTIVATION_REQUIRED"
+        : result.activationStatus === "invalid"
+          ? "ACTIVATION_INVALID"
+          : issue?.code ?? "LICENSE_NOT_USABLE",
+      message: activationIssue?.message ?? issue?.message ??
+        "Entitlements are unavailable until every verification and runtime gate passes.",
+    };
+  }
+  return {
+    ok: true,
+    command: "entitlements",
+    message: "Effective entitlements are shown only after successful verification and all applicable runtime gates.",
+    data: {
+      licenseId: license.payload.licenseId,
+      issuerId: license.payload.issuer.issuerId,
+      subjectId: options.subjectId ?? null,
+      entitlements: license.getEntitlements(options.subjectId),
+    },
+  };
 }
 
 function success(
@@ -220,5 +375,7 @@ export function createLifecycleCliHandlers(
     accept: (options: AcceptCliOptions) => accept(dependencies.factory, dependencies, options),
     collect: (options: CollectCliOptions) => collect(dependencies.factory, dependencies, options),
     finalize: (options: FinalizeCliOptions) => finalize(dependencies.factory, dependencies, options),
+    verify: (options: VerifyCliOptions) => verify(dependencies.factory, dependencies, options),
+    entitlements: (options: EntitlementsCliOptions) => entitlements(dependencies.factory, dependencies, options),
   });
 }
