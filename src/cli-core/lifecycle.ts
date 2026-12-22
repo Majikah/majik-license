@@ -32,6 +32,7 @@ export interface CliRecipientResolverRequest {
   /** Independent trust-store location; never a key source from the license document. */
   readonly trustStorePath: string;
   readonly issuer: IssuerDescriptor;
+  /** Caller-supplied subject claim; the host resolver must bind it to an authenticated local identity. */
   readonly subjectId: string;
   readonly audience: string;
 }
