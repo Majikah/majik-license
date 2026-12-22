@@ -262,6 +262,189 @@ describe("V1 activation receipt integration", () => {
     recipientKey?.lock();
   });
 
+  it("keeps activation receipts isolated between subjects on the same multi-subject license", async () => {
+    const secondRecipientKey = await createKey("MJKLIC integration second recipient");
+    try {
+      const keyProvider = new MajikKeyProviderAdapter({
+        resolveKey: (subjectId) => {
+          if (subjectId === "subject-001") return recipientKey;
+          if (subjectId === "subject-002") return secondRecipientKey;
+          return undefined;
+        },
+      });
+      const [secondRecipientBinding] = await keyProvider.getSubjectKeyBindings("subject-002");
+      if (!secondRecipientBinding) throw new Error("Expected subject-002 recipient binding");
+
+      const nowMs = Date.now();
+      const issuedAt = new Date(nowMs - 2_000).toISOString();
+      const licenseExpiresAt = new Date(nowMs + 24 * 60 * 60 * 1_000).toISOString();
+      const payload: LicensePayloadV1 = {
+        schema: "MJKLIC-PAYLOAD",
+        schemaVersion: 1,
+        licenseId: "license-activation-multi-subject",
+        issuer: {
+          issuerId: ISSUER_ID,
+          keyId: ISSUER_KEY_ID,
+          signerId: issuerKey.fingerprint,
+        },
+        audience: [AUDIENCE],
+        subjects: [
+          { subjectId: "subject-001", keyBindings: [recipientBinding] },
+          { subjectId: "subject-002", keyBindings: [secondRecipientBinding] },
+        ],
+        entitlements: [{
+          name: "feature.premium",
+          scope: { kind: "license" },
+          quantity: 5,
+        }],
+        validity: { issuedAt, expiresAt: licenseExpiresAt },
+        acceptancePolicy: { mode: "none" },
+        activationPolicy: { mode: "required" },
+      };
+      const issuer = new MajikLicenseIssuerV1Service({
+        issuerId: ISSUER_ID,
+        issuerKeyId: ISSUER_KEY_ID,
+        signingKey: issuerKey,
+        factory,
+        cbor,
+        signatureAdapter: new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor }),
+      });
+      const license = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+      expect(license.isFinalized).toBe(true);
+
+      const digest = MajikHash.digest(license.toBytes()).toJSON();
+      const finalizedLicenseDigest = {
+        algorithm: digest.alg.replace(/^hash:/, ""),
+        value: digest.hash,
+      };
+      const stateProvider = memoryActivationStateProvider(2);
+      const issueChallenge = async (
+        subjectId: string,
+        binding: SubjectKeyBinding,
+      ): Promise<ActivationChallengeV1> => {
+        const result = await stateProvider.issueChallenge({
+          activationAuthority: { authorityId: AUTHORITY_ID, keyId: AUTHORITY_KEY_ID },
+          licenseId: payload.licenseId,
+          finalizedLicenseDigest,
+          issuerId: ISSUER_ID,
+          licenseIssuedAt: issuedAt,
+          licenseExpiresAt,
+          subjectId,
+          recipientKeyFingerprint: binding.fingerprint,
+        });
+        if (result.status !== "issued") {
+          throw new Error("Expected activation challenge for " + subjectId);
+        }
+        return result.challenge;
+      };
+
+      const firstChallenge = await issueChallenge("subject-001", recipientBinding);
+      const secondChallenge = await issueChallenge("subject-002", secondRecipientBinding);
+      const activatedAt = new Date().toISOString();
+      const receiptExpiresAt = new Date(Date.now() + 60 * 60 * 1_000).toISOString();
+      const firstReceipt = await signActivationReceipt(
+        payload.licenseId,
+        ISSUER_ID,
+        finalizedLicenseDigest,
+        activatedAt,
+        receiptExpiresAt,
+        firstChallenge,
+        "activation-subject-001",
+        "subject-001",
+        recipientBinding,
+      );
+      const secondReceipt = await signActivationReceipt(
+        payload.licenseId,
+        ISSUER_ID,
+        finalizedLicenseDigest,
+        activatedAt,
+        receiptExpiresAt,
+        secondChallenge,
+        "activation-subject-002",
+        "subject-002",
+        secondRecipientBinding,
+      );
+      const activationVerifier = new MajikLicenseActivationReceiptVerifierV1({
+        cbor,
+        signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+        authorityTrustProvider: activationAuthorityTrustProvider(),
+        activationStateProvider: stateProvider,
+      });
+      const verifier = new MajikLicenseVerifierV1Service({
+        factory,
+        cbor,
+        signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+        issuerTrustProvider: issuerTrustProvider(),
+        activationReceiptVerifier: activationVerifier,
+      });
+
+      const firstBefore = await verifier.verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: new Date().toISOString(),
+      });
+      const secondBefore = await verifier.verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-002",
+        now: new Date().toISOString(),
+      });
+      expect(firstBefore).toMatchObject({ valid: true, activationStatus: "required", usable: false });
+      expect(secondBefore).toMatchObject({ valid: true, activationStatus: "required", usable: false });
+
+      const firstActivated = await verifier.verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        activationReceipt: firstReceipt,
+        now: new Date().toISOString(),
+      });
+      expect(firstActivated).toMatchObject({ valid: true, activationStatus: "activated", usable: true });
+
+      const crossSubjectUse = await verifier.verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-002",
+        activationReceipt: firstReceipt,
+        now: new Date().toISOString(),
+      });
+      expect(crossSubjectUse.valid).toBe(false);
+      expect(crossSubjectUse.usable).toBe(false);
+      expect(crossSubjectUse.activationStatus).toBe("invalid");
+      expect(crossSubjectUse.issues.map((issue) => issue.code))
+        .toContain("ACTIVATION_RECEIPT_BINDING_INVALID");
+
+      const secondStillPending = await verifier.verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-002",
+        now: new Date().toISOString(),
+      });
+      expect(secondStillPending).toMatchObject({
+        valid: true,
+        activationStatus: "required",
+        usable: false,
+      });
+
+      const secondActivated = await verifier.verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-002",
+        activationReceipt: secondReceipt,
+        now: new Date().toISOString(),
+      });
+      expect(secondActivated).toMatchObject({ valid: true, activationStatus: "activated", usable: true });
+
+      const firstRemainsActivated = await verifier.verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        activationReceipt: firstReceipt,
+        now: new Date().toISOString(),
+      });
+      expect(firstRemainsActivated).toMatchObject({
+        valid: true,
+        activationStatus: "activated",
+        usable: true,
+      });
+    } finally {
+      secondRecipientKey.lock();
+    }
+  });
   it("makes a finalized activation-required license usable only after trusted receipt verification", async () => {
     const nowMs = Date.now();
     const issuedAt = new Date(nowMs - 2_000).toISOString();
