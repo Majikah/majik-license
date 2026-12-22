@@ -202,11 +202,11 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Canonical payload byte-equivalence tests and independent RFC 8949 vectors are added; published cross-implementation license vectors remain a release task.
 - [ ] One-subject and multi-subject tests pass.
 - [x] Add real-key end-to-end issuer → recipient acceptance → issuer collection → finalization → serialized recipient verification/runtime scenario coverage in `test/e2e/lifecycle.test.ts`; test execution and passing results remain separately required.
-- [ ] Acceptance `none` immediately produces a finalized license; `all` and `threshold` remain pending until their distinct-subject requirements are satisfied.
-- [ ] Parallel recipient responses from the same pending base merge without losing prior accepted proofs.
+- [x] Acceptance `none` immediately produces a finalized license; `all` and `threshold` remain pending until their distinct-subject requirements are satisfied; threshold finalization is covered after the required distinct subjects accept.
+- [x] Parallel recipient responses from the same pending base merge without losing prior accepted proofs; see `test/unit/recipient-lifecycle-v1.test.ts`.
 - [ ] Stale, duplicated, conflicting, wrong-subject, wrong-purpose, wrong-payload, and unexpected signer responses are rejected.
 - [x] Issuer lifecycle test coverage verifies immediate finalization for acceptance `none`, pending behavior for `all`, and rejection of premature/duplicate collection; local execution remains required.
-- [ ] Add a dedicated threshold-mode lifecycle integration test with distinct subjects.
+- [x] Add a dedicated threshold-mode lifecycle integration test with distinct subjects in `test/unit/recipient-lifecycle-v1.test.ts`; local execution remains required.
 - [x] Real-key valid issuer-signature verification test coverage is added; local execution remains required.
 - [ ] Wrong/unknown/expired issuer key tests fail as expected.
 - [x] Real-key test coverage exercises the default Hybrid Standard profile and an issuer-selected non-default signature profile; local execution remains required.
@@ -214,7 +214,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Adapter test coverage rejects unsupported signer/algorithm cases and requires explicit experimental-algorithm opt-in; local execution remains required.
 - [x] Adapter test coverage rejects incomplete local key availability without silently reducing the issuer-required algorithm set; local execution remains required.
 - [ ] `validUntil` tests cover absent expiry, future expiry, expiry boundary, expired signature, and payload/signature mismatch.
-- [x] Issuer lifecycle tests cover immediate issuer-only finalization, pending acceptance-enabled issuance, and rejection of premature finalization; threshold-mode lifecycle coverage remains open and local execution is required.
+- [x] Issuer/recipient lifecycle tests cover issuer-only finalization, `all`-mode collection, premature finalization, threshold-mode finalization, and independent response merging; local execution remains required.
 - [ ] Seal tests cover valid seal, missing seal, modified envelope, incorrect `sealedBy`, post-seal append rejection, and separate signature verification.
 - [ ] Finalization-attestation tests cover missing/invalid issuer signature, changed seal timestamp/hash, changed envelope digest, changed payload digest, changed finalization time, and expired attestation.
 - [ ] Missing, altered, duplicated, or role-mismatched signatures fail.
