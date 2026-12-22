@@ -203,8 +203,14 @@ describe("MajikLicenseVerifierV1Service", () => {
   it("rejects a finalization attestation whose payload digest was changed", async () => {
     const license = await issue("license-verifier-tampered");
     const { provider } = trustProvider();
-    const modified = structuredClone(license.toJSON());
-    modified.proofs.finalizationAttestation!.statement.payloadDigest.value = "0".repeat(64);
+    const modified = structuredClone(license.toJSON()) as unknown as {
+      proofs: {
+        finalizationAttestation: {
+          statement: { payloadDigest: { value: string } };
+        };
+      };
+    };
+    modified.proofs.finalizationAttestation.statement.payloadDigest.value = "0".repeat(64);
     const tampered = factory.fromJSON(modified);
     const result = await createVerifier(provider).verifyDetailed(tampered, {
       audience: AUDIENCE,
