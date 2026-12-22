@@ -6,7 +6,7 @@ import type { LicenseDigest } from "../core/types/proofs.js";
 import type { SignerDescriptor, SubjectKeyBinding } from "../core/types/key.js";
 import type { DeterministicCborCodec } from "../core/cbor/types.js";
 import { assertCanonicalTimestamp, assertDenseArray, assertExactKeys, assertPlainRecord, assertString } from "../core/validation/guards.js";
-import type { MajikSignatureAdapter } from "../adapters/majik-signature/types.js";
+import type { MajikSignatureAdapter, ResolvedSignatureAlgorithms } from "../adapters/majik-signature/types.js";
 import {
   encodeActivationReceiptStatementV1,
 } from "../protocol/v1/activation-receipt.js";
@@ -322,6 +322,9 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
       const licenseExpiryMs = context.licenseExpiresAt === undefined
         ? undefined
         : Date.parse(context.licenseExpiresAt);
+      if (nowMs < licenseStartMs || (licenseExpiryMs !== undefined && nowMs >= licenseExpiryMs)) {
+        return invalid("ACTIVATION_LICENSE_NOT_CURRENTLY_VALID");
+      }
       const receiptExpiryMs = statement.expiresAt === undefined
         ? undefined
         : Date.parse(statement.expiresAt);
@@ -337,7 +340,7 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
       ) {
         return invalid("ACTIVATION_RECEIPT_VALIDITY_INVALID");
       }
-      let resolved;
+      let resolved: ResolvedSignatureAlgorithms;
       try {
         resolved = this.#signature.resolveAlgorithms({
           requested: statement.requiredAlgorithms,
@@ -361,15 +364,20 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
       if (
         trusted.authorityId !== authority.authorityId ||
         trusted.keyId !== authority.keyId ||
+        (trusted.status !== "active" && trusted.status !== "retired") ||
         typeof trusted.signerId !== "string" ||
-        trusted.signerId.length === 0 ||
-        trusted.status === "revoked"
+        trusted.signerId.length === 0
       ) {
         return invalid("ACTIVATION_AUTHORITY_TRUST_INVALID");
       }
-      if (trusted.allowedIssuerIds !== undefined &&
-          !trusted.allowedIssuerIds.includes(context.issuerId)) {
-        return invalid("ACTIVATION_AUTHORITY_NOT_ALLOWED_FOR_ISSUER");
+      assertDenseArray<unknown>(trusted.keys, "trustedActivationAuthority.keys", 32, 1);
+      assertString(trusted.signerId, "trustedActivationAuthority.signerId", 256);
+      if (trusted.allowedIssuerIds !== undefined) {
+        assertDenseArray<unknown>(trusted.allowedIssuerIds, "trustedActivationAuthority.allowedIssuerIds", 256);
+        if (trusted.allowedIssuerIds.some((issuerId) => typeof issuerId !== "string" || issuerId.length === 0) ||
+            !trusted.allowedIssuerIds.includes(context.issuerId)) {
+          return invalid("ACTIVATION_AUTHORITY_NOT_ALLOWED_FOR_ISSUER");
+        }
       }
       if (trusted.notBefore !== undefined) {
         assertCanonicalTimestamp(trusted.notBefore, "trustedActivationAuthority.notBefore");
