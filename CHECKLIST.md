@@ -255,21 +255,27 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Verify MJKLIC V1 issuer payload, recipient acceptance, finalization-attestation, and activation-receipt signatures cannot be reused across purpose domains; see `test/unit/crypto-adapters.test.ts` (manual execution required).
 - [x] Protocol-dispatch tests reject unsupported schema/container versions and verify there is no older-version fallback; local execution remains required.
 - [x] Document/serialization tests reject secret-bearing properties in payload, extension, metadata, and proof data; the dedicated provisioning result remains separately typed and excluded from license serialization. Local execution remains required.
-- [ ] Attempt to leak the dedicated provisioning mnemonic through `toJSON()`, `stringifyJSON()`, `toCBOR()`, `toBytes()`, generic API results, adapter results, logs, CLI args/output, URLs, analytics, and crash reports.
+- [x] SDK-level provisioning tests verify one-time recovery reveal/disposal and keep mnemonic material out of the license model, JSON serialization, generic recovery-handle serialization, and generic API results; see `test/unit/issuer-recipient.test.ts` and `test/unit/document-serialization.test.ts`.
+- [ ] Publisher-host tests must still verify that real email/reveal-page, URL, CLI, log, analytics, crash-report, and support integrations never expose the mnemonic.
 - [x] Real-key activation tests cover independent authority trust, required-policy gating, tampered receipt signatures, challenge consumption, replay rejection, and seat exhaustion; local execution remains required.
-- [ ] Attempt subject public-key substitution, cross-subject proof reuse, partial hybrid proof, challenge replay, expiry bypass, and purpose/audience/license context substitution.
+- [x] Activation receipt verification rejects license ID, issuer ID, subject ID, finalized digest, recipient fingerprint, and key-binding context mix-ups; see `test/unit/activation-receipt-verifier-v1.test.ts`.
+- [ ] Authenticated first-time subject enrollment, ongoing session/device proof-of-possession, and partial hybrid challenge proofs remain open host/Phase 5 work.
 - [x] Strict JSON tests cover malformed/trailing input, duplicate keys at nested depths, invalid Unicode/surrogates, and unsafe numeric values; local execution remains required.
 - [x] Deterministic-CBOR tests cover duplicate map keys, invalid/unsupported values, canonical ordering, and strict preflight rejection paths; broader malformed-container vectors remain a release task and local execution is required.
-- [x] Limit/validator tests cover byte, collection, string, nesting, and total signature-record ceilings; boundary execution remains required.
+- [x] Phase 6 parser hardening includes deterministic JSON/CBOR mutation samples and exact resource-ceiling tests; local execution is still required.
+- [x] Limit/validator tests cover byte, collection, string, nesting, and total signature-record ceilings; `test/unit/phase6-parser-hardening.test.ts` additionally exercises exact JSON/CBOR byte, string, depth, and node boundaries.
 - [x] Payload-validator tests cover sparse/invalid arrays, inherited and accessor properties, non-enumerable fields, and unexpected object prototypes; local execution remains required.
-- [ ] Test replayed activation/device challenges and stale responses.
+- [x] Activation challenge replay, exact-repeat idempotency, changed activation replay, and seat exhaustion are covered with test providers; see `test/unit/activation-receipt-verifier-v1.test.ts` and `test/unit/verifier-activation.integration.test.ts`.
+- [ ] Device/session challenge replay and stale device proofs remain open because production device/session proof flows are not shipped.
 - [ ] Test clock rollback, expired/not-yet-valid documents, and stale offline leases.
 - [x] Verifier tests cover revoked/unknown/stale/expired/mismatched revocation results, missing providers, provider exceptions, and invalid freshness configuration; local execution remains required.
 - [ ] Test device metadata spoofing and device-key substitution.
-- [ ] Test corrupted, truncated, concatenated, and ambiguous `.mjklic` containers.
-- [ ] Run fuzz/property-based tests against parsers and canonicalization.
-- [ ] Run differential tests against published test vectors and, where possible, another implementation.
-- [ ] Review all remaining findings and explicitly document residual risks.
+- [x] Container tests reject malformed, truncated, concatenated, and ambiguous `.mjklic` CBOR inputs; see `test/unit/cbor-container.test.ts` and `test/unit/phase6-parser-hardening.test.ts`.
+- [x] Add a deterministic seeded parser mutation/property regression corpus plus shared JSON/CBOR value round trips; see `test/unit/phase6-parser-hardening.test.ts`. This is not a substitute for a sustained coverage-guided fuzz campaign.
+- [ ] Run a sustained coverage-guided fuzz campaign against parsers and canonicalization before stable release.
+- [x] Cross-check a deterministic seeded shared-value corpus through strict JSON and deterministic CBOR; existing CBOR tests also include RFC 8949 reference examples.
+- [ ] Publish MJKLIC conformance vectors and run them against an independent implementation; that second implementation is not part of this repository.
+- [x] Record the repository-level Phase 6 security review, evidence matrix, host-owned boundaries, and remaining release gates in `docs/PHASE_6_SECURITY_REVIEW.md`; residual risks are also reflected in `docs/THREAT_MODEL.md`.
 
 ## Documentation and release
 
@@ -277,7 +283,8 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] `docs/ISSUANCE_LIFECYCLE.md` documents the publisher/recipient round trip, lifecycle states, and intended API usage.
 - [x] `docs/ACTIVATION_AND_KEY_PROVISIONING.md` documents activation modes, receipt verification/state boundaries, provisioning modes, publisher custody, mnemonic separation, and delivery requirements.
 - [x] API reference documents async behavior, trust inputs, error handling, dependency ports, verification policies, and resource limits.
-- [x] Security documentation records threat assumptions, trust boundaries, mitigations, and residual limitations; review/expansion remains required before stable release.
+- [x] Security documentation records threat assumptions, trust boundaries, mitigations, and residual limitations; Phase 6 repository review and release gates are recorded in `docs/PHASE_6_SECURITY_REVIEW.md`.
+- [ ] Independent cryptographic review and production publisher-host security tests remain required before stable release.
 - [x] CLI/API examples resolve local issuer key handles and independent trust providers; they do not embed issuer private keys in client applications.
 - [x] Package exports use an explicit allowlist for the root API, CLI, protocol, V1 protocol, and CBOR entrypoints.
 - [ ] Runtime and dependency support matrix is documented.
