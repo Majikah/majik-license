@@ -1,4 +1,4 @@
-| Publisher-signed runtime constraints | `test/e2e/lifecycle.test.ts`; `test/e2e/lifecycle.test.ts` | Enforces signed minimum application-version and maximum-device-count constraints and fails closed when the host omits the required version or authoritative device count. Audience mismatch is separately covered by the lifecycle negative-verification test. |\n# Phase 6 Security Review and Residual Risks
+| Publisher-signed runtime constraints | `test/e2e/lifecycle.test.ts` | Enforces signed minimum application-version and maximum-device-count constraints and fails closed when the host omits the required version or authoritative device count. Audience mismatch is separately covered by the lifecycle negative-verification test. |\n# Phase 6 Security Review and Residual Risks
 
 **Review type:** Repository-level engineering review of the implemented MajikLicense SDK surface.  
 **Status:** Phase 6 test and documentation consolidation; not an independent cryptographic audit, penetration test, or production-host assessment.
