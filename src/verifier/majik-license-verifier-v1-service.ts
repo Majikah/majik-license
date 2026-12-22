@@ -91,8 +91,8 @@ function base64UrlToBase64(value: unknown, field: string): string {
   const binary = atob(padded);
   const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
   const canonical = bytesToBase64(bytes)
-    .replace(/\\+/g, "-")
-    .replace(/\\//g, "_")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
     .replace(/=+$/g, "");
   if (canonical !== value) throw new Error(field + " must be canonical unpadded Base64url");
   return bytesToBase64(bytes);
@@ -181,9 +181,9 @@ function sameDigest(left: LicenseDigest, right: LicenseDigest): boolean {
   return left.algorithm === right.algorithm && left.value === right.value;
 }
 
-function stableVersionParts(value: string): number[] | undefined {
-  if (!/^\\d+(?:\\.\\d+)*$/.test(value)) return undefined;
-  return value.split(".").map((part) => Number(part));
+function stableVersionParts(value: string): bigint[] | undefined {
+  if (!/^\d+(?:\.\d+)*$/.test(value)) return undefined;
+  return value.split(".").map((part) => BigInt(part));
 }
 
 function compareVersions(left: string, right: string): number | undefined {
@@ -728,9 +728,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       if (!payload.revocation) {
         addIssue("revocation", "REVOCATION_REFERENCE_MISSING", "A revocation check was required but the license has no signed revocation reference.");
       } else if (!this.#revocationProvider) {
-        if (options.requireRevocationCheck) {
-          addIssue("revocation", "REVOCATION_PROVIDER_UNAVAILABLE", "A revocation provider is required by verification policy but is not configured.");
-        }
+        addIssue("revocation", "REVOCATION_PROVIDER_UNAVAILABLE", "A license with a revocation reference requires a configured revocation provider.");
       } else {
         try {
           const status = await this.#revocationProvider.check(payload.revocation, {
