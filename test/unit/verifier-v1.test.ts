@@ -450,6 +450,54 @@ describe("MajikLicenseVerifierV1Service", () => {
     }
   });
 
+  it("rejects revocation-required verification when no signed revocation reference exists", async () => {
+    const license = await issue("license-revocation-reference-required");
+    const result = await createVerifier().verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+      requireRevocationCheck: true,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("REVOCATION_REFERENCE_MISSING");
+  });
+
+  it("fails closed when a signed revocation reference has no configured provider", async () => {
+    const revocation = { revocationId: "revocation-provider-unavailable" };
+    const license = await issue("license-revocation-provider-unavailable", "none", revocation);
+    const result = await createVerifier().verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("REVOCATION_PROVIDER_UNAVAILABLE");
+  });
+
+  it("fails closed when the revocation provider throws", async () => {
+    const revocation = { revocationId: "revocation-provider-error" };
+    const license = await issue("license-revocation-provider-error", "none", revocation);
+    const result = await createVerifier(undefined, {
+      revocationProvider: {
+        check: async () => {
+          throw new Error("revocation service unavailable");
+        },
+      },
+    }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("REVOCATION_CHECK_FAILED");
+  });
+
   it("rejects invalid revocation age configuration and caps it at 24 hours", async () => {
     const revocation = { revocationId: "revocation-verifier-invalid-age" };
     const license = await issue("license-revocation-invalid-age", "none", revocation);
