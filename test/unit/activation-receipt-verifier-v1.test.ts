@@ -218,6 +218,7 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
       issuerId: receipt.statement.issuerId,
       subjectId: receipt.statement.subjectId,
       recipientKeyFingerprint: receipt.statement.recipientKeyFingerprint,
+      requiredAlgorithms: receipt.statement.requiredAlgorithms,
       activatedAt: receipt.statement.activatedAt,
       expiresAt: receipt.statement.expiresAt,
     });
