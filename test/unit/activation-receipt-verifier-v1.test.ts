@@ -211,7 +211,7 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
   it("enforces license and receipt time windows", async () => {
     const context = currentContext();
     const expiredReceipt = await createReceipt({
-      activatedAt: new Date(Date.parse(context.now) - 60 * 60 * 1000).toISOString(),
+      activatedAt: new Date(Date.parse(context.now) - 2 * 60 * 1000).toISOString(),
       expiresAt: new Date(Date.parse(context.now) - 1_000).toISOString(),
     });
     const { provider } = authorityTrust();
