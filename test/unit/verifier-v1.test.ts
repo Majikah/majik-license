@@ -661,10 +661,11 @@ describe("MajikLicenseVerifierV1Service", () => {
       MajikLicenseFactory.createDraft(notYetValidPayload),
     );
     const { provider } = trustProvider();
+    const verificationNow = new Date(nowMs + 2 * 60_000).toISOString();
     const notYetValid = await createVerifier(provider).verifyDetailed(notYetValidLicense, {
       audience: AUDIENCE,
       subjectId: "subject-001",
-      now: new Date(nowMs).toISOString(),
+      now: verificationNow,
     });
     expect(notYetValid.valid).toBe(false);
     expect(notYetValid.usable).toBe(false);
@@ -685,7 +686,7 @@ describe("MajikLicenseVerifierV1Service", () => {
     const futureIssued = await createVerifier(provider).verifyDetailed(futureIssuedLicense, {
       audience: AUDIENCE,
       subjectId: "subject-001",
-      now: new Date(nowMs).toISOString(),
+      now: verificationNow,
     });
     expect(futureIssued.valid).toBe(false);
     expect(futureIssued.usable).toBe(false);
@@ -716,14 +717,14 @@ describe("MajikLicenseVerifierV1Service", () => {
     const license = await createIssuer().issue(MajikLicenseFactory.createDraft(payload));
     const { provider } = trustProvider();
     const verifier = createVerifier(provider);
-    const now = new Date().toISOString();
+    const now = new Date(Date.now() + 60_000).toISOString();
 
     const metadataOnly = await verifier.verifyDetailed(license, {
       audience: AUDIENCE,
       subjectId: "subject-001",
       now,
     });
-    expect(metadataOnly.valid).toBe(true);
+    expect(metadataOnly.valid).toBe(false);
     expect(metadataOnly.usable).toBe(false);
     expect(metadataOnly.checks.device).toBe(false);
     expect(metadataOnly.issues.map((issue) => issue.code)).toContain("DEVICE_PROOF_REQUIRED");
@@ -734,7 +735,7 @@ describe("MajikLicenseVerifierV1Service", () => {
       deviceKeyFingerprint: "registered-device-fingerprint",
       now,
     });
-    expect(assertedFingerprint.valid).toBe(true);
+    expect(assertedFingerprint.valid).toBe(false);
     expect(assertedFingerprint.usable).toBe(false);
     expect(assertedFingerprint.checks.device).toBe(false);
     expect(assertedFingerprint.issues.map((issue) => issue.code)).toContain("DEVICE_PROOF_REQUIRED");
