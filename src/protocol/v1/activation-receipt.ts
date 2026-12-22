@@ -1,4 +1,6 @@
-import { MajikLicenseInputError } from "../../core/errors/index.js";
+import { MajikLicenseInputError, MajikLicenseLimitError } from "../../core/errors/index.js";
+import { DEFAULT_LICENSE_LIMITS } from "../../core/limits.js";
+import { assertDenseArray, assertString } from "../../core/validation/guards.js";
 import type { CborValue, DeterministicCborCodec } from "../../core/cbor/types.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../../core/cbor/types.js";
 import type { ActivationReceiptStatementV1 } from "../../core/types/activation.js";
@@ -8,6 +10,7 @@ function publicKeyBase64UrlToBytes(value: string): Uint8Array {
   if (
     typeof value !== "string" ||
     value.length === 0 ||
+    value.length > 8192 ||
     !/^[A-Za-z0-9_-]+$/.test(value) ||
     value.length % 4 === 1
   ) {
@@ -44,6 +47,10 @@ export function activationReceiptStatementToCborWire(
       !Array.isArray(statement.recipientKeyBinding.keys)) {
     throw new MajikLicenseInputError("Activation receipt statement requires a recipient public-key binding");
   }
+  assertDenseArray(statement.recipientKeyBinding.keys, "activationReceipt.recipientKeyBinding.keys", 32, 1);
+  for (const [index, key] of statement.recipientKeyBinding.keys.entries()) {
+    assertString(key.publicKey, "activationReceipt.recipientKeyBinding.keys[" + index + "].publicKey", 8192);
+  }
   return Object.freeze({
     ...statement,
     recipientKeyBinding: Object.freeze({
@@ -70,6 +77,9 @@ export function encodeActivationReceiptStatementV1(
   );
   if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
     throw new MajikLicenseInputError("Activation receipt canonical encoder returned empty or invalid bytes");
+  }
+  if (bytes.byteLength > DEFAULT_LICENSE_LIMITS.maxPayloadBytes) {
+    throw new MajikLicenseLimitError("Canonical activation receipt statement exceeds the configured payload-size limit");
   }
   return bytes.slice();
 }
