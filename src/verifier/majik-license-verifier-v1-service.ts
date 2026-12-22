@@ -182,7 +182,7 @@ function sameDigest(left: LicenseDigest, right: LicenseDigest): boolean {
 }
 
 function stableVersionParts(value: string): bigint[] | undefined {
-  if (value.length > 128 || !/^\d+(?:\.\d+)*$/.test(value)) return undefined;
+  if (typeof value !== "string" || value.length > 128 || !/^\d+(?:\.\d+)*$/.test(value)) return undefined;
   return value.split(".").map((part) => BigInt(part));
 }
 
