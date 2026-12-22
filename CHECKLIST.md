@@ -75,10 +75,10 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Activation authority trust is configured independently or resolved through an issuer-authorized delegation.
 - [ ] Multi-subject activation is evaluated independently per subject; one subject's receipt cannot activate another subject.
 - [ ] Online activation enforces replay, seat, device-count, transfer, and reactivation limits with trusted state; offline limitations are explicit.
-- [ ] Recipient signatures are counted by subject identity and role, not raw signature count.
+- [x] Issuer collection/finalization counts recipient signatures by distinct subject identity and designated acceptance role, not raw signature count.
 - [ ] Each acceptance-enabled subject has one issuer-authenticated acceptance key binding; selected fingerprints are unique across subjects.
-- [ ] Recipient acceptance signs a separate `MJKLIC:RECIPIENT-ACCEPTANCE:V1` statement bound to license ID, payload digest, issuer, audience, subject, and exact algorithm set.
-- [ ] The acceptance statement's `acceptedAt` matches the signature record timestamp and all required records obey payload `expiresAt` / `validUntil` consistency.
+- [x] Issuer-side acceptance verification reconstructs the separate `MJKLIC:RECIPIENT-ACCEPTANCE:V1` statement bound to license ID, payload digest, issuer, audience, subject, and exact algorithm set.
+- [x] Acceptance verification requires `acceptedAt` to match the signature record timestamp and every required record to match payload `expiresAt` / `validUntil`.
 - [ ] Signatures use explicit license-specific domain separation.
 - [x] Required algorithms are enforced by the concrete signing adapter; no silent downgrade/fallback is permitted.
 - [x] Default issuer signature profile is Majik Signature Hybrid Standard (Ed25519 + ML-DSA-87).
@@ -88,14 +88,14 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] The V2 signing adapter requires an explicit signer allowlist containing complete public-key descriptors; per-license eligible-signer selection remains an issuer-service responsibility.
 - [x] Every selected algorithm component is required (AND semantics); no subset, OR, fallback, or silent downgrade can satisfy the policy.
 - [x] Issuer and recipient Majik Keys are checked for every required keypair before signing; missing keypairs fail without reducing the set.
-- [ ] MJKLIC `validity.expiresAt` is mapped exactly to signed Majik Signature `validUntil` on every required signature; if unset, `validUntil` is omitted and no signature expiry is applied.
-- [ ] Payload expiry and every signature record's `validUntil` must match; mismatch fails closed.
-- [ ] Every finalized license has a valid Majik Signature V2 envelope seal applied by the issuer after required acceptance is complete.
-- [ ] Every finalized license has a separate issuer-signed finalization attestation over the exact sealed-envelope digest and license context.
-- [ ] The finalization attestation uses a dedicated MJKLIC domain, the exact issuer-required algorithm set, and the same `validUntil` as the license signature.
+- [x] MJKLIC `validity.expiresAt` is mapped exactly to signed Majik Signature `validUntil` on issuer and recipient signature operations; if unset, `validUntil` is omitted.
+- [x] Issuer lifecycle validation requires payload expiry and every signature record's `validUntil` to match; mismatch fails closed.
+- [x] Every license returned as finalized by the issuer service has a Majik Signature V2 envelope seal applied after required acceptance is complete.
+- [x] Every license returned as finalized by the issuer service has a separate issuer-signed finalization attestation over the exact sealed-envelope digest and license context.
+- [x] The issuer finalization attestation uses the dedicated MJKLIC finalization domain, exact issuer-required algorithm set, and the same `validUntil` as the license signature.
 - [ ] The verifier checks seal presence/integrity, verifies the finalization attestation against trusted issuer keys, matches payload/envelope/seal digests, and then independently verifies issuer/recipient signatures, policy, and payload.
 - [ ] `sealedBy` matches the independently trusted issuer signer; seal metadata alone is not accepted as identity proof.
-- [ ] Sealed envelopes reject further signature appends; amendments are new license IDs, not in-place edits.
+- [x] Sealed envelopes reject further signature appends; amendments are new license IDs, not in-place edits.
 - [ ] Documentation states that the V2 seal is a hash-based integrity commitment, not physical write protection or a new digital signature.
 - [x] Majik Signature is used through a narrow adapter; cryptographic primitives are not duplicated.
 - [x] Majik Key is used through a narrow identity/key adapter; private key material never enters a license file.
@@ -105,7 +105,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Recipient-side local key generation is the recommended default; only the public key is sent to the issuer.
 - [x] Define the dedicated `issueWithGeneratedRecipientKey()` facade/port, `RecipientKeyProvisioningProvider`, `GeneratedRecipientKeyIssueResult`, and one-time recovery handle contracts; restrict the initial contract to one subject, acceptance mode none, and subjectProofPolicy omitted/none.
 - [x] Keep the returned mnemonic outside `MajikLicense`, `.mjklic`, generic issue results, adapter results, serializers, and activation receipts.
-- [ ] Implement concrete provider/key generation and issuer cryptographic orchestration (Phase 3); dispose the recovery handle on every failure after key generation but before successful result return.
+- [x] Implement issuer-side cryptographic issue/collect/finalize orchestration and disposal of the generated-recipient recovery handle on failure. A concrete secure key-generation provider and authenticated delivery remain application/provider work.
 - [ ] Use a versioned Majik Key recovery profile and cryptographically secure key generation for provisioned recipient keys.
 - [ ] Deliver the mnemonic separately through a recipient-authenticated, preferably one-time reveal channel; email may send a claim link but never the plaintext phrase.
 - [ ] Do not log, persist in ordinary databases, put in URLs, shell arguments, analytics, crash reports, or support tickets any provisioning mnemonic.

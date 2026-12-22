@@ -1,6 +1,6 @@
 # MajikLicense API Surface
 
-**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 first-party Majik Key and Majik Signature V2 adapters implemented, with local validation pending. Higher-level issue/accept/collect/finalize orchestration, issuer-trust resolution, and complete verification remain open.
+**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and concrete issuer-side V1 `issue`, `collectAcceptance`, `finalize`, and restricted generated-recipient-key orchestration are implemented, with local validation pending. Recipient-side `accept()`, independent issuer-trust resolution, concrete key-provisioning provider/delivery, lifecycle CLI handlers, and complete verification remain open.
 
 ## Package entrypoints
 
@@ -23,6 +23,7 @@ Package executable aliases are `mjklic` and `majik-license`.
 | `MajikLicenseDocumentV1` / `MajikLicenseRecordV1` | Immutable V1 normalized document model | Structural validation only; parsing is not cryptographic verification |
 | `MajikLicenseFactory` | Creates drafts and parses JSON/CBOR/MJKLIC documents | Requires injected strict JSON and deterministic-CBOR codecs |
 | `MajikLicenseIssuer` | `issue`, `issueWithGeneratedRecipientKey`, `collectAcceptance`, and `finalize` facade contracts | Generated-key issuance is guarded to a single-subject draft with acceptance mode `none` and subject proof omitted/`none`; it preserves every claim and returns a separate sensitive provisioning result |
+| `MajikLicenseIssuerV1Service` | Concrete V1 issuer port implementation | Signs canonical payloads, creates pending/finalized documents, verifies/merges one new recipient proof, revalidates acceptance policy, seals and signs finalization attestations; depends on configured local issuer identity and injected providers |
 | `MajikLicenseRecipient` | `accept` facade for recipient-side acceptance | Recipient key access must remain inside the local Majik Key provider |
 | `MajikLicenseVerifier` | Detailed, boolean and throwing verification facade | Pending `MajikLicenseDocumentV1` instances are rejected unconditionally |
 | `MajikLicenseRuntime` | Verifier-backed entitlement checks and protected callback wrapper | Defense in depth only; not a DRM guarantee |
@@ -139,6 +140,7 @@ The scaffold deliberately separates domain operations from concrete cryptographi
 | `MajikSignatureAdapter` | `adapters/majik-signature` | Resolve registered algorithms, sign/append/verify, seal, and sign finalization statements |
 | `MajikSignatureV2Adapter` | `adapters/majik-signature` | Concrete Majik Signature V2 implementation; verification-only instances need only trusted public descriptors and the CBOR codec |
 | `MajikLicenseIssuerPort` | `issuer` | Issue, provision recipient key for dedicated issuance, verify/merge recipient responses, and finalize |
+| `MajikLicenseIssuerV1Service` | `issuer` | Concrete V1 implementation for issuer-side issuance, acceptance collection, and finalization; no recipient-side key secrets leave local providers |
 | `MajikLicenseRecipientPort` | `recipient` | Verify issuer authorization and eligibility, then sign acceptance locally |
 | `MajikLicenseVerifierPort` | `verifier` | Evaluate issuer trust, signatures, acceptance, validity, finalization, detached activation evidence/status, and policy |
 | `VerificationResult` | `core/types/result` | Distinguish cryptographic `valid`, structural `finalized`, `activationStatus`, and entitlement `usable` state |
@@ -149,7 +151,7 @@ These interfaces are security boundaries. Implementations must independently ver
 
 No adapter API may export private key bytes, seeds, mnemonics, passphrases, or recovery material. The sole planned result-level exception is the separately named `GeneratedRecipientKeyIssueResult` returned by the explicit issuer provisioning method; it may expose a mnemonic outside the license. It is not an adapter result, is not serializable with the license, and must be handled as publisher-custodial secret material.
 
-See [first-party cryptographic adapters](CRYPTO_ADAPTERS.md) for adapter construction, issuer/recipient usage, public-key-only verification, and security boundaries.
+See [first-party cryptographic adapters](CRYPTO_ADAPTERS.md) for adapter construction, public-key-only verification, and security boundaries. The issuer implementation is `MajikLicenseIssuerV1Service`; its configured identity is not a replacement for an external trust provider on the recipient/verifier side.
 
 ## Actual `src/` layout
 
@@ -195,7 +197,7 @@ The public root entry exports the classes, types, errors, validators, CBOR and p
 |---|---|
 | Phase 1 | Types, models, validators, activation policy/receipt/status contracts, dedicated recipient-key provisioning/issuer-result contracts, service/adapter ports, lifecycle result types, source layout, Commander command contracts, initial Vitest suites |
 | Phase 2 | Strict deterministic-CBOR and duplicate-aware JSON codecs, V1 wire mapping/canonicalization, root/factory/model/container integration, round-trip tests, independent RFC 8949 examples, secret-bearing input rejection, and structural CLI `inspect` are implemented; local validation remains required |
-| Phase 3 | Concrete Majik Signature V2 and Majik Key provider adapters are implemented; trusted issuer/descriptor resolution, issue/accept/collect/finalize orchestration, and generated-recipient-key provisioning remain |
+| Phase 3 | Crypto adapters and issuer-side issue/collect/finalize orchestration are implemented; recipient-side accept, independent issuer-trust resolution, concrete generated-key provider/delivery, and CLI lifecycle handlers remain |
 | Phase 4 | Complete verifier, trust resolution, expiry, seal/attestation validation, detached activation receipt trust/verification, revocation and entitlement enforcement |
 | Phase 5 onward | Reference activation service and publisher app integration, device proof, adversarial hardening, release readiness |
 

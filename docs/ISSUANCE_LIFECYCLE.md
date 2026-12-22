@@ -1,6 +1,6 @@
 # MajikLicense Issuance and Recipient-Acceptance Lifecycle
 
-This document defines the expected end-to-end usage and lifecycle for issuing a .mjklic document, collecting recipient acceptance, provisioning a recipient key where explicitly requested, and returning a finalized license. The Phase 1 source scaffold now includes the activation-policy validator, detached activation-receipt and verifier contracts, activation/usability result fields, and the generated-recipient-key issuer/provider/result contracts. Concrete cryptographic issue/finalize, activation receipt verification, key generation, and CBOR operations remain later-phase work; examples below show the intended integration contract.
+This document defines the expected end-to-end usage and lifecycle for issuing a .mjklic document, collecting recipient acceptance, provisioning a recipient key where explicitly requested, and returning a finalized license. The Phase 3 implementation includes concrete issuer-side V1 `issue()`, `collectAcceptance()`, `finalize()`, and restricted generated-recipient-key orchestration. Recipient-side `accept()`, independent issuer-trust resolution, concrete key-generation provider/delivery, activation receipt verification, and lifecycle CLI handlers remain separate work; examples below distinguish implemented issuer APIs from intended recipient integration.
 
 ## 1. Lifecycle at a glance
 
@@ -120,11 +120,31 @@ If the payload has validity.expiresAt, the recipient signature record's validUnt
 
 Recipient acceptance is an agreement proof. It is distinct from enrollment proof of possession, activation, and ongoing session proof. A required activation is controlled by activationPolicy and produces a separate activation receipt; subjectProofPolicy controls additional session proof requirements. None is implied by accepting the license.
 
-## 6. Proposed SDK API
+## 6. SDK API and implementation status
 
-The API below shows the intended responsibility boundaries. Method signatures may be refined during implementation, but the sequence and security requirements are normative design direction.
+The lifecycle requirements below are normative. The issuer-side TypeScript methods described in §6.1 and §6.3 are implemented by `MajikLicenseIssuerV1Service`; the recipient `accept()` facade and trust resolution shown in §6.2 remain a follow-up integration slice.
 
 ### 6.1 Publisher / issuer
+
+Configure the concrete issuer service with the publisher's local signing key, the issuer identity it is allowed to sign for, the factory/codecs, and the Majik Signature adapter. The configured issuer ID, key ID, and signing-key fingerprint must match each draft's issuer descriptor.
+
+~~~typescript
+const issuerCrypto = new MajikSignatureV2Adapter({
+  signingKey: issuerKey,
+  cbor,
+});
+const issuerService = new MajikLicenseIssuerV1Service({
+  issuerId: "publisher.example",
+  issuerKeyId: "publisher-signing-key-01",
+  signingKey: issuerKey,
+  factory,
+  cbor,
+  signatureAdapter: issuerCrypto,
+});
+const issuer = new MajikLicenseIssuer(issuerService);
+~~~
+
+`MajikLicenseIssuerV1Service` implements issuer-side `issue()`, `collectAcceptance()`, and `finalize()`. For acceptance `none`, `issue()` returns a finalized license; for `all` or `threshold`, it returns a pending license.
 
 ~~~typescript
 const draft = MajikLicenseFactory.createDraft({
@@ -168,7 +188,7 @@ const pendingBytes = issued.toBytes();
 // Deliver pendingBytes to the intended recipient through the publisher's transport.
 ~~~
 
-The example is illustrative. The issuer key and its private material remain on trusted publisher infrastructure. recipientEnrolledKeyBinding contains public descriptors only; it is not an unlocked key export.
+The issuer key and its private material remain on trusted publisher infrastructure. `recipientEnrolledKeyBinding` contains public descriptors only; it is not an unlocked key export. The service builds the signer allowlist from the issuer and the exact designated acceptance binding for each eligible subject. It resolves required algorithms from Majik Signature and maps payload `validity.expiresAt` to every signature record's `validUntil`.
 
 ### 6.2 Recipient application
 
@@ -271,7 +291,7 @@ try {
 // Deliver licenseBytes through the normal license channel.
 ~~~
 
-The Phase 1 public contract accepts a dedicated RecipientKeyProvisioningProvider, separate from the standard MajikKeyProvider used for local key lookup and signing. The initial facade contract permits only a single-subject draft with acceptancePolicy.mode === "none" and requires the selected subjectId to match that subject. The provider receives the license ID, subject ID, and issuer-resolved exact required algorithm set, then returns a public SubjectKeyBinding and a OneTimeRecipientProvisioningMaterial handle. GeneratedRecipientKeyIssueResult contains the finalized MajikLicense, the exact public SubjectKeyBinding inserted into that license, and the separate recovery handle; the handle exposes keyFingerprint, recoveryProfileId, takeMnemonic() and dispose(). The issuer facade checks that the returned public binding exactly matches the selected subject's license binding, rejects unfinalized results or mismatched fingerprints, and preserves every draft claim except the one new public-key binding. The concrete provider/key generation/sign/finalize orchestration remains Phase 3 work. Only public key data is included in the license. The mnemonic is never included in .mjklic, JSON/CBOR serialization, generic adapter results, logs, or CLI arguments.
+The dedicated `RecipientKeyProvisioningProvider` remains separate from the standard `MajikKeyProvider`. The concrete issuer service now passes the license ID, subject ID, and issuer-resolved exact algorithm set to this provider, receives a public `SubjectKeyBinding` and one-time recovery handle, adds only that binding to the selected subject, and uses the ordinary issuer signing/finalization path. The facade verifies the finalized license, matching fingerprint/binding, unchanged draft claims, and guards mnemonic reveal and disposal. A concrete secure key-generation provider and authenticated recipient delivery are still provider/application responsibilities. Only public key data is included in the license. The mnemonic is never included in `.mjklic`, JSON/CBOR serialization, generic adapter results, logs, or CLI arguments.
 
 This initial convenience operation is restricted to one subject, acceptancePolicy.mode === "none", and subjectProofPolicy omitted or mode none. It cannot bypass recipient acceptance or claim enrollment/session proof for a key the recipient has not yet received. Required activation is a separate challenge/receipt flow and may prove possession of the generated key. The publisher temporarily has custody of the generated recovery secret; this is an explicit trust trade-off, not the preferred high-assurance mode. Recipient-side key generation with only the public key sent to the issuer remains the recommended default.
 

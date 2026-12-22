@@ -83,13 +83,13 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 - [ ] Implement CLI `issue`, `accept`, `collect`, and `finalize` by calling the same issuer/recipient facades and local Majik Key providers.
 
-- [ ] Implement issuer-side `MajikLicenseIssuer.issue()`, including pending output for `all`/`threshold` and immediate finalization for `none`.
+- [x] Implement issuer-side `MajikLicenseIssuer.issue()`, including pending output for `all`/`threshold` and immediate finalization for `none`.
 - [ ] Implement recipient-side `MajikLicenseRecipient.accept()` with issuer-trust verification and purpose-specific acceptance statements.
-- [ ] Implement `MajikLicenseIssuer.collectAcceptance()` to verify and merge one new proof without replacing the current pending state.
+- [x] Implement `MajikLicenseIssuer.collectAcceptance()` to verify and merge one new proof without replacing the current pending state.
 
 **Goal:** create issuer-authenticated license grants using Majik cryptographic adapters.
 
-**Adapter status:** The concrete first-party adapters are implemented in this batch. Trusted issuer/descriptor resolution and the issuer/recipient service lifecycle remain open; full local validation is still required. See [first-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md).
+**Implementation status:** First-party crypto adapters and the concrete issuer-side V1 `issue`, `collectAcceptance`, `finalize`, and restricted `issueWithGeneratedRecipientKey` orchestration are implemented. Recipient-side `accept()`, independent issuer-trust resolution, concrete key-provisioning provider/delivery, and CLI lifecycle handlers remain open. Local validation is still required. See [first-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md) and [issuance lifecycle](docs/ISSUANCE_LIFECYCLE.md).
 
 - [x] Implement the concrete Majik Signature V2 adapter, including issuer policy creation, role-specific record append/verify, envelope sealing, and finalization-statement signing.
 - [x] Implement the concrete Majik Key provider adapter for public subject key bindings and local raw proof signatures.
@@ -99,16 +99,16 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [x] Establish the V2 envelope policy with `algorithms.mode: "issuer"`; bind the exact algorithm set chosen by the issuer's first signature.
 - [x] Provide explicit V2 signer allowlists using complete public-key descriptors; higher-level lifecycle orchestration must still construct the eligible set for each license.
 - [x] Require every selected algorithm component for issuer and recipient signatures; fail when any required Majik Key keypair is unavailable.
-- [ ] Map license `validity.expiresAt` to the signed `validUntil` field on every required signature; omit it when no expiration is configured.
+- [x] Map license `validity.expiresAt` to the signed `validUntil` field on issuer and recipient signature operations; omit it when no expiration is configured.
 - [ ] Implement authenticated subject enrollment and nonce-based proof of possession before issuing any key-bound license.
-- [ ] Implement opt-in `issueWithGeneratedRecipientKey()` with a dedicated sensitive result containing the finalized license, exact public key binding, and separate one-time recipient recovery material; keep standard `issue()` and all adapters secret-free, preserve all draft claims, and dispose recovery material if any post-generation issuance stage fails.
-- [ ] Define and enforce that this initial convenience operation cannot bypass `all` or `threshold` recipient acceptance; use it for immediate finalization only when acceptance is `none`.
+- [x] Implement issuer-side opt-in `issueWithGeneratedRecipientKey()` orchestration with a dedicated sensitive result; preserve draft claims, keep recovery material outside the license, and dispose it if any post-generation issuance stage fails. A concrete secure provider and authenticated delivery remain provider/application responsibilities.
+- [x] Define and enforce that this initial convenience operation cannot bypass `all` or `threshold` recipient acceptance; use it for immediate finalization only when acceptance is `none`.
 - [ ] Define the Majik Key recovery-profile identifier and secure key-generation contract; do not assume a mnemonic wordlist/derivation profile without an explicit versioned choice.
 - [ ] Bind only verified public-key descriptors/fingerprints into the issuer-signed payload; never export subject private keys.
 - [ ] Define issuer key rotation/delegation baseline.
-- [ ] Implement optional recipient acceptance policies and keep the license pending until required signatures are collected.
-- [ ] Finalize by applying the Majik Signature V2 envelope seal with the trusted issuer signer ID, then sign a separate domain-separated finalization statement with the issuer; automatically finalize when recipient acceptance is `none`.
-- [ ] Prohibit signature appends or in-place claim changes after finalization; amendments create a new license ID.
+- [x] Implement issuer-side `none` / `all` / `threshold` acceptance policy handling; keep `all` / `threshold` licenses pending until the required distinct-subject signatures have been collected.
+- [x] Finalize by applying the Majik Signature V2 envelope seal with the configured issuer signer ID, then sign a separate domain-separated finalization statement with the issuer; automatically finalize when recipient acceptance is `none`.
+- [x] Prohibit signature appends or in-place claim changes after finalization; amendments create a new license ID.
 - [ ] Test missing/wrong issuer, invalid signatures, role mismatches, and algorithm downgrade attempts.
 
 **Exit:** valid issued licenses verify only against independently configured issuer trust and required signer policy.
