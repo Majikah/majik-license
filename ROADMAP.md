@@ -143,6 +143,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [x] Implement concrete V1 detached activation-receipt signature verification and integrate it with `activationPolicy` for directly trusted authorities.
 - [ ] Implement ongoing session proof-of-possession checks according to `subjectProofPolicy`.
 - [x] Require online activation verification to consume a durable, single-use challenge and fail closed on replay or unavailable state storage.
+- [ ] Enforce nonce freshness and single-use tracking for subject/session proof-of-possession flows.
 - [ ] Define clock and offline validity policy.
 - [ ] Define revocation adapter and freshness semantics.
 - [x] Define the activation-state provider contract for challenge issuance/consumption, idempotent re-verification, replay outcomes, and atomic seat reservation/commit.
