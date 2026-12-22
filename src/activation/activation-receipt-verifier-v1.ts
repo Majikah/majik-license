@@ -404,7 +404,7 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
         return invalid("ACTIVATION_AUTHORITY_KEY_INVALID");
       }
       const encoded = encodeActivationReceiptStatementV1(this.#cbor, statement);
-      const valid = await this.#signature.verifyDetached({
+      const valid = await this.#signature.verifyDetached!({
         record: authoritySignature as unknown as JsonObject,
         payload: encoded,
         domain: MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
