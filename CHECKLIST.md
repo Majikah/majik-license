@@ -80,14 +80,14 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Recipient acceptance signs a separate `MJKLIC:RECIPIENT-ACCEPTANCE:V1` statement bound to license ID, payload digest, issuer, audience, subject, and exact algorithm set.
 - [ ] The acceptance statement's `acceptedAt` matches the signature record timestamp and all required records obey payload `expiresAt` / `validUntil` consistency.
 - [ ] Signatures use explicit license-specific domain separation.
-- [ ] Required algorithms are enforced; no silent downgrade/fallback is permitted.
-- [ ] Default issuer signature profile is Majik Signature Hybrid Standard (Ed25519 + ML-DSA-87).
-- [ ] Issuers can select any supported, registered signature-purpose algorithm set; the supported set is discovered dynamically from Majik Signature, not duplicated in MajikLicense.
-- [ ] Experimental algorithms require explicit issuer opt-in.
-- [ ] Majik Signature V2 envelope policy uses `algorithms.mode: "issuer"`; the issuer's first signature fixes the exact required algorithm set for every later signer.
-- [ ] Every MJKLIC V1 envelope has an explicit signer allowlist: issuer only for acceptance `none`, or issuer plus exact eligible subject key descriptors for acceptance-enabled licenses.
-- [ ] Every selected algorithm component is required (AND semantics); no subset, OR, fallback, or silent downgrade can satisfy the policy.
-- [ ] Issuer and recipient Majik Keys are checked for every required keypair before signing; missing keypairs fail without reducing the set.
+- [x] Required algorithms are enforced by the concrete signing adapter; no silent downgrade/fallback is permitted.
+- [x] Default issuer signature profile is Majik Signature Hybrid Standard (Ed25519 + ML-DSA-87).
+- [x] Issuers can select supported, registered signature-purpose algorithm sets dynamically from Majik Signature, not from a duplicated MajikLicense registry.
+- [x] Experimental algorithms require explicit issuer opt-in when signing.
+- [x] Majik Signature V2 envelope policy uses `algorithms.mode: "issuer"`; the issuer's first signature fixes the exact required algorithm set for every later signer.
+- [x] The V2 signing adapter requires an explicit signer allowlist containing complete public-key descriptors; per-license eligible-signer selection remains an issuer-service responsibility.
+- [x] Every selected algorithm component is required (AND semantics); no subset, OR, fallback, or silent downgrade can satisfy the policy.
+- [x] Issuer and recipient Majik Keys are checked for every required keypair before signing; missing keypairs fail without reducing the set.
 - [ ] MJKLIC `validity.expiresAt` is mapped exactly to signed Majik Signature `validUntil` on every required signature; if unset, `validUntil` is omitted and no signature expiry is applied.
 - [ ] Payload expiry and every signature record's `validUntil` must match; mismatch fails closed.
 - [ ] Every finalized license has a valid Majik Signature V2 envelope seal applied by the issuer after required acceptance is complete.
@@ -97,11 +97,11 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] `sealedBy` matches the independently trusted issuer signer; seal metadata alone is not accepted as identity proof.
 - [ ] Sealed envelopes reject further signature appends; amendments are new license IDs, not in-place edits.
 - [ ] Documentation states that the V2 seal is a hash-based integrity commitment, not physical write protection or a new digital signature.
-- [ ] Majik Signature is used through a narrow adapter; cryptographic primitives are not duplicated.
-- [ ] Majik Key is used through a narrow identity/key adapter; private key material never enters a license file.
+- [x] Majik Signature is used through a narrow adapter; cryptographic primitives are not duplicated.
+- [x] Majik Key is used through a narrow identity/key adapter; private key material never enters a license file.
 - [ ] `.mjklic` files contain no issuer or subject private keys, KEM/key-agreement secret keys, seeds, mnemonics, recovery phrases, passphrases, unlocked account exports, symmetric keys, or derived secrets.
 - [ ] Public-key descriptors embedded in a license are covered by the issuer signature; embedding a public key alone never establishes subject or issuer trust.
-- [ ] Majik Key private material is accessed through local key handles/providers and is never exported just to sign a challenge.
+- [x] Majik Key private material is accessed through local key handles/providers and is never exported just to sign a challenge.
 - [ ] Recipient-side local key generation is the recommended default; only the public key is sent to the issuer.
 - [x] Define the dedicated `issueWithGeneratedRecipientKey()` facade/port, `RecipientKeyProvisioningProvider`, `GeneratedRecipientKeyIssueResult`, and one-time recovery handle contracts; restrict the initial contract to one subject, acceptance mode none, and subjectProofPolicy omitted/none.
 - [x] Keep the returned mnemonic outside `MajikLicense`, `.mjklic`, generic issue results, adapter results, serializers, and activation receipts.

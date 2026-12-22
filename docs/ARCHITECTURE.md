@@ -262,6 +262,17 @@ A license may carry issuer metadata and public-key hints, but those values must 
 
 Majik Key and Majik Signature adapters should be the default first-party integration. Define narrow ports so future providers or externally managed key stores can integrate without changing the license schema.
 
+### Concrete first-party cryptographic adapters
+
+The first-party `MajikKeyProviderAdapter` and `MajikSignatureV2Adapter` implement the provider boundaries without putting key material in the license model.
+
+- `MajikKeyProviderAdapter` resolves an authenticated subject ID to a local `MajikKey`, publishes the complete configured public signing-key descriptors, checks the account fingerprint before local signing, and returns only raw signature components for detached proof requests. It never exports private-key bytes or recovery material.
+- `MajikSignatureV2Adapter` is bound to one local `MajikKey` for signing operations and to the deterministic-CBOR codec for finalization-statement canonicalization. It resolves algorithm support dynamically, creates the V2 issuer policy/allowlist, appends role-specific records over NUL-domain-prefixed inputs, applies/verifies the envelope seal, and signs the detached finalization statement.
+- A verification-only `MajikSignatureV2Adapter` can be constructed without a `MajikKey`. Its `verify()` method requires an expected public signer descriptor obtained from independent issuer trust or an issuer-authenticated subject binding. It compares that descriptor with the V2 policy allowlist before checking the selected record; it never treats a key copied from an untrusted signature record as trusted.
+- `verify()` checks one record at a time. Issuer and recipient records sign different canonical messages and domains; a verifier must independently verify the issuer payload record and each required recipient acceptance record.
+
+These adapters are cryptographic building blocks, not the complete issuer/recipient lifecycle. They do not resolve issuer trust, authenticate subject accounts, determine acceptance eligibility, run the issue/collect/finalize state machine, evaluate activation, or enforce revocation/entitlements. The envelope seal is a hash-based integrity commitment, not a new digital signature or physical write protection. See [first-party cryptographic adapters](CRYPTO_ADAPTERS.md).
+
 ### Issuer-controlled algorithm policy and signature expiration
 
 MajikLicense must use Majik Signature's live signature-handler registry as the source of truth for supported signature algorithms. Do not duplicate the algorithm list in MajikLicense. The default issuance profile is Majik Signature's Hybrid Standard (Ed25519 + ML-DSA-87). Issuers may explicitly select any non-empty set of supported signature-purpose algorithms available to their key and the installed SDK. Experimental algorithms require an explicit opt-in.

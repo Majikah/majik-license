@@ -1,0 +1,316 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MajikKey, type KeyId } from "@majikah/majik-key";
+import {
+  DEFAULT_SIGNATURE_ALGORITHMS,
+  MajikSignatureEnvelopeV2,
+  MajikSignatureRecordV2,
+  getSignatureAlgorithm,
+} from "@majikah/majik-signature";
+import { CborXDeterministicCodec, MJKLIC_V1_CBOR_OPTIONS } from "../../src/core/cbor/index.js";
+import {
+  MJKLIC_V1_ACCEPTANCE_DOMAIN,
+  MJKLIC_V1_FINALIZATION_DOMAIN,
+  MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+} from "../../src/protocol/v1/canonical.js";
+import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-provider-adapter.js";
+import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
+import type { SignerDescriptor } from "../../src/core/types/key.js";
+import type { MajikLicenseFinalizationStatementV1 } from "../../src/core/types/proofs.js";
+
+const passphrase = "majik-license-adapter-test-passphrase";
+const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
+
+let issuerKey: MajikKey;
+let recipientKey: MajikKey;
+let strangerKey: MajikKey;
+
+async function createKey(label: string): Promise<MajikKey> {
+  const mnemonic = await MajikKey.generateMnemonic(128, "en");
+  return MajikKey.create(mnemonic, passphrase, label);
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlToBytes(value: string): Uint8Array {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") +
+    "=".repeat((4 - (value.length % 4)) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function signerDescriptor(key: MajikKey, algorithms: readonly string[] = ALGORITHMS): SignerDescriptor {
+  return {
+    signerId: key.fingerprint,
+    keys: algorithms.map((algorithmId) => ({
+      keyId: algorithmId,
+      algorithmId,
+      encoding: "base64url",
+      publicKey: bytesToBase64Url(key.getPublicKey(algorithmId)),
+    })),
+  };
+}
+
+describe("concrete Majik crypto adapters", () => {
+  beforeAll(async () => {
+    issuerKey = await createKey("MJKLIC adapter issuer");
+    recipientKey = await createKey("MJKLIC adapter recipient");
+    strangerKey = await createKey("MJKLIC adapter stranger");
+  }, 120_000);
+
+  afterAll(() => {
+    issuerKey?.lock();
+    recipientKey?.lock();
+    strangerKey?.lock();
+  });
+
+  it("publishes only the configured public keys and signs local proof bytes without exporting secrets", async () => {
+    const provider = new MajikKeyProviderAdapter({
+      resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+    });
+    const [binding] = await provider.getSubjectKeyBindings("subject-001");
+
+    expect(binding?.fingerprint).toBe(recipientKey.fingerprint);
+    expect(binding?.keys.map((key) => key.algorithmId)).toEqual(ALGORITHMS);
+    expect(binding?.keys.every((key) => key.encoding === "base64url")).toBe(true);
+    expect(JSON.stringify(binding)).not.toMatch(/private|secret|mnemonic/i);
+
+    const message = new TextEncoder().encode("MJKLIC:SUBJECT-PROOF:V1\0challenge");
+    const keypair = recipientKey.getKeypair(ALGORITHMS[0]! as KeyId);
+    const secretBefore = Uint8Array.from(keypair.private);
+    const components = await provider.sign({
+      subjectId: "subject-001",
+      keyFingerprint: recipientKey.fingerprint,
+      message,
+      requiredAlgorithms: ALGORITHMS,
+      purpose: "subject-proof",
+    });
+
+    expect(components.map((component) => component.algorithmId)).toEqual(ALGORITHMS);
+    expect(Array.from(keypair.private)).toEqual(Array.from(secretBefore));
+    secretBefore.fill(0);
+    for (const component of components) {
+      const handler = getSignatureAlgorithm(component.algorithmId);
+      const publicKey = binding!.keys.find((key) => key.algorithmId === component.algorithmId)!;
+      expect(handler).toBeDefined();
+      await expect(handler!.verify({
+        message,
+        signature: base64UrlToBytes(component.signature),
+        publicKey: base64UrlToBytes(publicKey.publicKey),
+      })).resolves.toBe(true);
+    }
+  });
+
+  it("rejects key fingerprint substitution and incomplete local key availability", async () => {
+    const provider = new MajikKeyProviderAdapter({
+      resolveKey: () => recipientKey,
+    });
+
+    await expect(provider.sign({
+      subjectId: "subject-001",
+      keyFingerprint: issuerKey.fingerprint,
+      message: new Uint8Array([1]),
+      requiredAlgorithms: ALGORITHMS,
+      purpose: "recipient-acceptance",
+    })).rejects.toThrow(/fingerprint/i);
+
+    const missingProvider = new MajikKeyProviderAdapter({
+      resolveKey: () => undefined,
+    });
+    await expect(missingProvider.getSubjectKeyBindings("subject-unknown"))
+      .rejects.toThrow(/no local MajikKey/i);
+  });
+
+  it("creates a V2 issuer policy, appends a purpose-specific recipient record, and verifies each record separately", async () => {
+    const cbor = new CborXDeterministicCodec();
+    const issuer = new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor });
+    const recipient = new MajikSignatureV2Adapter({ signingKey: recipientKey, cbor });
+    const verifier = new MajikSignatureV2Adapter({ cbor });
+    const allowlist = [signerDescriptor(issuerKey), signerDescriptor(recipientKey)];
+    const issuerPayload = new TextEncoder().encode("canonical-license-payload");
+    const issued = await issuer.sign({
+      payload: issuerPayload,
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      signerAllowlist: allowlist,
+    });
+
+    const parsedIssued = MajikSignatureEnvelopeV2.fromJSON(issued);
+    expect(parsedIssued.policy?.algorithms).toEqual({ mode: "issuer" });
+    const policy = parsedIssued.policy;
+    expect(policy?.signers.mode).toBe("allowlist");
+    expect(policy?.signers.mode === "allowlist"
+      ? policy.signers.allowedSigners.map((signer) => signer.signerId).sort()
+      : []).toEqual([issuerKey.fingerprint, recipientKey.fingerprint].sort());
+
+    const acceptedAt = "2026-12-22T10:00:00.000Z";
+    const acceptanceStatement = {
+      protocolVersion: 1,
+      payloadSchemaVersion: 1,
+      containerVersion: 1,
+      purpose: "accept-license",
+      licenseId: "license-adapter-test",
+      issuerId: "publisher.example",
+      issuerKeyId: "issuer-key-1",
+      payloadDigest: { algorithm: "sha-256", value: "a".repeat(64) },
+      audience: ["com.publisher.desktop"],
+      subjectId: "subject-001",
+      subjectKeyFingerprint: recipientKey.fingerprint,
+      requiredAlgorithms: ALGORITHMS,
+      acceptedAt,
+    };
+    const acceptanceBytes = cbor.encode(
+      acceptanceStatement as never,
+      MJKLIC_V1_CBOR_OPTIONS,
+    );
+    await expect(recipient.appendSignature(issued, {
+      payload: issuerPayload,
+      domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
+      requiredAlgorithms: [ALGORITHMS[0]!],
+      signerAllowlist: allowlist,
+    })).rejects.toThrow();
+
+    const pendingResponse = await recipient.appendSignature(issued, {
+      payload: acceptanceBytes,
+      domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      signerAllowlist: allowlist,
+      timestamp: acceptedAt,
+    });
+
+    await expect(verifier.verify({
+      envelope: pendingResponse,
+      payload: issuerPayload,
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      expectedSigner: signerDescriptor(issuerKey),
+    })).resolves.toBe(true);
+
+    await expect(verifier.verify({
+      envelope: pendingResponse,
+      payload: acceptanceBytes,
+      domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      expectedSigner: signerDescriptor(recipientKey),
+      expectedTimestamp: acceptedAt,
+    })).resolves.toBe(true);
+
+    await expect(recipient.verify({
+      envelope: pendingResponse,
+      payload: acceptanceBytes,
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      expectedSigner: signerDescriptor(recipientKey),
+      expectedTimestamp: acceptedAt,
+    })).resolves.toBe(false);
+
+    await expect(recipient.verify({
+      envelope: pendingResponse,
+      payload: acceptanceBytes,
+      domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      expectedSigner: signerDescriptor(strangerKey),
+      expectedTimestamp: acceptedAt,
+    })).resolves.toBe(false);
+
+    const sealed = await issuer.seal(pendingResponse, issuerKey.fingerprint);
+    await expect(issuer.verifySeal(sealed.envelope)).resolves.toBe(true);
+    await expect(recipient.appendSignature(sealed.envelope, {
+      payload: acceptanceBytes,
+      domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      signerAllowlist: allowlist,
+      timestamp: acceptedAt,
+    })).rejects.toThrow(/sealed/i);
+  });
+
+  it("supports an issuer-selected non-default signature profile", async () => {
+    const cbor = new CborXDeterministicCodec();
+    const algorithms = ["classic:ed25519"];
+    const issuer = new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor });
+    const verifier = new MajikSignatureV2Adapter({ cbor });
+    const allowlist = [signerDescriptor(issuerKey, algorithms)];
+    const payload = new TextEncoder().encode("single-algorithm-license-payload");
+
+    const envelope = await issuer.sign({
+      payload,
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: algorithms,
+      signerAllowlist: allowlist,
+    });
+
+    await expect(verifier.verify({
+      envelope,
+      payload,
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: algorithms,
+      expectedSigner: signerDescriptor(issuerKey, algorithms),
+    })).resolves.toBe(true);
+  });
+
+  it("signs the detached finalization statement with the exact selected algorithm set", async () => {
+    const cbor = new CborXDeterministicCodec();
+    const issuer = new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor });
+    const statement: MajikLicenseFinalizationStatementV1 = {
+      protocolVersion: 1,
+      payloadSchemaVersion: 1,
+      containerVersion: 1,
+      licenseId: "license-finalization-test",
+      issuerId: "publisher.example",
+      payloadDigest: { algorithm: "sha-256", value: "1".repeat(64) },
+      sealedEnvelopeDigest: { algorithm: "sha-256", value: "2".repeat(64) },
+      sealHash: { algorithm: "sha-256", value: "3".repeat(64) },
+      sealTimestamp: "2026-12-22T10:01:00.000Z",
+      sealedBy: issuerKey.fingerprint,
+      requiredAlgorithms: ALGORITHMS,
+      finalizedAt: "2026-12-22T10:02:00.000Z",
+    };
+
+    const json = await issuer.signFinalization(statement, ALGORITHMS);
+    const record = MajikSignatureRecordV2.fromJSON(json as never);
+    const statementBytes = cbor.encode(statement as never, MJKLIC_V1_CBOR_OPTIONS);
+    const domain = new TextEncoder().encode(MJKLIC_V1_FINALIZATION_DOMAIN);
+    const message = new Uint8Array(domain.byteLength + statementBytes.byteLength);
+    message.set(domain);
+    message.set(statementBytes, domain.byteLength);
+
+    const expectedSigner = MajikSignatureRecordV2.expectedSignerFromKey(
+      issuerKey,
+      ALGORITHMS,
+    );
+    const verification = await MajikSignatureRecordV2.verify(
+      message,
+      record,
+      expectedSigner,
+      { requiredAlgorithms: ALGORITHMS },
+    );
+    expect(verification.valid).toBe(true);
+    expect(record.toJSON().timestamp).toBe(statement.finalizedAt);
+  });
+
+  it("requires explicit experimental-algorithm opt-in and refuses an unlisted signer", async () => {
+    const cbor = new CborXDeterministicCodec();
+    const issuer = new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor });
+    expect(() => issuer.resolveAlgorithms({
+      requested: ["pq:falcon-512"],
+    })).toThrow(/experimental/i);
+
+    const allowlist = [signerDescriptor(issuerKey)];
+    const envelope = await issuer.sign({
+      payload: new Uint8Array([1, 2, 3]),
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      signerAllowlist: allowlist,
+    });
+    const stranger = new MajikSignatureV2Adapter({ signingKey: strangerKey, cbor });
+    await expect(stranger.appendSignature(envelope, {
+      payload: new Uint8Array([4]),
+      domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      signerAllowlist: [...allowlist, signerDescriptor(strangerKey)],
+    })).rejects.toThrow();
+  });
+});

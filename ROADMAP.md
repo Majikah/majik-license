@@ -89,14 +89,16 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 **Goal:** create issuer-authenticated license grants using Majik cryptographic adapters.
 
-- [ ] Implement Majik Signature adapter.
-- [ ] Implement Majik Key identity adapter.
+**Adapter status:** The concrete first-party adapters are implemented in this batch. Trusted issuer/descriptor resolution and the issuer/recipient service lifecycle remain open; full local validation is still required. See [first-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md).
+
+- [x] Implement the concrete Majik Signature V2 adapter, including issuer policy creation, role-specific record append/verify, envelope sealing, and finalization-statement signing.
+- [x] Implement the concrete Majik Key provider adapter for public subject key bindings and local raw proof signatures.
 - [ ] Implement issuer descriptor and trusted-key resolution interfaces.
 - [ ] Implement issuer signing and mandatory issuer proof.
-- [ ] Resolve issuer-selected algorithms from the installed Majik Signature registry; default to Hybrid Standard and require explicit opt-in for experimental algorithms.
-- [ ] Establish the V2 envelope policy with `algorithms.mode: "issuer"`; bind the exact algorithm set chosen by the issuer's first signature.
-- [ ] Establish an explicit V2 signer allowlist for every license: issuer only for acceptance `none`, otherwise issuer plus the exact eligible subject key descriptors.
-- [ ] Require every selected algorithm component for issuer and recipient signatures; fail when any required Majik Key keypair is unavailable.
+- [x] Resolve issuer-selected algorithms from the installed Majik Signature registry; default to Hybrid Standard and require explicit opt-in for experimental algorithms.
+- [x] Establish the V2 envelope policy with `algorithms.mode: "issuer"`; bind the exact algorithm set chosen by the issuer's first signature.
+- [x] Provide explicit V2 signer allowlists using complete public-key descriptors; higher-level lifecycle orchestration must still construct the eligible set for each license.
+- [x] Require every selected algorithm component for issuer and recipient signatures; fail when any required Majik Key keypair is unavailable.
 - [ ] Map license `validity.expiresAt` to the signed `validUntil` field on every required signature; omit it when no expiration is configured.
 - [ ] Implement authenticated subject enrollment and nonce-based proof of possession before issuing any key-bound license.
 - [ ] Implement opt-in `issueWithGeneratedRecipientKey()` with a dedicated sensitive result containing the finalized license, exact public key binding, and separate one-time recipient recovery material; keep standard `issue()` and all adapters secret-free, preserve all draft claims, and dispose recovery material if any post-generation issuance stage fails.
