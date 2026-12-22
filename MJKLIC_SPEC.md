@@ -6,7 +6,7 @@
 **Proposed current protocol:** MJKLIC V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 2 strict serialization and V1 root/factory/model/container integration are implemented. Phase 3 includes concrete Majik Key/Majik Signature V2 adapters and issuer/recipient-side V1 `issue`, `accept`, `collectAcceptance`, `finalize`, and restricted generated-recipient-key orchestration. Recipient acceptance consumes an injected IssuerTrustProvider; a concrete application trust store, provisioning provider/delivery, CLI lifecycle handlers, and full verification remain open; local validation is required and the specification is still under development.
+**Status:** Phase 2 strict JSON/deterministic-CBOR serialization and V1 root/factory/model/container integration are implemented. Phase 3 includes concrete Majik Key/Majik Signature V2 adapters and issuer/recipient-side V1 `issue`, `accept`, `collectAcceptance`, `finalize`, and restricted generated-recipient-key orchestration. Phase 4 includes the concrete V1 license verifier, finalization/seal/attestation verification, direct-trust activation-receipt verification, durable activation-state provider contracts, freshness-bounded revocation checks, and trusted critical-extension evaluation. Production trust stores and database providers, issuer delegation, authenticated enrollment/session/device proofs, offline leases, and secure provisioning delivery remain host/release work. Local validation is required; this specification remains a design draft.
 
 ## 1. Purpose and scope
 
@@ -88,7 +88,7 @@ The seal is an integrity commitment over the current signature-envelope state; i
 
 ## 4. Proposed payload schema
 
-The Phase 1 TypeScript scaffold defines the following normalized V1 payload shape. It is the logical data model used by the validators and public API. The Phase 2 wire mapper converts only schema-defined binary fields to CBOR byte strings.
+The V1 TypeScript model defines the following normalized payload shape. It is the logical data model used by validators and the public API. The wire mapper converts only schema-defined binary fields to CBOR byte strings.
 
 ```typescript
 interface MajikLicensePayloadV1 {
@@ -276,7 +276,7 @@ Activation policy is independent of recipient acceptance, subject key binding, s
 
 An activation receipt MUST be a separate issuer- or delegated-activation-authority-signed artifact. It MUST bind the exact finalized license digest, license ID, issuer, subject, activation authority, the full public SubjectKeyBinding attested during activation, its key fingerprint, exact required signature-algorithm set, unique activation/challenge IDs, and activation time; it MAY additionally bind a device key, explicit receipt expiry, seat reference, and activation scope. If the license already embeds a subject binding, the receipt binding MUST exactly match it. If no binding exists in the immutable license, the signed receipt carries the activation-time public key bytes and attests publisher-authenticated enrollment without modifying the license. The verifier MUST resolve the receipt signer from independent trust or an issuer-authorized delegation. The receipt MUST NOT mutate the finalized license or be inserted into the .mjklic proof bundle.
 
-The Phase 1 normalized receipt data model is:
+The normalized V1 detached receipt data model is:
 
 ~~~typescript
 interface ActivationReceiptV1 {
@@ -307,7 +307,7 @@ interface ActivationReceiptV1 {
 }
 ~~~
 
-The receipt type and verifier port are Phase 1 contracts. Canonical signing bytes/domain separation, the exact Majik Signature record mapping, trust/delegation resolution, replay persistence, and activation-service behavior remain Phase 4/5 implementation gates.
+The V1 implementation provides canonical deterministic-CBOR statement encoding and domain separation, exact Majik Signature V2 detached-record verification, independent directly trusted activation-authority resolution, and exact license/issuer/subject/pre-enrolled key binding. The verifier consumes one-time activation challenges through `ActivationStateProvider`; that provider's durable storage and atomic seat-policy implementation remain host responsibilities. Issuer-delegated authorities, authenticated first-time enrollment, transfer/reactivation, and offline leases remain deferred.
 
 A required activation MUST be verified before the runtime grants entitlements. A locally toggled status, an unsigned receipt, or a recipient self-signature without issuer-authorized activation is not sufficient. When activation mode is none and the issuer also configures no subject/session/device proof, the license has bearer semantics: possession of a copy may be sufficient for use. A public-key descriptor alone does not prevent copying or transfer. Online activation authorities MUST enforce replay, seat, device-count, transfer, and reactivation rules with server-side state. Offline activation can use a pre-issued signed artifact, but cannot promise global one-time use or current seat/revocation status without trusted online state.
 
