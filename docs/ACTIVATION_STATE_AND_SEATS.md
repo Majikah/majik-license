@@ -20,7 +20,7 @@ The SDK defines the provider contract; it does not ship a database-specific prov
 
 ## Provider contract
 
-The public types are exported from the package root and `majik-license/activation`:
+The public types are exported from the package root:
 
 - `ActivationChallengeRequest`
 - `ActivationChallengeV1`
