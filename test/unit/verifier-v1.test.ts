@@ -978,6 +978,89 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(issuerRecordObject["signerId"]).toBe(issuerKey.fingerprint);
   });
 
+  it("rejects raw signature corruption, stripped acceptance, duplicate signers, and unexpected recipients", async () => {
+    const license = await issueAcceptedLicense("license-verifier-recipient-record-tampering");
+    const { provider } = trustProvider();
+    const verifier = createVerifier(provider);
+    const envelope = license.document.proofs.signatureEnvelope;
+    const records = asJsonArray(envelope["signatures"], "signatureEnvelope.signatures");
+    const recipientRecord = records.find((record) =>
+      asJsonObject(record, "signature record")["signerId"] === recipientKey.fingerprint,
+    );
+    if (!recipientRecord) throw new Error("Expected recipient signature record");
+
+    const issuerSignatureTampered = withEnvelope(license, (value) =>
+      corruptSignatureComponent(value, issuerKey.fingerprint),
+    );
+    const issuerSignatureResult = await verifier.verifyDetailed(issuerSignatureTampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(issuerSignatureResult.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
+
+    const recipientSignatureTampered = withEnvelope(license, (value) =>
+      corruptSignatureComponent(value, recipientKey.fingerprint),
+    );
+    const recipientSignatureResult = await verifier.verifyDetailed(recipientSignatureTampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(recipientSignatureResult.issues.map((issue) => issue.code)).toContain("ACCEPTANCE_SIGNATURE_INVALID");
+
+    const variants: Array<{
+      readonly name: string;
+      readonly envelope: MajikSignatureEnvelopeV2Data;
+      readonly expectedCode: string;
+    }> = [
+      {
+        name: "stripped recipient record",
+        envelope: {
+          ...envelope,
+          signatures: records.filter((record) =>
+            asJsonObject(record, "signature record")["signerId"] !== recipientKey.fingerprint,
+          ),
+        },
+        expectedCode: "ACCEPTANCE_POLICY_NOT_MET",
+      },
+      {
+        name: "duplicated recipient record",
+        envelope: { ...envelope, signatures: [...records, recipientRecord] },
+        expectedCode: "RECIPIENT_SIGNER_UNEXPECTED",
+      },
+      {
+        name: "unlisted recipient signer",
+        envelope: updateSignatureRecords(envelope, (record) =>
+          record["signerId"] === recipientKey.fingerprint
+            ? { ...record, signerId: "unlisted-recipient-fingerprint" }
+            : record,
+        ),
+        expectedCode: "RECIPIENT_SIGNER_UNEXPECTED",
+      },
+      {
+        name: "recipient record presented as issuer",
+        envelope: updateSignatureRecords(envelope, (record) =>
+          record["signerId"] === recipientKey.fingerprint
+            ? { ...record, signerId: issuerKey.fingerprint }
+            : record,
+        ),
+        expectedCode: "ISSUER_SIGNATURE_COUNT",
+      },
+    ];
+
+    for (const variant of variants) {
+      const result = await verifier.verifyDetailed(withEnvelope(license, () => variant.envelope), {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: new Date().toISOString(),
+      });
+      expect(result.valid, variant.name).toBe(false);
+      expect(result.usable, variant.name).toBe(false);
+      expect(result.issues.map((issue) => issue.code), variant.name).toContain(variant.expectedCode);
+    }
+  });
+
   it("verifies every recipient acceptance statement before honoring the signed all policy", async () => {
     const keyProvider = new MajikKeyProviderAdapter({
       resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
