@@ -846,6 +846,8 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
         case "max-devices":
           if (options.deviceCount === undefined) {
             addIssue("constraints", "DEVICE_COUNT_REQUIRED", "The max-devices constraint requires a verified device count.");
+          } else if (!Number.isSafeInteger(options.deviceCount) || options.deviceCount < 0) {
+            addIssue("constraints", "DEVICE_COUNT_INVALID", "Device count must be a non-negative safe integer.");
           } else if (options.deviceCount > constraint.maximum) {
             addIssue("constraints", "MAX_DEVICES_EXCEEDED", "The license device-count constraint has been exceeded.");
           }
