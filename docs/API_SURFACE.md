@@ -1,6 +1,6 @@
 # MajikLicense API Surface
 
-**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and issuer/recipient V1 lifecycle services are implemented; Phase 4 now includes the concrete V1 verifier, provider-backed `verify` / `entitlements` CLI handlers, and a concrete detached activation-receipt verifier that requires an `ActivationStateProvider` for challenge consumption and seat-state enforcement. Local validation is pending. Issuer and activation-authority trust are resolved independently from license and receipt contents. The host supplies the durable transactional store and authoritative seat configuration; issuer delegation, first-time enrollment, online device/session proofs, and full revocation/clock policy remain open.
+**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and issuer/recipient V1 lifecycle services are implemented; Phase 4 now includes the concrete V1 verifier, provider-backed `verify` / `entitlements` CLI handlers, and a concrete detached activation-receipt verifier that requires an `ActivationStateProvider` for challenge consumption and seat-state enforcement. Local validation is pending. Issuer and activation-authority trust are resolved independently from license and receipt contents. The host supplies the durable transactional store and authoritative seat configuration. Revocation responses are bound to the signed reference and checked for freshness (five-minute default, configurable up to 24 hours); the host still owns the authenticated revocation source and any offline policy. Issuer delegation, first-time enrollment, and online device/session proofs remain open.
 
 ## Package entrypoints
 
@@ -27,7 +27,7 @@ Package executable aliases are `mjklic` and `majik-license`.
 | `MajikLicenseRecipient` | `accept` facade for recipient-side acceptance | Requires the authenticated subject, exact application audience, and local key capability |
 | `MajikLicenseRecipientV1Service` | Concrete V1 recipient lifecycle port | Resolves independent issuer trust, verifies issuer and prior recipient records, matches the local acceptance binding, and appends one purpose-specific acceptance signature |
 | `MajikLicenseVerifier` | Detailed, boolean and throwing verification facade | Pending `MajikLicenseDocumentV1` instances are rejected unconditionally |
-| `MajikLicenseVerifierV1Service` | Concrete V1 verification port | Resolves issuer trust independently; verifies issuer/recipient signatures, algorithm policy, seal, finalization attestation, validity, context, and injected activation/revocation checks; unsupported custom/device policies fail closed |
+| `MajikLicenseVerifierV1Service` | Concrete V1 verification port | Resolves issuer trust independently; verifies issuer/recipient signatures, algorithm policy, seal, finalization attestation, validity, context, stateful activation, freshness-bounded revocation status, and critical-extension support; unsupported device policies fail closed |
 | `MajikLicenseActivationReceiptVerifierV1` | Concrete detached activation receipt verifier | Resolves authority keys independently, verifies the canonical statement and exact bindings/signature, then requires atomic challenge consumption and seat activation through `ActivationStateProvider`; fails closed on replay or state-provider failure |
 | `MajikLicenseRuntime` | Verifier-backed entitlement checks and protected callback wrapper | Defense in depth only; not a DRM guarantee |
 | `MajikLicenseProtocolDispatcher` | Resolves one protocol/schema/container handler tuple | Unknown versions fail closed; no fallback |
@@ -120,17 +120,17 @@ The `src/core/types/` module exports the normalized domain model:
 - Recipient acceptance, signed activation policy (`none` / `required`), and subject proof-of-possession policies.
 - `LicenseActivationPolicyV1` is required in every V1 payload; `SubjectProofPolicy` is limited to `none`, `enrollment`, or `session`.
 - `LicenseActivationPolicyV1`, detached `ActivationReceiptV1`, `ActivationStatus`, and `ActivationReceiptVerifier` are public contracts. `MajikLicenseActivationReceiptVerifierV1` verifies the domain-separated canonical receipt statement against independently trusted activation-authority keys, binds it to the exact finalized license digest, issuer, pre-enrolled subject key, and validity window, then consumes the matching challenge through `ActivationStateProvider`. The state provider atomically reserves/commits service-configured seats and treats only the exact same still-active receipt as an idempotent repeat. `VerificationResult` distinguishes cryptographic `valid`, structural `finalized`, `activationStatus`, and entitlement `usable`. The host must supply durable shared persistence; issuer delegation and first-time enrollment remain open.
-- `GeneratedRecipientKeyIssueResult`, `OneTimeRecipientProvisioningMaterial`, and `RecipientKeyProvisioningProvider` are scaffolded public contracts. Concrete key generation remains Phase 3 work.
+- `GeneratedRecipientKeyIssueResult`, `OneTimeRecipientProvisioningMaterial`, and `RecipientKeyProvisioningProvider` define the explicit key-provisioning contract. The issuer orchestration and sensitive result lifecycle are implemented; the concrete secure key-generation provider, versioned recovery profile, and authenticated delivery remain host/provider work.
 - Device binding, revocation reference/status and signed supersession/revocation relationship types.
 - Namespaced extensions and `LicensePayloadV1`.
 - Signature-envelope, recipient-acceptance and finalization-attestation types.
 - Versioned MJKLIC document, serialization/factory/issue/verification options, and detailed verification results.
 
-The Phase 1 validator enforces an explicit activation policy (`none` / `required`) in each V1 payload, separate from subject proof policy, as well as unique subjects/audiences/key IDs/algorithm IDs/fingerprints, acceptance-key eligibility, threshold bounds, strict validity timestamps, safe-integer metadata, bounded nesting/strings/nodes, and rejection of unknown fields and secret-bearing document field names. The runtime facade gates entitlement helpers on `VerificationResult.usable`, not only `valid`. License-scoped and subject-scoped grants are resolved as an additive union for a subject; duplicate names within a scope or across license/subject scopes are rejected. V1 does not apply overrides or deep merges.
+The document validator enforces the configured maximum V2 signature-record count (including the mandatory issuer record) before cryptographic verification. The Phase 1 validator enforces an explicit activation policy (`none` / `required`) in each V1 payload, separate from subject proof policy, as well as unique subjects/audiences/key IDs/algorithm IDs/fingerprints, acceptance-key eligibility, threshold bounds, strict validity timestamps, safe-integer metadata, bounded nesting/strings/nodes, and rejection of unknown fields and secret-bearing document field names. The runtime facade gates entitlement helpers on `VerificationResult.usable`, not only `valid`. License-scoped and subject-scoped grants are resolved as an additive union for a subject; duplicate names within a scope or across license/subject scopes are rejected. V1 does not apply overrides or deep merges.
 
 ## Dependency ports
 
-The scaffold deliberately separates domain operations from concrete cryptographic and external services. Phase 1 includes the V1 activation-policy validator, detached activation-receipt/activation-verifier contracts, activation lifecycle result fields, and generated-key issuance/provider/result contracts. Concrete receipt signature/trust verification and recipient-key generation remain later-phase implementations.
+The SDK separates domain operations from concrete cryptographic and external services. Phase 1 defined the activation-policy, detached receipt, activation-state, and generated-recipient-key provisioning contracts. Phase 4 now implements direct-trust receipt signature verification, exact license/subject/key binding, durable-state consumption, replay outcomes, revocation freshness enforcement, and trusted critical-extension evaluation. The production activation database, secure recipient-key generation/delivery, issuer delegation, and enrollment/session/device proof providers remain host/application work.
 
 | Port | Location | Responsibility |
 |---|---|---|
@@ -142,6 +142,8 @@ The scaffold deliberately separates domain operations from concrete cryptographi
 | `ActivationAuthorityTrustProvider` | `activation` | Resolve independently trusted activation-authority public keys and optional issuer scoping |
 | `ActivationReceiptVerifier` | `activation` | Verify detached receipt signature, authority trust, exact license/subject/key binding, validity, and state-provider consumption result |
 | `ActivationStateProvider` | `activation` | Issue bound one-time challenges, reserve seats, atomically consume challenges, enforce configured seat limits, and return idempotent/replay outcomes; production persistence is host supplied |
+| `RevocationProvider` | `core/types/revocation` | Resolve a status for the signed revocation reference; verifier checks reference/license/issuer binding, status age (five-minute default, maximum 24 hours), and status expiry |
+| `CriticalExtensionEvaluator` | `core/types/extensions` | Declare namespace support and evaluate the exact signed critical extension value in verifier-derived context; required for every critical extension |
 | `MajikSignatureAdapter` | `adapters/majik-signature` | Resolve registered algorithms, sign/append/verify, seal, and sign finalization statements |
 | `MajikSignatureV2Adapter` | `adapters/majik-signature` | Concrete Majik Signature V2 implementation; verification-only instances need only trusted public descriptors and the CBOR codec |
 | `MajikLicenseIssuerPort` | `issuer` | Issue, provision recipient key for dedicated issuance, verify/merge recipient responses, and finalize |
@@ -198,6 +200,12 @@ src/
 
 The public root entry exports the classes, types, errors, validators, CBOR and protocol contracts, MJKLIC format, factory, service facades, runtime, activation/device/revocation ports, provisioning contracts, and Majik adapters. The CLI is exported through its dedicated subpath so importing the main SDK does not execute Commander.
 
+## Revocation freshness and critical extensions
+
+`VerificationOptions.maximumRevocationStatusAgeSeconds` defaults to five minutes and is capped at 24 hours. A returned status must match the signed `revocationId`, license ID, and issuer ID; its `checkedAt` must not be in the future or older than the configured maximum age; its `expiresAt` must be later than both `checkedAt` and the verifier's current time. Revoked, unknown, stale, mismatched, or unavailable status fails closed. The `RevocationProvider` is trusted host infrastructure; the SDK does not implement a signed revocation-list transport or an offline grace lease.
+
+Unknown non-critical extensions may be ignored. A critical extension requires a trusted `CriticalExtensionEvaluator` injected when constructing `MajikLicenseVerifierV1Service`. The evaluator must both report support for the namespace and evaluate the exact extension value in the authenticated license/issuer/subject/time context. A namespace allowlist alone is insufficient; missing evaluators, unsupported namespaces, exceptions, malformed results, and policy failures all fail closed.
+
 ## Phase boundaries
 
 | Phase | Responsibility |
@@ -205,6 +213,6 @@ The public root entry exports the classes, types, errors, validators, CBOR and p
 | Phase 1 | Types, models, validators, activation policy/receipt/status contracts, dedicated recipient-key provisioning/issuer-result contracts, service/adapter ports, lifecycle result types, source layout, Commander command contracts, initial Vitest suites |
 | Phase 2 | Strict deterministic-CBOR and duplicate-aware JSON codecs, V1 wire mapping/canonicalization, root/factory/model/container integration, round-trip tests, independent RFC 8949 examples, secret-bearing input rejection, and structural CLI `inspect` are implemented; local validation remains required |
 | Phase 3 | Crypto adapters, concrete issuer/recipient V1 lifecycle services, and provider-backed `issue` / `accept` / `collect` / `finalize` CLI handlers are implemented. Concrete application trust storage, authenticated enrollment, and generated-key provider/delivery remain |
-| Phase 4 | Complete verifier, trust resolution, expiry, seal/attestation validation, detached activation receipt trust/verification, revocation and entitlement enforcement |
+| Phase 4 | Concrete V1 verifier, independent issuer/activation-authority trust, expiry, seal/finalization-attestation validation, stateful activation receipt verification, replay/seat-state contracts, freshness-bounded revocation checks, critical-extension evaluation, and runtime entitlement enforcement are implemented. Local validation is still required; production persistence and delegated trust remain host/follow-on work |
 | Phase 5 onward | Reference activation service and publisher app integration, device proof, adversarial hardening, release readiness |
 

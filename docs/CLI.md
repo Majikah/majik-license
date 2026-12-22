@@ -76,6 +76,8 @@ import {
   loadIssuerTrustProvider,
   loadActivationAuthorityTrustProvider,
   loadActivationStateProvider,
+  loadRevocationProvider,
+  loadCriticalExtensionEvaluator,
 } from "./secure-local-key-runtime.js";
 
 const cbor = new CborXDeterministicCodec();
@@ -109,6 +111,8 @@ export function createMajikLicenseCliHandlers() {
         cbor,
         signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
         issuerTrustProvider: await loadIssuerTrustProvider(trustStorePath),
+        revocationProvider: await loadRevocationProvider(trustStorePath),
+        criticalExtensionEvaluator: await loadCriticalExtensionEvaluator(),
         activationReceiptVerifier: new MajikLicenseActivationReceiptVerifierV1({
           cbor,
           signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
@@ -152,6 +156,8 @@ mjklic verify ./final.mjklic --trust-store ./publisher-trust.json --audience com
 - Load the state provider from a durable shared store. Its `issueChallenge()` operation must create an unpredictable, bound, single-use challenge and reserve a seat atomically; `consumeChallenge()` must atomically bind the receipt, consume the challenge, and commit that reservation. Do not use a process-local `Set`, cache, or mutex as production replay protection.
 - Seat limits are loaded from trusted publisher/activation-service configuration, not from receipt fields. The provider returns an opaque `seatReference` and `activationScope` for the authority to include in the signed receipt. Expired unconsumed reservations must be reclaimed.
 - The concrete verifier currently requires a pre-enrolled subject key binding in the finalized license. A receipt carrying `deviceKeyFingerprint` also requires a trusted device fingerprint in programmatic `VerificationOptions`; the current CLI does not collect that device context.
+- Revocation-enabled licenses also require a host-loaded `RevocationProvider`. The verifier binds the returned status to the exact revocation reference/license/issuer, defaults to a five-minute maximum status age, caps configured age at 24 hours, and rejects stale, future-dated, expired, revoked, unknown, or mismatched statuses.
+- Critical extensions require the host provider module to inject a trusted `CriticalExtensionEvaluator`. It must evaluate each exact signed extension value; a namespace allowlist is not sufficient. Without an evaluator, critical extensions fail closed.
 - Issuer-delegated activation-authority chains, authenticated first-time enrollment, transfer/reactivation, and bounded offline policy remain future work.
 
 ## Output and exit behavior
@@ -173,6 +179,7 @@ mjklic verify ./final.mjklic --trust-store ./publisher-trust.json --audience com
 - A provider module is executable code with the CLI process's permissions. Configure only a module that the operator trusts.
 - Never put private keys, raw key bytes, seeds, mnemonics, passphrases, recovery phrases, or unlocked key exports in shell history, process arguments, CLI output, logs, URLs, or analytics.
 - The issuer must explicitly select `activationPolicy: { mode: "none" }` or `activationPolicy: { mode: "required" }`. A required activation receipt is detached, bound to the exact finalized license bytes and authenticated subject, and must be checked by the host-provided activation verifier before `usable` becomes true.
+- A license with a revocation reference requires a host-provided, independently trusted `RevocationProvider`; status evidence has a five-minute default maximum age and a 24-hour hard cap.
 - Email notifications may contain a one-time claim link, never the plaintext recipient mnemonic.
 - Inspection must clearly mark parsed data as untrusted until verification succeeds.
 - No command may claim activation, validity, or successful verification unless the corresponding service operation has actually completed.

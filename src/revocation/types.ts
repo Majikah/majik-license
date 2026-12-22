@@ -1,13 +1,15 @@
-import type { RevocationProvider, RevocationReference, RevocationStatus } from "../core/types/revocation.js";
+import type {
+  RevocationCheckContext,
+  RevocationReference,
+  RevocationStatus,
+} from "../core/types/revocation.js";
 
-export interface RevocationCheckRequest {
-  readonly licenseId: string;
-  readonly issuerId: string;
+/** Request shape for host revocation checkers, including the verifier's freshness policy. */
+export interface RevocationCheckRequest extends RevocationCheckContext {
   readonly reference: RevocationReference;
-  readonly now: string;
-  readonly maximumStatusAgeSeconds: number;
 }
 
+/** Optional host abstraction that can be adapted to the core RevocationProvider port. */
 export interface RevocationChecker {
   check(request: RevocationCheckRequest): Promise<RevocationStatus>;
 }

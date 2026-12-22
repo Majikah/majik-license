@@ -6,7 +6,7 @@
 **Proposed current protocol:** MJKLIC V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 2 strict serialization and V1 root/factory/model/container integration are implemented. Phase 3 includes concrete Majik Key/Majik Signature V2 adapters and issuer/recipient-side V1 `issue`, `accept`, `collectAcceptance`, `finalize`, and restricted generated-recipient-key orchestration. Recipient acceptance consumes an injected IssuerTrustProvider; a concrete application trust store, provisioning provider/delivery, CLI lifecycle handlers, and full verification remain open; local validation is required and the specification is still under development.
+**Status:** Phase 2 strict JSON/deterministic-CBOR serialization and V1 root/factory/model/container integration are implemented. Phase 3 includes concrete Majik Key/Majik Signature V2 adapters and issuer/recipient-side V1 `issue`, `accept`, `collectAcceptance`, `finalize`, and restricted generated-recipient-key orchestration. Phase 4 includes the concrete V1 license verifier, finalization/seal/attestation verification, direct-trust activation-receipt verification, durable activation-state provider contracts, freshness-bounded revocation checks, and trusted critical-extension evaluation. Production trust stores and database providers, issuer delegation, authenticated enrollment/session/device proofs, offline leases, and secure provisioning delivery remain host/release work. Local validation is required; this specification remains a design draft.
 
 ## 1. Purpose and scope
 
@@ -88,7 +88,7 @@ The seal is an integrity commitment over the current signature-envelope state; i
 
 ## 4. Proposed payload schema
 
-The Phase 1 TypeScript scaffold defines the following normalized V1 payload shape. It is the logical data model used by the validators and public API. The Phase 2 wire mapper converts only schema-defined binary fields to CBOR byte strings.
+The V1 TypeScript model defines the following normalized payload shape. It is the logical data model used by validators and the public API. The wire mapper converts only schema-defined binary fields to CBOR byte strings.
 
 ```typescript
 interface MajikLicensePayloadV1 {
@@ -274,9 +274,9 @@ MJKLIC V1 MUST include an explicit, issuer-signed activationPolicy in the payloa
 
 Activation policy is independent of recipient acceptance, subject key binding, session proof, and device binding. In particular, acceptancePolicy: { mode: "none" } permits issuer-only finalization without recipient co-signature, but it does not override activationPolicy: { mode: "required" }. Conversely, disabling activation does not disable a separately configured session proof or device requirement.
 
-An activation receipt MUST be a separate issuer- or delegated-activation-authority-signed artifact. It MUST bind the exact finalized license digest, license ID, issuer, subject, activation authority, the full public SubjectKeyBinding attested during activation, its key fingerprint, exact required signature-algorithm set, unique activation/challenge IDs, and activation time; it MAY additionally bind a device key, explicit receipt expiry, seat reference, and activation scope. If the license already embeds a subject binding, the receipt binding MUST exactly match it. If no binding exists in the immutable license, the signed receipt carries the activation-time public key bytes and attests publisher-authenticated enrollment without modifying the license. The verifier MUST resolve the receipt signer from independent trust or an issuer-authorized delegation. The receipt MUST NOT mutate the finalized license or be inserted into the .mjklic proof bundle.
+An activation receipt MUST be a separate issuer- or delegated-activation-authority-signed artifact. It MUST bind the exact finalized license digest, license ID, issuer, subject, activation authority, the full public SubjectKeyBinding attested during activation, its key fingerprint, exact required signature-algorithm set, unique activation/challenge IDs, and activation time; it MAY additionally bind a device key, explicit receipt expiry, seat reference, and activation scope. If the license already embeds a subject binding, the receipt binding MUST exactly match it. The current V1 verifier requires a pre-enrolled subject binding in the immutable issuer-signed license; authenticated first-time enrollment is not implemented. A future enrollment-capable protocol may define a separate attested enrollment flow without mutating the finalized license. The verifier MUST resolve the receipt signer from independent trust or an issuer-authorized delegation. The receipt MUST NOT mutate the finalized license or be inserted into the .mjklic proof bundle.
 
-The Phase 1 normalized receipt data model is:
+The normalized V1 detached receipt data model is:
 
 ~~~typescript
 interface ActivationReceiptV1 {
@@ -307,7 +307,7 @@ interface ActivationReceiptV1 {
 }
 ~~~
 
-The receipt type and verifier port are Phase 1 contracts. Canonical signing bytes/domain separation, the exact Majik Signature record mapping, trust/delegation resolution, replay persistence, and activation-service behavior remain Phase 4/5 implementation gates.
+The V1 implementation provides canonical deterministic-CBOR statement encoding and domain separation, exact Majik Signature V2 detached-record verification, independent directly trusted activation-authority resolution, and exact license/issuer/subject/pre-enrolled key binding. The verifier consumes one-time activation challenges through `ActivationStateProvider`; that provider's durable storage and atomic seat-policy implementation remain host responsibilities. Issuer-delegated authorities, authenticated first-time enrollment, transfer/reactivation, and offline leases remain deferred.
 
 A required activation MUST be verified before the runtime grants entitlements. A locally toggled status, an unsigned receipt, or a recipient self-signature without issuer-authorized activation is not sufficient. When activation mode is none and the issuer also configures no subject/session/device proof, the license has bearer semantics: possession of a copy may be sufficient for use. A public-key descriptor alone does not prevent copying or transfer. Online activation authorities MUST enforce replay, seat, device-count, transfer, and reactivation rules with server-side state. Offline activation can use a pre-issued signed artifact, but cannot promise global one-time use or current seat/revocation status without trusted online state.
 
@@ -553,8 +553,9 @@ Verification should produce a structured result with separate outcomes for:
 - Entitlement and constraint evaluation.
 - Time validity.
 - Device proof, when required.
-- Activation policy and detached activation receipt verification, when activation is required.
+- Activation policy and detached activation receipt verification, including state-provider challenge consumption and replay/seat outcomes, when activation is required.
 - Revocation evidence and freshness, when configured.
+- Critical extension semantics through a trusted host evaluator; unsupported or unevaluated critical extensions fail closed.
 
 Proposed convenience methods:
 
@@ -577,31 +578,31 @@ A finalized license with activation mode required but no receipt may be cryptogr
 
 ## 11. Bounded input and parser hardening
 
-All parsers must enforce limits before expensive work. Initial proposed hard ceilings (to be reviewed and frozen with implementation/test vectors):
+All parsers must enforce the implemented hard ceilings before expensive work:
 
-| Input | Proposed maximum |
+| Input | Hard ceiling |
 |---|---:|
 | Complete `.mjklic` / CBOR / JSON UTF-8 document | 16 MiB |
 | Canonical payload | 8 MiB |
 | Subjects | 1,024 |
-| Signature proofs | 1,024 |
+| Total V2 signature records, including the mandatory issuer record | 1,024 |
 | Entitlement entries per collection | 4,096 |
 | Metadata string | 16 KiB UTF-8 |
 | Nesting depth | 16 |
 | Aggregate JSON/document data nodes | 100,000 |
 | Extension namespace entries | 64 |
 
-Application-configured limits may be stricter. They must not silently raise protocol hard ceilings. Exact numeric values remain draft until measured and implemented. Parsers must also reject duplicate IDs, duplicate signer proofs, malformed base encodings, trailing CBOR data, invalid dates, impossible intervals, and unsupported required algorithms.
+Application-configured limits may be stricter. They must not silently raise protocol hard ceilings. The current validator enforces these ceilings, including the complete V2 signature-record count before cryptographic verification. Parsers also reject duplicate IDs, duplicate signer proofs, malformed base encodings, trailing CBOR data, invalid dates, impossible intervals, and unsupported required algorithms.
 
 ## 12. Validity, revocation, and offline use
 
 `issuedAt`, optional `notBefore`, and optional `expiresAt` are signed claims. They do not by themselves provide trusted time. Offline clients may have manipulated clocks; anti-rollback requires a trusted-time source, short-lived signed authorization leases, server challenges, or explicit risk acceptance.
 
-A `revocationId` is a lookup key, not proof of status. Revocation responses must be authenticated, scoped to the issuer/license, and freshness-bounded. Offline behavior must be an explicit policy (for example, last-known status within a defined lease), not an implicit assumption that the license is never revoked.
+A `revocationId` is a lookup key, not proof of status. The verifier requires a trusted host `RevocationProvider` and checks the returned `revocationId`, license ID, issuer ID, `checkedAt`, and `expiresAt`. Maximum status age defaults to five minutes and may be configured up to a hard cap of 24 hours. Revoked, unknown, mismatched, stale, future-dated, expired, or unavailable status fails closed. The SDK does not ship the authenticated revocation transport or offline lease; offline behavior must be an explicit host policy, not an implicit assumption that the license is never revoked.
 
 ### 12.1 Activation gate
 
-The signed activation policy is evaluated after license finalization and normal cryptographic verification. A finalized, verified license with activation mode required remains inactive until the verifier validates the separate activation receipt. A license with activation mode none requires no receipt. Receipt freshness, offline grace, seat limits, and reactivation are explicit issuer policies; they are never inferred from a missing receipt.
+The signed activation policy is evaluated after license finalization and normal cryptographic verification. A finalized, verified license with activation mode required remains inactive until the verifier validates the separate activation receipt and `ActivationStateProvider` confirms one-time challenge consumption or an exact idempotent repeat of the same active activation. The provider contract defines challenge issuance, expiry, replay results, and atomic seat reservation/commit. Seat limits come from trusted activation-service configuration, not receipt fields. The SDK does not ship production shared persistence, issuer delegation, transfer/reactivation, or an offline activation lease. A license with activation mode none requires no receipt and still obeys independent revocation/device/session policy.
 
 See [docs/ACTIVATION_AND_KEY_PROVISIONING.md](docs/ACTIVATION_AND_KEY_PROVISIONING.md) for the receipt trust model and the separate mnemonic-provisioning result.
 
@@ -613,7 +614,7 @@ A subject's account-key binding can use a Majik Key fingerprint or provider-spec
 
 ## 14. Extensions and unknown fields
 
-Extensions must be namespaced by provider, bounded, and contain public metadata only. Extensions MUST NOT be used to transport or persist private keys, secret key material, seeds, mnemonics, recovery phrases, passphrases, unlocked account exports, or reusable activation secrets. Unknown non-critical extensions may be preserved only if their schema and canonicalization rules are stable and they do not alter core semantics; implementations should reject opaque extension values that do not conform to a documented public-data schema. Unknown critical extensions must cause verification to fail closed. Core fields must never be reinterpreted by an extension.
+Extensions must be namespaced by provider, bounded, and contain public metadata only. Extensions MUST NOT be used to transport or persist private keys, secret key material, seeds, mnemonics, recovery phrases, passphrases, unlocked account exports, or reusable activation secrets. Unknown non-critical extensions may be ignored only when they do not alter core semantics. A critical extension MUST be evaluated by a trusted host `CriticalExtensionEvaluator` that recognizes the namespace and evaluates the exact signed extension value in verifier-derived license/issuer/subject/time context. Missing evaluators, unsupported namespaces, exceptions, malformed results, and policy denials fail closed. A namespace allowlist alone is insufficient. Core fields must never be reinterpreted by an extension.
 
 ## 15. Versioning and compatibility
 
@@ -665,13 +666,13 @@ The following questions were reviewed during Phase 0 and assigned to later roadm
 | Mapping of the proof bundle and finalization attestation to Majik Signature V2 JSON/CBOR types | Phase 2 | V1 adapters map the V2 envelope/signature records and finalization hash/signature fields, integrated into the root/factory/model/container lifecycle with focused round-trip vectors; runtime trust and cryptographic verification remain Phase 3/4 work. |
 | Issuer key delegation and rotation format | Phase 3 | Independent issuer trust and key identifiers are agreed; delegation format is deferred. |
 | Subject entitlement inheritance, overrides, and conflict-resolution rules | Phase 1 | Resolved: license grants apply to all subjects; subject grants apply only to their subject; effective grants are additive; duplicate names across scopes are rejected; no overrides or deep merges. |
-| Activation receipt canonical signing input/profile, trusted activation-authority delegation, and strict activation enforcement | Phase 4 and Phase 5 | The detached receipt data model, verifier port, and result lifecycle states are scaffolded in Phase 1; canonical bytes, signature/trust verification, replay state, and service integration remain deferred. |
+| Activation receipt canonical signing input/profile, trusted activation-authority delegation, and strict activation enforcement | Phase 4 and Phase 5 | Canonical V1 receipt bytes, domain separation, direct-trust signature verification, exact license/subject binding, and state-provider challenge consumption are implemented. Issuer-delegated authority chains, first-time enrollment, production database persistence, transfer/reactivation, and bounded offline leases remain deferred. |
 | Device registration, device proof, and activation challenge format | Phase 5 | Device binding remains optional and separate; protocol is deferred. |
-| Revocation status/list format and freshness semantics | Phase 4 | Revocation is a verifier policy input; wire/service format is deferred. |
+| Revocation status/list format and freshness semantics | Phase 4 | The verifier enforces exact reference/license/issuer binding, a five-minute default maximum age (24-hour cap), and status expiry. Authenticated transport/list format and offline lease remain host/release work. |
 | Optional external anchoring of finalization evidence | Phase 8 or deployment-specific | Not required by the core V1 baseline. |
 | Stable media type registration and ownership process | Phase 7 | Proposed media type remains provisional. |
 | Initial CLI/runtime baseline | Phase 1 | Resolved: package requires Node.js `>=22.12.0`; broader multi-runtime compatibility and dependency support matrix remain a Phase 7 release decision. |
 
-The pending/ready/finalized lifecycle, issuer-only finalization, and post-issuance recipient-response collection are specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md). The issuer-side V1 TypeScript implementation covers signing, pending response collection, and independent finalization revalidation. Recipient-side acceptance now resolves an independently configured issuer key, verifies the pending envelope and prior acceptance proofs, and signs the purpose-specific acceptance statement; trust-store implementation and lifecycle CLI handlers remain Phase 3 work.
+The pending/ready/finalized lifecycle, issuer-only finalization, and post-issuance recipient-response collection are specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md). The V1 TypeScript implementation includes issuer signing, pending response collection, independent finalization revalidation, recipient acceptance against independent issuer trust, the concrete verifier, runtime-gated entitlements, and provider-backed lifecycle CLI handlers. Trust-store implementation, secure key provisioning/delivery, and durable activation/revocation service backends remain host work.
 
 These deferred decisions must be resolved before the corresponding implementation/release gate. They do not change the Phase 0 trust boundaries or permit weaker fallback behavior.

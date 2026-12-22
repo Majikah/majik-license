@@ -1,6 +1,6 @@
 # MajikLicense Issuance and Recipient-Acceptance Lifecycle
 
-This document defines the expected end-to-end usage and lifecycle for issuing a .mjklic document, collecting recipient acceptance, provisioning a recipient key where explicitly requested, and returning a finalized license. The Phase 3 implementation includes concrete issuer-side V1 `issue()`, `collectAcceptance()`, `finalize()`, restricted generated-recipient-key orchestration, and recipient-side `accept()` through an injected independent IssuerTrustProvider. A concrete application trust store, key-generation provider/delivery, activation receipt verification, and lifecycle CLI handlers remain separate work.
+This document defines the expected end-to-end usage and lifecycle for issuing a .mjklic document, collecting recipient acceptance, provisioning a recipient key where explicitly requested, and returning a finalized license. The SDK includes concrete issuer-side V1 `issue()`, `collectAcceptance()`, `finalize()`, restricted generated-recipient-key orchestration, recipient-side `accept()` through an injected independent `IssuerTrustProvider`, the concrete V1 verifier, stateful activation receipt verification, and provider-backed lifecycle CLI handlers. Publisher trust stores, durable activation database, secure generated-key provider/delivery, authenticated enrollment, and online device/session proof remain host/application responsibilities.
 
 ## 1. Lifecycle at a glance
 

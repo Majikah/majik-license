@@ -29,7 +29,7 @@ const document = (): TestDocument => ({
     acceptancePolicy: { mode: "none" },
     activationPolicy: { mode: "none" },
   },
-  proofs: { signatureEnvelope: { version: 2, records: [] } },
+  proofs: { signatureEnvelope: { version: 2, signatures: [{}] } },
 });
 
 describe("validateLicenseDocumentV1", () => {
@@ -40,12 +40,28 @@ describe("validateLicenseDocumentV1", () => {
     expect(value.proofs.signatureEnvelope.version).toBe(2);
   });
 
+  it("requires the mandatory issuer signature record even while a license is pending", () => {
+    const unsignedPending = document();
+    unsignedPending.proofs.signatureEnvelope.signatures = [];
+    expect(() => validateLicenseDocumentV1(unsignedPending)).toThrow(MajikLicenseLimitError);
+  });
+
   it("rejects unsupported protocol, container and signature-envelope versions", () => {
     expect(() => validateLicenseDocumentV1({ ...document(), protocolVersion: 2 })).toThrow(/protocol version/);
     expect(() => validateLicenseDocumentV1({ ...document(), containerVersion: 2 })).toThrow(/container version/);
     const value = document();
     value.proofs.signatureEnvelope.version = 1;
     expect(() => validateLicenseDocumentV1(value)).toThrow(/Majik Signature V2/);
+  });
+
+  it("bounds total signature records, including the mandatory issuer record, before cryptographic verification", () => {
+    const issuerOnly = document();
+    expect(() => validateLicenseDocumentV1(issuerOnly, { maxSignatureProofs: 1 })).not.toThrow();
+
+    const overLimit = document();
+    overLimit.proofs.signatureEnvelope.signatures = [{ issuer: true }, { recipient: true }];
+    expect(() => validateLicenseDocumentV1(overLimit, { maxSignatureProofs: 1 }))
+      .toThrow(MajikLicenseLimitError);
   });
 
   it("rejects secret-bearing fields even when nested in proof data", () => {

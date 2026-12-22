@@ -23,6 +23,8 @@ export interface VerificationOptions {
   /** Fingerprint resolved by the trusted local device-key provider, never copied from a receipt. */
   readonly deviceKeyFingerprint?: string;
   readonly requireRevocationCheck?: boolean;
+  /** Maximum age of trusted revocation evidence; defaults to five minutes and is capped at 24 hours. */
+  readonly maximumRevocationStatusAgeSeconds?: number;
   /** Detached receipt for licenses whose signed activation policy is required. */
   readonly activationReceipt?: ActivationReceiptV1;
 }

@@ -68,7 +68,11 @@ function trustProvider() {
 
 function createVerifier(
   issuerTrustProvider = trustProvider().provider,
-  extra: { activationReceiptVerifier?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["activationReceiptVerifier"] } = {},
+  extra: {
+    activationReceiptVerifier?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["activationReceiptVerifier"];
+    revocationProvider?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["revocationProvider"];
+    criticalExtensionEvaluator?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["criticalExtensionEvaluator"];
+  } = {},
 ): MajikLicenseVerifierV1Service {
   return new MajikLicenseVerifierV1Service({
     factory,
@@ -84,6 +88,8 @@ function createPayload(options: {
   acceptance?: "none" | "all";
   activation?: "none" | "required";
   binding?: Awaited<ReturnType<MajikKeyProviderAdapter["getSubjectKeyBindings"]>>[number];
+  revocation?: { readonly revocationId: string; readonly statusUrl?: string };
+  extensions?: LicensePayloadV1["extensions"];
 }): LicensePayloadV1 {
   const issuedAt = new Date(Date.now() - 1_000).toISOString();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString();
@@ -115,6 +121,8 @@ function createPayload(options: {
     validity: { issuedAt, expiresAt },
     acceptancePolicy: acceptance === "none" ? { mode: "none" } : { mode: "all" },
     activationPolicy: { mode: options.activation ?? "none" },
+    ...(options.revocation !== undefined ? { revocation: options.revocation } : {}),
+    ...(options.extensions !== undefined ? { extensions: options.extensions } : {}),
   };
 }
 
@@ -130,8 +138,18 @@ function createIssuer(): MajikLicenseIssuer {
   return new MajikLicenseIssuer(service);
 }
 
-async function issue(licenseId: string, activation: "none" | "required" = "none") {
-  const payload = createPayload({ licenseId, activation });
+async function issue(
+  licenseId: string,
+  activation: "none" | "required" = "none",
+  revocation?: { readonly revocationId: string; readonly statusUrl?: string },
+  extensions?: LicensePayloadV1["extensions"],
+) {
+  const payload = createPayload({
+    licenseId,
+    activation,
+    ...(revocation ? { revocation } : {}),
+    ...(extensions ? { extensions } : {}),
+  });
   return createIssuer().issue(MajikLicenseFactory.createDraft(payload));
 }
 
@@ -263,6 +281,429 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.finalized).toBe(true);
     expect(result.usable).toBe(true);
     expect(result.checks["recipient-acceptance"]).toBe(true);
+  });
+
+  it("accepts a fresh revocation status bound to the exact reference, license, and issuer", async () => {
+    const revocation = { revocationId: "revocation-verifier-001" };
+    const license = await issue("license-revocation-fresh", "none", revocation);
+    const now = new Date();
+    const checkedAt = new Date(now.getTime() - 30_000).toISOString();
+    const expiresAt = new Date(now.getTime() + 60_000).toISOString();
+    const provider = {
+      check: async (reference: typeof revocation, context: {
+        licenseId: string;
+        issuerId: string;
+        now: string;
+        maximumStatusAgeSeconds: number;
+      }) => {
+        expect(reference).toEqual(revocation);
+        expect(context.licenseId).toBe("license-revocation-fresh");
+        expect(context.issuerId).toBe(ISSUER_ID);
+        expect(context.maximumStatusAgeSeconds).toBe(300);
+        return {
+          revocationId: revocation.revocationId,
+          licenseId: context.licenseId,
+          issuerId: context.issuerId,
+          status: "good" as const,
+          checkedAt,
+          expiresAt,
+        };
+      },
+    };
+
+    const result = await createVerifier(undefined, { revocationProvider: provider }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: now.toISOString(),
+    });
+
+    expect(result).toMatchObject({
+      valid: true,
+      finalized: true,
+      usable: true,
+      checks: { revocation: true },
+    });
+    expect(result.issues).toEqual([]);
+  });
+
+  it("rejects revocation status older than the configured maximum age", async () => {
+    const revocation = { revocationId: "revocation-verifier-stale" };
+    const license = await issue("license-revocation-stale", "none", revocation);
+    const now = new Date();
+    const provider = {
+      check: async (_reference: typeof revocation, context: { licenseId: string; issuerId: string }) => ({
+        revocationId: revocation.revocationId,
+        licenseId: context.licenseId,
+        issuerId: context.issuerId,
+        status: "good" as const,
+        checkedAt: new Date(now.getTime() - 301_000).toISOString(),
+        expiresAt: new Date(now.getTime() + 60_000).toISOString(),
+      }),
+    };
+
+    const result = await createVerifier(undefined, { revocationProvider: provider }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: now.toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("REVOCATION_STATUS_STALE_OR_INVALID");
+  });
+
+  it("allows an explicitly configured but protocol-bounded revocation age", async () => {
+    const revocation = { revocationId: "revocation-verifier-override" };
+    const license = await issue("license-revocation-override", "none", revocation);
+    const now = new Date();
+    const provider = {
+      check: async (_reference: typeof revocation, context: { licenseId: string; issuerId: string }) => ({
+        revocationId: revocation.revocationId,
+        licenseId: context.licenseId,
+        issuerId: context.issuerId,
+        status: "good" as const,
+        checkedAt: new Date(now.getTime() - 400_000).toISOString(),
+        expiresAt: new Date(now.getTime() + 60_000).toISOString(),
+      }),
+    };
+
+    const result = await createVerifier(undefined, { revocationProvider: provider }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: now.toISOString(),
+      maximumRevocationStatusAgeSeconds: 600,
+    });
+
+    expect(result.valid).toBe(true);
+    expect(result.usable).toBe(true);
+    expect(result.checks.revocation).toBe(true);
+  });
+
+  it("rejects revoked, unknown, mismatched, future-dated, and expired revocation evidence", async () => {
+    const cases = [
+      {
+        name: "revoked",
+        status: "revoked" as const,
+        checkedAt: 30_000,
+        expiresAt: 60_000,
+        revocationId: "revocation-verifier-cases",
+        expected: "LICENSE_REVOKED",
+      },
+      {
+        name: "unknown",
+        status: "unknown" as const,
+        checkedAt: 30_000,
+        expiresAt: 60_000,
+        revocationId: "revocation-verifier-cases",
+        expected: "REVOCATION_STATUS_UNKNOWN",
+      },
+      {
+        name: "reference mismatch",
+        status: "good" as const,
+        checkedAt: 30_000,
+        expiresAt: 60_000,
+        revocationId: "another-revocation",
+        expected: "REVOCATION_STATUS_CONTEXT_MISMATCH",
+      },
+      {
+        name: "future-dated",
+        status: "good" as const,
+        checkedAt: -30_000,
+        expiresAt: 60_000,
+        revocationId: "revocation-verifier-cases",
+        expected: "REVOCATION_STATUS_STALE_OR_INVALID",
+      },
+      {
+        name: "expired",
+        status: "good" as const,
+        checkedAt: 30_000,
+        expiresAt: -1_000,
+        revocationId: "revocation-verifier-cases",
+        expected: "REVOCATION_STATUS_STALE_OR_INVALID",
+      },
+    ];
+
+    for (const entry of cases) {
+      const revocation = { revocationId: "revocation-verifier-cases" };
+      const license = await issue(`license-revocation-${entry.name.replace(/[^a-z]+/g, "-")}`, "none", revocation);
+      const now = new Date();
+      const provider = {
+        check: async (_reference: typeof revocation, context: { licenseId: string; issuerId: string }) => ({
+          revocationId: entry.revocationId,
+          licenseId: context.licenseId,
+          issuerId: context.issuerId,
+          status: entry.status,
+          checkedAt: new Date(now.getTime() - entry.checkedAt).toISOString(),
+          expiresAt: new Date(now.getTime() + entry.expiresAt).toISOString(),
+        }),
+      };
+
+      const result = await createVerifier(undefined, { revocationProvider: provider }).verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: now.toISOString(),
+      });
+
+      expect(result.valid, entry.name).toBe(false);
+      expect(result.usable, entry.name).toBe(false);
+      expect(result.issues.map((issue) => issue.code), entry.name).toContain(entry.expected);
+    }
+  });
+
+  it("rejects revocation-required verification when no signed revocation reference exists", async () => {
+    const license = await issue("license-revocation-reference-required");
+    const result = await createVerifier().verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+      requireRevocationCheck: true,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("REVOCATION_REFERENCE_MISSING");
+  });
+
+  it("fails closed when a signed revocation reference has no configured provider", async () => {
+    const revocation = { revocationId: "revocation-provider-unavailable" };
+    const license = await issue("license-revocation-provider-unavailable", "none", revocation);
+    const result = await createVerifier().verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("REVOCATION_PROVIDER_UNAVAILABLE");
+  });
+
+  it("fails closed when the revocation provider throws", async () => {
+    const revocation = { revocationId: "revocation-provider-error" };
+    const license = await issue("license-revocation-provider-error", "none", revocation);
+    const result = await createVerifier(undefined, {
+      revocationProvider: {
+        check: async () => {
+          throw new Error("revocation service unavailable");
+        },
+      },
+    }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("REVOCATION_CHECK_FAILED");
+  });
+
+  it("rejects invalid revocation age configuration and caps it at 24 hours", async () => {
+    const revocation = { revocationId: "revocation-verifier-invalid-age" };
+    const license = await issue("license-revocation-invalid-age", "none", revocation);
+    const provider = {
+      check: async () => {
+        throw new Error("Provider must not be called for invalid policy");
+      },
+    };
+
+    for (const maximumRevocationStatusAgeSeconds of [0, -1, 1.5, Number.MAX_SAFE_INTEGER, 86_401]) {
+      const result = await createVerifier(undefined, { revocationProvider: provider }).verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: new Date().toISOString(),
+        maximumRevocationStatusAgeSeconds,
+      });
+      expect(result.valid).toBe(false);
+      expect(result.issues.map((issue) => issue.code)).toContain("REVOCATION_MAX_AGE_INVALID");
+    }
+  });
+
+  it("rejects an unknown critical extension when no trusted evaluator is configured", async () => {
+    const license = await issue("license-critical-extension-no-evaluator", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: { requires: "new-runtime-policy" },
+    }]);
+    const result = await createVerifier().verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.checks.extensions).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_EVALUATOR_UNAVAILABLE");
+  });
+
+  it("accepts a critical extension only after the trusted evaluator processes it", async () => {
+    const license = await issue("license-critical-extension-evaluated", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: { policyVersion: 1 },
+    }]);
+    const evaluator = {
+      supports: (namespace: string) => namespace === "com.example.critical-policy",
+      evaluate: async (extension: { namespace: string; critical: boolean; value: unknown }, context: {
+        licenseId: string;
+        issuerId: string;
+        audience?: string;
+        subjectId?: string;
+        now: string;
+      }) => {
+        expect(extension).toMatchObject({
+          namespace: "com.example.critical-policy",
+          critical: true,
+          value: { policyVersion: 1 },
+        });
+        expect(context).toMatchObject({
+          licenseId: "license-critical-extension-evaluated",
+          issuerId: ISSUER_ID,
+          audience: AUDIENCE,
+          subjectId: "subject-001",
+        });
+        return { valid: true };
+      },
+    };
+    const result = await createVerifier(undefined, { criticalExtensionEvaluator: evaluator }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(true);
+    expect(result.usable).toBe(true);
+    expect(result.checks.extensions).toBe(true);
+  });
+
+  it("rejects a critical extension when the configured evaluator does not support its namespace", async () => {
+    const license = await issue("license-critical-extension-unsupported", "none", undefined, [{
+      namespace: "com.example.unknown-critical-policy",
+      critical: true,
+      value: { policyVersion: 1 },
+    }]);
+    const result = await createVerifier(undefined, {
+      criticalExtensionEvaluator: {
+        supports: () => false,
+        evaluate: async () => ({ valid: true }),
+      },
+    }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_UNSUPPORTED");
+  });
+
+  it("fails closed when critical extension support resolution throws", async () => {
+    const license = await issue("license-critical-extension-support-error", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: {},
+    }]);
+    const result = await createVerifier(undefined, {
+      criticalExtensionEvaluator: {
+        supports: () => {
+          throw new Error("registry unavailable");
+        },
+        evaluate: async () => ({ valid: true }),
+      },
+    }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_EVALUATION_FAILED");
+  });
+
+  it("rejects a critical extension when its evaluator reports a policy failure", async () => {
+    const license = await issue("license-critical-extension-policy-denied", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: { minimumTier: "enterprise" },
+    }]);
+    const evaluator = {
+      supports: () => true,
+      evaluate: async () => ({ valid: false, reasonCode: "ENTERPRISE_TIER_REQUIRED" }),
+    };
+    const result = await createVerifier(undefined, { criticalExtensionEvaluator: evaluator }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ENTERPRISE_TIER_REQUIRED");
+  });
+
+  it("fails closed when critical extension support resolution or evaluation throws", async () => {
+    const license = await issue("license-critical-extension-evaluator-throws", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: { policyVersion: 1 },
+    }]);
+    const result = await createVerifier(undefined, {
+      criticalExtensionEvaluator: {
+        supports: () => true,
+        evaluate: async () => {
+          throw new Error("host policy unavailable");
+        },
+      },
+    }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_EVALUATION_FAILED");
+  });
+
+  it("rejects malformed critical extension evaluator results", async () => {
+    const license = await issue("license-critical-extension-malformed-result", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: {},
+    }]);
+    const result = await createVerifier(undefined, {
+      criticalExtensionEvaluator: {
+        supports: () => true,
+        evaluate: async () => undefined as never,
+      },
+    }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_EVALUATION_RESULT_INVALID");
+  });
+
+  it("ignores unknown non-critical extensions without treating them as authorization policy", async () => {
+    const license = await issue("license-noncritical-extension-unknown", "none", undefined, [{
+      namespace: "com.example.display-hint",
+      critical: false,
+      value: { color: "blue" },
+    }]);
+    const result = await createVerifier().verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(true);
+    expect(result.usable).toBe(true);
+    expect(result.checks.extensions).toBe(true);
   });
 
   it("reports cryptographic validity separately from required activation", async () => {

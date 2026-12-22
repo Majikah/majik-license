@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CborXDeterministicCodec } from "../../src/core/cbor/index.js";
 import { DEFAULT_LICENSE_LIMITS } from "../../src/core/limits.js";
+import { MajikLicenseInputError } from "../../src/core/errors/index.js";
 import { MajikLicense } from "../../src/majik-license.js";
 import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
 import { MjklicContainerCodec } from "../../src/format/mjklic/container.js";
@@ -40,9 +41,28 @@ describe("V1 public document serialization lifecycle", () => {
           keyBindings: Array<{ keys: Array<{ publicKey: unknown }> }>;
         }>;
       };
+      proofs: {
+        signatureEnvelope: {
+          alg: string[];
+          signatures: Array<{
+            signerId: unknown;
+            keys: Array<{ publicKey: unknown }>;
+            contentHash: { hash: unknown };
+            signatures: Array<{ signature: unknown }>;
+          }>;
+        };
+      };
     };
     expect(wire.payload.subjects[0]!.keyBindings[0]!.keys[0]!.publicKey)
       .toBeInstanceOf(Uint8Array);
+
+    const signatureEnvelope = wire.proofs.signatureEnvelope;
+    const issuerSignature = signatureEnvelope.signatures[0]!;
+    expect(signatureEnvelope.alg).toEqual(["classic:ed25519"]);
+    expect(issuerSignature.signerId).toBeInstanceOf(Uint8Array);
+    expect(issuerSignature.keys[0]!.publicKey).toBeInstanceOf(Uint8Array);
+    expect(issuerSignature.contentHash.hash).toBeInstanceOf(Uint8Array);
+    expect(issuerSignature.signatures[0]!.signature).toBeInstanceOf(Uint8Array);
 
     expect(sdk.fromCBOR(bytes).toJSON()).toEqual(source);
     expect(sdk.deserialize(bytes).toJSON()).toEqual(source);
@@ -68,6 +88,15 @@ describe("V1 public document serialization lifecycle", () => {
     };
     expect(Array.from(wire.payload.subjects[0]!.keyBindings[0]!.keys[0]!.publicKey as Uint8Array))
       .toEqual([0x61, 0x62, 0x63]);
+  });
+
+  it("rejects an envelope algorithm list that does not match its signature records", () => {
+    const source = createPendingDocument();
+    source.proofs.signatureEnvelope.alg = [];
+    const sdk = new MajikLicense({ codecs });
+    const model = sdk.fromJSON(source);
+
+    expect(() => model.toCBOR()).toThrow(MajikLicenseInputError);
   });
 
   it("rejects secret-bearing documents before model serialization", () => {

@@ -8,7 +8,7 @@ import {
 import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
 import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
 import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
-import { createLicenseCodecs, createPendingDocument } from "../fixtures/license.js";
+import { createLicenseCodecs, createPendingDocument, createPendingWireDocument } from "../fixtures/license.js";
 import type { LicenseDocumentCodecs } from "../../src/factory/types.js";
 import type { DeterministicCborCodec } from "../../src/core/cbor/types.js";
 
@@ -95,7 +95,7 @@ describe("MajikLicenseFactory", () => {
 
   it("enforces strict deterministic-CBOR options during parsing", () => {
     const base = createLicenseCodecs();
-    const decode = vi.fn(() => createPendingDocument());
+    const decode = vi.fn(() => createPendingWireDocument());
     const cbor: DeterministicCborCodec = {
       encode: base.cbor.encode,
       decode,

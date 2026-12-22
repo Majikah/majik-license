@@ -22,8 +22,10 @@ import type {
   IssuerTrustProvider,
   TrustedIssuerKey,
 } from "../core/types/issuer.js";
-import type {
-  RevocationProvider,
+import {
+  DEFAULT_REVOCATION_STATUS_MAX_AGE_SECONDS,
+  MAX_REVOCATION_STATUS_MAX_AGE_SECONDS,
+  type RevocationProvider,
 } from "../core/types/revocation.js";
 import type {
   FinalizationAttestationV1,
@@ -37,6 +39,10 @@ import type {
   SubjectKeyBinding,
 } from "../core/types/key.js";
 import type { LicensePayloadV1 } from "../core/types/payload.js";
+import type {
+  CriticalExtensionEvaluator,
+  CriticalExtensionEvaluationContext,
+} from "../core/types/extensions.js";
 import type { CborValue, DeterministicCborCodec } from "../core/cbor/types.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
 import { assertCanonicalTimestamp } from "../core/validation/guards.js";
@@ -69,6 +75,7 @@ const INITIAL_CHECKS: CheckMap = {
   activation: "not-applicable",
   revocation: "not-applicable",
   device: "not-applicable",
+  extensions: "not-applicable",
 };
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -208,6 +215,8 @@ export interface MajikLicenseVerifierV1ServiceOptions {
   readonly issuerTrustProvider: IssuerTrustProvider;
   readonly activationReceiptVerifier?: ActivationReceiptVerifier;
   readonly revocationProvider?: RevocationProvider;
+  /** Trusted host evaluator for critical extension semantics; absence fails closed. */
+  readonly criticalExtensionEvaluator?: CriticalExtensionEvaluator;
   readonly allowExperimental?: boolean;
 }
 
@@ -224,6 +233,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
   readonly #issuerTrust: IssuerTrustProvider;
   readonly #activationVerifier?: ActivationReceiptVerifier;
   readonly #revocationProvider?: RevocationProvider;
+  readonly #criticalExtensionEvaluator?: CriticalExtensionEvaluator;
   readonly #canonicalizer: DeterministicCborV1PayloadCanonicalizer;
   readonly #signatureWire: MajikSignatureV2CborWireCodec;
   readonly #allowExperimental: boolean;
@@ -258,6 +268,12 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     if (options.revocationProvider && typeof options.revocationProvider.check !== "function") {
       throw new MajikLicenseConfigurationError("RevocationProvider is invalid");
     }
+    if (options.criticalExtensionEvaluator && (
+      typeof options.criticalExtensionEvaluator.supports !== "function" ||
+      typeof options.criticalExtensionEvaluator.evaluate !== "function"
+    )) {
+      throw new MajikLicenseConfigurationError("CriticalExtensionEvaluator must implement supports() and evaluate()");
+    }
 
     this.#factory = options.factory;
     this.#cbor = options.cbor;
@@ -265,6 +281,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     this.#issuerTrust = options.issuerTrustProvider;
     this.#activationVerifier = options.activationReceiptVerifier;
     this.#revocationProvider = options.revocationProvider;
+    this.#criticalExtensionEvaluator = options.criticalExtensionEvaluator;
     this.#canonicalizer = new DeterministicCborV1PayloadCanonicalizer(options.cbor);
     this.#signatureWire = new MajikSignatureV2CborWireCodec();
     this.#allowExperimental = options.allowExperimental === true;
@@ -723,6 +740,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     checks["finalization-attestation"] = true;
 
     this.#evaluateConstraints(payload, options, checks, addIssue);
+    await this.#evaluateCriticalExtensions(payload, options, now, checks, addIssue);
 
     if (payload.revocation || options.requireRevocationCheck) {
       if (!payload.revocation) {
@@ -730,26 +748,64 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       } else if (!this.#revocationProvider) {
         addIssue("revocation", "REVOCATION_PROVIDER_UNAVAILABLE", "A license with a revocation reference requires a configured revocation provider.");
       } else {
-        try {
-          const status = await this.#revocationProvider.check(payload.revocation, {
-            licenseId: payload.licenseId,
-            issuerId: payload.issuer.issuerId,
-          });
-          assertCanonicalTimestamp(status.checkedAt, "revocation.checkedAt");
-          assertCanonicalTimestamp(status.expiresAt, "revocation.expiresAt");
-          if (
-            status.licenseId !== payload.licenseId ||
-            status.issuerId !== payload.issuer.issuerId ||
-            status.status !== "good" ||
-            Date.parse(status.checkedAt) > nowMs ||
-            Date.parse(status.expiresAt) <= nowMs
-          ) {
-            addIssue("revocation", "REVOCATION_STATUS_INVALID", "Revocation status is revoked, unknown, stale, or bound to another license.");
-          } else {
-            checks.revocation = true;
+        const maximumStatusAgeSeconds = options.maximumRevocationStatusAgeSeconds ??
+          DEFAULT_REVOCATION_STATUS_MAX_AGE_SECONDS;
+        if (
+          !Number.isSafeInteger(maximumStatusAgeSeconds) ||
+          maximumStatusAgeSeconds < 1 ||
+          maximumStatusAgeSeconds > MAX_REVOCATION_STATUS_MAX_AGE_SECONDS
+        ) {
+          addIssue(
+            "revocation",
+            "REVOCATION_MAX_AGE_INVALID",
+            `maximumRevocationStatusAgeSeconds must be a positive safe integer no greater than ${MAX_REVOCATION_STATUS_MAX_AGE_SECONDS}.`,
+          );
+        } else {
+          try {
+            const status = await this.#revocationProvider.check(payload.revocation, {
+              licenseId: payload.licenseId,
+              issuerId: payload.issuer.issuerId,
+              now,
+              maximumStatusAgeSeconds,
+            });
+            assertCanonicalTimestamp(status.checkedAt, "revocation.checkedAt");
+            assertCanonicalTimestamp(status.expiresAt, "revocation.expiresAt");
+
+            const checkedAtMs = Date.parse(status.checkedAt);
+            const expiresAtMs = Date.parse(status.expiresAt);
+            const statusAgeMs = nowMs - checkedAtMs;
+            const contextMatches =
+              status.revocationId === payload.revocation.revocationId &&
+              status.licenseId === payload.licenseId &&
+              status.issuerId === payload.issuer.issuerId;
+            const freshnessValid =
+              checkedAtMs <= nowMs &&
+              statusAgeMs <= maximumStatusAgeSeconds * 1_000 &&
+              expiresAtMs > nowMs &&
+              expiresAtMs > checkedAtMs;
+
+            if (!contextMatches) {
+              addIssue(
+                "revocation",
+                "REVOCATION_STATUS_CONTEXT_MISMATCH",
+                "Revocation status is bound to a different revocation reference, license, or issuer.",
+              );
+            } else if (!freshnessValid) {
+              addIssue(
+                "revocation",
+                "REVOCATION_STATUS_STALE_OR_INVALID",
+                "Revocation status is future-dated, stale, expired, or has an invalid validity interval.",
+              );
+            } else if (status.status === "revoked") {
+              addIssue("revocation", "LICENSE_REVOKED", "The trusted revocation provider reports that this license is revoked.");
+            } else if (status.status !== "good") {
+              addIssue("revocation", "REVOCATION_STATUS_UNKNOWN", "The trusted revocation provider could not establish a good status for this license.");
+            } else {
+              checks.revocation = true;
+            }
+          } catch {
+            addIssue("revocation", "REVOCATION_CHECK_FAILED", "Unable to obtain a fresh, valid revocation status.");
           }
-        } catch {
-          addIssue("revocation", "REVOCATION_CHECK_FAILED", "Unable to obtain a fresh, valid revocation status.");
         }
       }
     }
@@ -916,5 +972,88 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       }
     }
     if (checks.constraints !== false) checks.constraints = true;
+  }
+
+  async #evaluateCriticalExtensions(
+    payload: LicensePayloadV1,
+    options: VerificationOptions,
+    now: string,
+    checks: CheckMap,
+    addIssue: (check: VerificationCheck, code: string, message: string) => void,
+  ): Promise<void> {
+    const criticalExtensions = (payload.extensions ?? []).filter((extension) => extension.critical);
+    if (criticalExtensions.length === 0) {
+      checks.extensions = (payload.extensions?.length ?? 0) === 0 ? "not-applicable" : true;
+      return;
+    }
+
+    if (!this.#criticalExtensionEvaluator) {
+      addIssue(
+        "extensions",
+        "CRITICAL_EXTENSION_EVALUATOR_UNAVAILABLE",
+        "The license requires critical extension semantics, but no trusted evaluator is configured.",
+      );
+      return;
+    }
+
+    const context: CriticalExtensionEvaluationContext = Object.freeze({
+      licenseId: payload.licenseId,
+      issuerId: payload.issuer.issuerId,
+      ...(options.audience !== undefined ? { audience: options.audience } : {}),
+      ...(options.subjectId !== undefined ? { subjectId: options.subjectId } : {}),
+      now,
+    });
+
+    for (const extension of criticalExtensions) {
+      let supported = false;
+      try {
+        supported = this.#criticalExtensionEvaluator.supports(extension.namespace) === true;
+      } catch {
+        addIssue(
+          "extensions",
+          "CRITICAL_EXTENSION_EVALUATION_FAILED",
+          "The configured critical extension evaluator could not resolve extension support.",
+        );
+        return;
+      }
+      if (!supported) {
+        addIssue(
+          "extensions",
+          "CRITICAL_EXTENSION_UNSUPPORTED",
+          "The license contains a critical extension whose namespace is not supported by the configured evaluator.",
+        );
+        return;
+      }
+
+      try {
+        const result = await this.#criticalExtensionEvaluator.evaluate(extension, context);
+        if (!result || typeof result !== "object" || typeof result.valid !== "boolean" ||
+            (result.reasonCode !== undefined &&
+              (typeof result.reasonCode !== "string" || result.reasonCode.length === 0 || result.reasonCode.length > 128))) {
+          addIssue(
+            "extensions",
+            "CRITICAL_EXTENSION_EVALUATION_RESULT_INVALID",
+            "The critical extension evaluator returned a malformed result.",
+          );
+          return;
+        }
+        if (!result.valid) {
+          addIssue(
+            "extensions",
+            result.reasonCode ?? "CRITICAL_EXTENSION_POLICY_FAILED",
+            "A configured critical extension policy was not satisfied.",
+          );
+          return;
+        }
+      } catch {
+        addIssue(
+          "extensions",
+          "CRITICAL_EXTENSION_EVALUATION_FAILED",
+          "A configured critical extension policy could not be evaluated.",
+        );
+        return;
+      }
+    }
+    checks.extensions = true;
   }
 }
