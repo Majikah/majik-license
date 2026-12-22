@@ -25,6 +25,8 @@ export interface VerificationOptions {
   readonly requireRevocationCheck?: boolean;
   /** Maximum age of trusted revocation evidence; defaults to five minutes and is capped at 24 hours. */
   readonly maximumRevocationStatusAgeSeconds?: number;
+  /** Extension namespaces whose critical semantics are implemented by this verifier host. */
+  readonly supportedExtensionNamespaces?: readonly string[];
   /** Detached receipt for licenses whose signed activation policy is required. */
   readonly activationReceipt?: ActivationReceiptV1;
 }
