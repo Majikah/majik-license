@@ -36,7 +36,7 @@ Package executable aliases are `mjklic` and `majik-license`.
 | `MajikLicenseV1CborWireCodec` | V1 document-to-CBOR wire codec | Used by the V1 protocol handler, factory parser, immutable document model, and `.mjklic` container |
 | `MajikSignatureV2CborWireCodec` | Versioned Majik Signature V2 envelope/record conversion for MJKLIC | Uses the dependency's own V2 schema and byte-field mapping; temporary dependency-native encoding is never emitted as `.mjklic` bytes |
 | `MajikKeyProviderAdapter` | Concrete `MajikKeyProvider` implementation | Resolves an authenticated subject to a local Majik Key handle; emits public bindings and local raw proof signatures only |
-| `MajikSignatureV2Adapter` | Concrete `MajikSignatureAdapter` implementation | Creates/appends purpose-domain V2 records, verifies against an externally expected signer descriptor, seals envelopes, and signs finalization statements; supports verification-only construction |
+| `MajikSignatureV2Adapter` | Concrete `MajikSignatureAdapter` implementation | Creates/appends purpose-domain V2 records, verifies envelope and detached records against externally expected signer descriptors, seals envelopes, and signs finalization statements; supports verification-only construction |
 
 ## Protocol-aware root orchestrator
 
