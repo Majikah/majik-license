@@ -151,6 +151,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Keep MJKLIC protocol, payload schema, container, and Majik Signature envelope/profile versions independent and explicit.
 - [x] Unknown schema fields are rejected; critical extensions require a trusted evaluator to recognize and actually evaluate the signed value in verifier-derived context; unknown non-critical extensions may be ignored. Independent conformance vectors remain a release task.
 - [x] Test .mjklic encoding/decoding through root, factory, model and container APIs, plus strict single-item parser behavior.
+- [x] Exercise malformed `.mjklic` container inputs through the real deterministic-CBOR path, including every truncated prefix, concatenated documents, duplicate keys, invalid UTF-8, tags, indefinite lengths, and invalid document roots; local execution remains required.
 - [x] Keep parsing distinct from authenticity and active-license status.
 
 ## Bounded input and graceful errors
