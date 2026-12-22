@@ -696,7 +696,7 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(statement.payloadDigest).toEqual(license.document.proofs.finalizationAttestation!.statement.payloadDigest);
   });
 
-  it("rejects a changed or expired detached finalization signature", async () => {
+  it("rejects detached finalization signatures with changed timestamps or validUntil", async () => {
     const license = await issue("license-verifier-finalization-signature-tampering");
     const { provider } = trustProvider();
     const verifier = createVerifier(provider);
