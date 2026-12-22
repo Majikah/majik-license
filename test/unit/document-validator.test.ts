@@ -48,10 +48,13 @@ describe("validateLicenseDocumentV1", () => {
     expect(() => validateLicenseDocumentV1(value)).toThrow(/Majik Signature V2/);
   });
 
-  it("bounds recipient signature proofs before cryptographic verification", () => {
-    const value = document();
-    value.proofs.signatureEnvelope.signatures = [{ issuer: true }, { recipient: true }, { unexpected: true }];
-    expect(() => validateLicenseDocumentV1(value, { maxSignatureProofs: 1 }))
+  it("bounds total signature records, including the mandatory issuer record, before cryptographic verification", () => {
+    const issuerOnly = document();
+    expect(() => validateLicenseDocumentV1(issuerOnly, { maxSignatureProofs: 1 })).not.toThrow();
+
+    const overLimit = document();
+    overLimit.proofs.signatureEnvelope.signatures = [{ issuer: true }, { recipient: true }];
+    expect(() => validateLicenseDocumentV1(overLimit, { maxSignatureProofs: 1 }))
       .toThrow(MajikLicenseLimitError);
   });
 
