@@ -517,6 +517,36 @@ describe("concrete Majik crypto adapters", () => {
     }
   });
 
+  it("rejects a foreign-protocol signature when the same bytes are verified as an MJKLIC payload", async () => {
+    const cbor = new CborXDeterministicCodec();
+    const issuer = new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor });
+    const verifier = new MajikSignatureV2Adapter({ cbor });
+    const algorithms = ["classic:ed25519"];
+    const payload = new TextEncoder().encode("same bytes, different protocol purpose");
+    const foreignProtocolDomain = "EXAMPLE-OTHER-PROTOCOL:MESSAGE:V1\\0";
+    const envelope = await issuer.sign({
+      payload,
+      domain: foreignProtocolDomain,
+      requiredAlgorithms: algorithms,
+      signerAllowlist: [signerDescriptor(issuerKey, algorithms)],
+    });
+
+    await expect(verifier.verify({
+      envelope,
+      payload,
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: algorithms,
+      expectedSigner: signerDescriptor(issuerKey, algorithms),
+    })).resolves.toBe(false);
+
+    await expect(verifier.verify({
+      envelope,
+      payload,
+      domain: foreignProtocolDomain,
+      requiredAlgorithms: algorithms,
+      expectedSigner: signerDescriptor(issuerKey, algorithms),
+    })).resolves.toBe(true);
+  });
   it("requires explicit experimental-algorithm opt-in and refuses an unlisted signer", async () => {
     const cbor = new CborXDeterministicCodec();
     const issuer = new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor });
