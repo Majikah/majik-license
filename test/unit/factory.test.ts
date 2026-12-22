@@ -22,6 +22,7 @@ describe("MajikLicenseFactory", () => {
       entitlements: [],
       validity: { issuedAt: "2026-01-01T00:00:00.000Z" },
       acceptancePolicy: { mode: "none" },
+      activationPolicy: { mode: "none" },
     });
     expect(draft.payload.licenseId).toBe("license-001");
     expect(Object.isFrozen(draft.payload)).toBe(true);
@@ -35,6 +36,40 @@ describe("MajikLicenseFactory", () => {
     expect(license.isFinalized).toBe(false);
     expect(license.payload.licenseId).toBe("license-001");
     expect(Object.isFrozen(license.document)).toBe(true);
+  });
+
+  it("resolves effective subject entitlements as the additive common-plus-subject union", () => {
+    const document = createPendingDocument();
+    const subject = document.payload.subjects[0]!;
+    const commonGrant = {
+      name: "feature.common",
+      scope: { kind: "license" as const },
+      value: true,
+    };
+    const subjectGrant = {
+      name: "feature.private",
+      scope: { kind: "subject" as const, subjectId: "subject-001" },
+      quantity: 5,
+      unit: "seats",
+    };
+    const license = new MajikLicenseFactory(createLicenseCodecs()).fromJSON({
+      ...document,
+      payload: {
+        ...document.payload,
+        entitlements: [commonGrant],
+        subjects: [{
+          ...subject,
+          entitlements: [subjectGrant],
+        }],
+      },
+    });
+
+    expect(license.getEntitlements()).toEqual([commonGrant]);
+    expect(license.getEntitlements("subject-001")).toEqual([commonGrant, subjectGrant]);
+    expect(license.getEntitlements("unknown-subject")).toEqual([]);
+    expect(license.hasEntitlement("feature.common", "subject-001")).toBe(true);
+    expect(license.hasEntitlement("feature.private", "subject-001")).toBe(true);
+    expect(license.hasEntitlement("feature.private")).toBe(false);
   });
 
   it("enforces strict JSON codec options and parses JSON text", () => {

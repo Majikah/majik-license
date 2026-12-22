@@ -26,18 +26,25 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Audience/product identifier is distinct from issuer identity.
 - [x] Single-subject licenses are supported.
 - [x] Multi-subject licenses are supported with deterministic ordering and unique subject identifiers.
-- [x] License-scoped and subject-scoped entitlements are explicit; overlapping names are rejected until precedence semantics are formally approved.
+- [x] License-scoped entitlements apply to every subject; subject-scoped grants apply only to their named subject; effective grants are an additive union with unique names and no override/deep-merge behavior.
 - [x] Entitlements and constraints are generic and provider-neutral.
 - [x] Recipient acceptance policy supports `none`, `all`, and threshold semantics.
-- [ ] Add explicit issuer-signed activation policy with `none` and `required` modes; do not infer a default from an omitted field.
-- [ ] Reconcile the Phase 1 scaffold's `SubjectProofPolicyV1` activation mode with the new separate `LicenseActivationPolicyV1`; retain session proof as its own policy.
-- [ ] Keep activation policy independent from acceptance, subject key binding, session proof, and device binding.
+- [x] Add explicit issuer-signed activation policy with `none` and `required` modes; validation rejects a missing or unsupported mode.
+- [x] Remove the conflated `activation` variant from `SubjectProofPolicy`; retain `none`, `enrollment`, and `session` as the independent subject proof modes.
+- [x] Keep activation policy independent from acceptance, subject key binding, session proof, and device binding.
+- [x] Require every V1 subject public-key binding to embed its full public-key byte set; `enrollment` and `session` subject proof modes require exactly one binding per subject. External resolvers may locate/cross-check local key handles but cannot replace missing document public bytes.
+- [x] Define detached `ActivationReceiptV1`, its issuer/delegated-authority verifier port, and `ActivationStatus` result values.
+- [x] Distinguish cryptographic `valid`, `finalized`, `activationStatus`, and entitlement `usable` in `VerificationResult`.
+- [x] Require `usable === true` for runtime entitlement helpers and `protect()`; a valid but activation-pending license cannot grant entitlements.
 - [x] `MajikLicenseDraft` is a validated unsigned input; `MajikLicense` is an immutable issued-document model.
 - [x] `MajikLicenseFactory` has one validated construction and document-parsing responsibility.
 - [x] Issuer, recipient, verifier, and runtime facades expose separate dependency-injected operation ports.
 - [x] `MajikLicenseRecipient.accept()` rejects finalized/non-acceptance/unknown-subject cases before delegation to the local signing port.
 - [x] `MajikLicenseIssuer.collectAcceptance()` rejects finalized states and mismatched license IDs before delegation to issuer-side response verification/merge.
 - [x] `MajikLicenseIssuer.finalize()` exposes a separate issuer-controlled finalization boundary; full cryptographic revalidation belongs to the concrete issuer service implementation.
+- [x] Scaffold `issueWithGeneratedRecipientKey()` with an explicit `RecipientKeyProvisioningProvider`, one-subject/acceptance-none/subject-proof-none guard, exact public-key binding response, and `GeneratedRecipientKeyIssueResult` response type.
+- [x] Validate the provisioning result is finalized, retains the draft license/issuer/activation policy, and contains the provisioned public-key fingerprint for the selected subject.
+- [x] Keep the one-time mnemonic behind `takeMnemonic()` and exclude secret-bearing handle properties/serialization; the issuer facade enforces one reveal, idempotent disposal, and cleanup on failed result validation.
 - [x] Async operations have accurately typed Promise-based APIs.
 - [x] Detailed, boolean, and throwing verification behaviors are scaffolded.
 - [x] `protect()` preserves callback argument/result types and delegates authorization to verifier/entitlement checks.
@@ -47,8 +54,9 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Device proof and revocation-check ports are scaffolded.
 - [x] Signed `supersedes` / `revokes` relationship metadata is modeled and validated.
 - [x] Vitest validator, bounds, errors, document, dispatcher, CBOR-port, facade, CLI, and public type-contract test files are added.
+- [x] Add activation-policy validation tests, reject the old subject-proof `activation` mode, and test generated-key issuer-facade guards/secret-handle disposal.
 
-**Phase 1 implementation boundary:** the checked items mean the domain contracts, public facades, validators, module layout, and test suites are scaffolded. They do **not** mean cryptographic issue/accept/collect/finalize, concrete CBOR parsing/encoding, or production verification have been implemented; those remain Phase 2–4 work. Test files are added but have not been run as part of this PR.
+**Phase 1 implementation boundary:** checked items mean the domain contracts, public facades, validators, module layout, activation/provisioning result contracts, and regression tests are scaffolded. They do **not** mean activation receipt signature/trust verification, concrete key generation or signing/finalization, concrete CBOR parsing/encoding, or production verification have been implemented; those remain Phase 2–5 work. Test files are added but have not been run as part of this PR.
 
 ## Cryptography and trust
 
@@ -62,7 +70,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Activation/session proof-of-possession policy is separate from recipient acceptance policy.
 - [ ] Required activation blocks entitlement use until a separate, trusted activation receipt is verified for the exact license and subject.
 - [ ] Activation mode none requires no activation receipt and does not silently disable other configured verification/session/device policies.
-- [ ] Activation receipts bind the finalized license digest, license ID, issuer, subject, recipient key fingerprint, activation authority, unique challenge/activation IDs, and time.
+- [ ] Activation receipts bind the finalized license digest, license ID, issuer, subject, complete public SubjectKeyBinding and fingerprint, activation authority, required algorithms, unique challenge/activation IDs, and time.
 - [ ] When no subject key binding exists at issuance, activation supports authenticated first-time public-key enrollment and includes the verified fingerprint in the activation receipt.
 - [ ] Activation authority trust is configured independently or resolved through an issuer-authorized delegation.
 - [ ] Multi-subject activation is evaluated independently per subject; one subject's receipt cannot activate another subject.
@@ -95,8 +103,9 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Public-key descriptors embedded in a license are covered by the issuer signature; embedding a public key alone never establishes subject or issuer trust.
 - [ ] Majik Key private material is accessed through local key handles/providers and is never exported just to sign a challenge.
 - [ ] Recipient-side local key generation is the recommended default; only the public key is sent to the issuer.
-- [ ] Add a dedicated `issueWithGeneratedRecipientKey()` path and `GeneratedRecipientKeyIssueResult` for opt-in publisher-custodial provisioning; restrict the initial finalized one-call path to acceptance mode none.
-- [ ] Keep the returned mnemonic outside `MajikLicense`, `.mjklic`, generic issue results, adapter results, serializers, and activation receipts.
+- [x] Define the dedicated `issueWithGeneratedRecipientKey()` facade/port, `RecipientKeyProvisioningProvider`, `GeneratedRecipientKeyIssueResult`, and one-time recovery handle contracts; restrict the initial contract to one subject, acceptance mode none, and subjectProofPolicy omitted/none.
+- [x] Keep the returned mnemonic outside `MajikLicense`, `.mjklic`, generic issue results, adapter results, serializers, and activation receipts.
+- [ ] Implement concrete provider/key generation and issuer cryptographic orchestration (Phase 3); dispose the recovery handle on every failure after key generation but before successful result return.
 - [ ] Use a versioned Majik Key recovery profile and cryptographically secure key generation for provisioned recipient keys.
 - [ ] Deliver the mnemonic separately through a recipient-authenticated, preferably one-time reveal channel; email may send a claim link but never the plaintext phrase.
 - [ ] Do not log, persist in ordinary databases, put in URLs, shell arguments, analytics, crash reports, or support tickets any provisioning mnemonic.
@@ -203,10 +212,11 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Device proof and activation tests cover valid and invalid cases.
 - [ ] Activation mode none succeeds without a receipt; required mode blocks until a valid receipt is supplied.
 - [ ] Activation receipt tests cover wrong license digest, subject, key fingerprint, activation authority, expiry, replay, revocation, and multi-subject isolation.
+- [x] Runtime tests prove that a cryptographically valid but activation-pending license is not usable and cannot pass `hasEntitlement()`, `assertEntitlement()`, or `protect()`.
 - [ ] Issuer-generated provisioning tests verify the dedicated response contains a finalized license and separate mnemonic, with no secret in license bytes or generic results.
 - [ ] Secure-delivery tests verify one-time claim/reveal authorization and ensure email, URLs, logs, analytics, CLI output, and serialization never contain the mnemonic.
 - [ ] Subject key enrollment proof tests cover valid, wrong-key, mismatched-fingerprint, and missing-key cases.
-- [ ] Subject activation/session proof tests cover nonce replay, challenge expiry, wrong audience/subject/license, and partial hybrid signatures.
+- [ ] Activation receipt and ongoing session proof tests cover nonce replay, challenge expiry, wrong audience/subject/license, and partial hybrid signatures.
 - [ ] Tests confirm no private/secret key material is emitted by toJSON(), stringifyJSON(), toCBOR(), or toBytes().
 - [ ] Revocation and offline-grace behavior tests pass.
 - [ ] Error codes and safe error context are asserted.

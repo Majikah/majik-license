@@ -31,6 +31,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 - [x] Define issuer, audience, subject, entitlement, constraint, acceptance, device, validity, revocation, extension, and license-relationship types.
 - [x] Define immutable `MajikLicenseDraft` and `MajikLicense` model semantics, including pending/finalized structural states.
+- [x] Define V1 entitlement inheritance as license-wide grants plus subject-scoped grants, additive union only, with duplicate names rejected and no override/merge semantics.
 - [x] Define `MajikLicenseFactory` draft construction, JSON normalization, CBOR parsing, and binary format boundaries.
 - [x] Define issuer, recipient, verifier, and `MajikLicenseRuntime` classes with explicit dependency-injected ports.
 - [x] Define typed error subclasses, stable error codes/categories, detailed verification results, `Result`, boolean, and throwing behaviors.
@@ -38,12 +39,15 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [x] Define the version-neutral protocol-handler contract and strict dispatcher.
 - [x] Separate MJKLIC protocol, payload schema, container, and Majik Signature profile versioning.
 - [x] Define version-specific V1 types, handler, validator, canonicalization port, proof semantics, and wire interfaces.
-- [x] Define public-key binding and subject proof-of-possession provider contracts; explicitly prohibit private-key export/serialization.
+- [x] Define public-key binding and subject proof-of-possession provider contracts; V1 bindings embed full public-key bytes, and enrollment/session modes require exactly one complete key binding per subject; explicitly prohibit private-key export/serialization.
 - [x] Define issuer-controlled algorithm policy, Hybrid Standard default, exact required-algorithm semantics, and explicit experimental opt-in.
 - [x] Define the signed `validity.expiresAt` to Majik Signature `validUntil` mapping and omitted-expiry behavior in the adapter contract.
 - [x] Define pending/finalized states, V2 seal/finalization-attestation types, and issuer-owned lifecycle ports.
-- [ ] Add the explicit issuer-signed activation policy (`none` / `required`) and dedicated sensitive recipient-key issuance result to the public contracts; this follow-up design is documented but not yet implemented.
-- [ ] Reconcile the initial `SubjectProofPolicyV1` scaffold mode for activation with the distinct activation policy; keep session-proof semantics separate.
+- [x] Add the explicit issuer-signed activation policy (`none` / `required`) as a required V1 payload type and validator contract.
+- [x] Add the dedicated `issueWithGeneratedRecipientKey()` facade/port, `RecipientKeyProvisioningProvider`, one-time recovery handle, and `GeneratedRecipientKeyIssueResult` public contracts; restrict the facade to one subject, acceptance mode none, and subjectProofPolicy omitted/none.
+- [x] Add detached `ActivationReceiptV1`, `ActivationReceiptVerifier`, and `ActivationStatus` contracts.
+- [x] Extend `VerificationResult` to separate `valid`, `finalized`, `activationStatus`, and `usable`; runtime entitlement helpers require `usable`.
+- [x] Remove activation from the subject proof policy; keep session proof semantics separate.
 - [x] Define signed `supersedes` / `revokes` license relationships; prior finalized files are never edited in place.
 - [x] Scaffold device-proof and revocation-check ports.
 - [x] Add API facade, type-contract, validator, bounds, and CLI unit-test suites.
@@ -55,7 +59,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
   - [x] `verify` and `entitlements` — command contracts for Phase 4.
 - [x] Update package description, search keywords, repository URL, executable aliases, exports, and npm scripts.
 
-**Exit:** met for API/domain scaffolding. The `src/` responsibility tree, exported TypeScript contracts, dependency ports, validators, and tests are present. Runtime cryptographic operations, deterministic-CBOR codec implementation, and later CLI command execution follow their roadmap phases.
+**Exit:** met for API/domain scaffolding, including the required V1 activation-policy contract and the dedicated generated-recipient-key provisioning/result contracts. Concrete key generation and cryptographic issue orchestration, activation receipt verification/service integration, deterministic-CBOR codec implementation, and later CLI command execution follow their roadmap phases.
 
 ## Phase 2 — Canonical payload and CBOR serialization
 
@@ -95,7 +99,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Require every selected algorithm component for issuer and recipient signatures; fail when any required Majik Key keypair is unavailable.
 - [ ] Map license `validity.expiresAt` to the signed `validUntil` field on every required signature; omit it when no expiration is configured.
 - [ ] Implement authenticated subject enrollment and nonce-based proof of possession before issuing any key-bound license.
-- [ ] Implement opt-in `issueWithGeneratedRecipientKey()` with a dedicated sensitive result containing the finalized license and separate one-time recipient recovery material; keep standard `issue()` and all adapters secret-free.
+- [ ] Implement opt-in `issueWithGeneratedRecipientKey()` with a dedicated sensitive result containing the finalized license, exact public key binding, and separate one-time recipient recovery material; keep standard `issue()` and all adapters secret-free, preserve all draft claims, and dispose recovery material if any post-generation issuance stage fails.
 - [ ] Define and enforce that this initial convenience operation cannot bypass `all` or `threshold` recipient acceptance; use it for immediate finalization only when acceptance is `none`.
 - [ ] Define the Majik Key recovery-profile identifier and secure key-generation contract; do not assume a mnemonic wordlist/derivation profile without an explicit versioned choice.
 - [ ] Bind only verified public-key descriptors/fingerprints into the issuer-signed payload; never export subject private keys.
@@ -129,10 +133,12 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Enforce `activationPolicy.mode === "none"` without requiring an activation receipt.
 - [ ] Enforce `activationPolicy.mode === "required"` by requiring a separate valid activation receipt before entitlement use.
 - [ ] Verify receipt signature against independently trusted or issuer-delegated activation authority and bind receipt to exact finalized license digest and subject.
+- [ ] Integrate the `ActivationReceiptVerifier` port with the concrete verifier implementation; derive `activationStatus` and `usable` from verified receipt/policy results, never a local status flag.
 - [ ] Support authenticated first-time recipient key enrollment during activation when the license was issued without a subject key binding; have the signed receipt bind the resulting key fingerprint to the subject/license.
 - [ ] Distinguish finalized, cryptographically verified, activated, and usable states in detailed verification/runtime results.
 - [ ] Implement account-key binding checks.
-- [ ] Implement activation/session proof-of-possession checks according to the signed subject proof policy.
+- [ ] Implement activation-receipt verification according to `activationPolicy`.
+- [ ] Implement ongoing session proof-of-possession checks according to `subjectProofPolicy`.
 - [ ] Enforce nonce freshness, purpose/context binding, expiry, and single-use challenge tracking for online verification.
 - [ ] Define clock and offline validity policy.
 - [ ] Define revocation adapter and freshness semantics.

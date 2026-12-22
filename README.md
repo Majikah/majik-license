@@ -6,7 +6,7 @@ MajikLicense is intended for software publishers that need to create, issue, dis
 
 The canonical license-file extension is **`.mjklic`**.
 
-> **Project status: Phase 1 API/domain scaffold complete.** The repository now contains the typed library scaffold, versioned V1 interfaces, dependency-injected issuer/recipient/verifier/runtime boundaries, a Commander CLI surface, and initial Vitest/type-contract suites. Runtime signing/finalization/verification and the concrete deterministic-CBOR codec remain in later phases; MJKLIC V1 is still a draft.
+> **Project status: Phase 1 API/domain scaffold complete.** The scaffold includes a required, validated V1 activation policy, detached activation-receipt/verifier contracts, and explicit verified-versus-usable result states, alongside a separate generated-recipient-key provisioning contract. Concrete activation receipt verification, recipient-key generation, cryptographic signing/finalization, and the deterministic-CBOR codec remain in later phases; MJKLIC V1 is still a draft.
 
 ## Goals
 
@@ -22,7 +22,7 @@ The canonical license-file extension is **`.mjklic`**.
 - Use bounded inputs, deterministic serialization, structured errors, and DRY validation/encoding primitives.
 - Use a protocol-versioned architecture with isolated version handlers, strict version dispatch, and no silent downgrade/fallback.
 - Never include private keys or recovery material in `.mjklic` files. Recipient acceptance and activation are independent issuer policies; the issuer can require no co-signature and can independently choose whether activation is disabled or mandatory.
-- Prefer recipient-side Majik Key generation. An explicit issuer-generated provisioning method may return a mnemonic in a separate sensitive response, never in the license bytes, for separately authenticated delivery.
+- Prefer recipient-side Majik Key generation. The Phase 1 `issueWithGeneratedRecipientKey()` contract uses a dedicated provider and returns a one-time recovery handle beside the finalized license; it never embeds the mnemonic in license bytes. Concrete key generation and separately authenticated delivery remain later implementation work.
 - Require Vitest unit tests, including adversarial and security-focused test suites.
 
 ## Non-goals and security boundaries
@@ -60,7 +60,7 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 12. A license is not finalized until its recipient-acceptance policy is satisfied, the issuer applies a valid Majik Signature V2 envelope seal, and the issuer signs a separate attestation over the exact sealed envelope.
 13. The Commander CLI and TypeScript API use the same factory, service facades, protocol handlers, and adapters. CLI commands are an alternate interface, not a second implementation.
 14. No `.mjklic` document, ordinary API response, or adapter result may contain private keys, secret KEM/key-agreement keys, seeds, mnemonics, passphrases, recovery phrases, unlocked key exports, symmetric keys, or derived secrets. The explicit `issueWithGeneratedRecipientKey()` result is a separately typed, sensitive exception and must never serialize the mnemonic with the license.
-15. Finalization does not imply activation: when activation is required, a separate trusted activation receipt must be verified before entitlements are granted.
+15. Finalization and cryptographic verification do not imply activation: `VerificationResult` distinguishes `valid`, `finalized`, `activationStatus`, and `usable`; runtime entitlement gates require `usable`.
 16. Local verification and `protect()` wrappers are defense in depth, not DRM. High-value authorization must be enforced by a trusted publisher service.
 
 ## Proposed package

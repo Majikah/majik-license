@@ -40,6 +40,7 @@ export async function runDraftValidate(options: DraftValidateCliOptions): Promis
       audienceCount: draft.payload.audience.length,
       subjectCount: draft.payload.subjects.length,
       acceptanceMode: draft.payload.acceptancePolicy.mode,
+      activationMode: draft.payload.activationPolicy.mode,
     },
   };
 }

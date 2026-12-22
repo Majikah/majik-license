@@ -8,6 +8,8 @@ import type { LicenseVerificationInput, MajikLicenseVerifierPort } from "./types
 const PENDING_LICENSE_RESULT: VerificationResult = Object.freeze({
   valid: false,
   finalized: false,
+  activationStatus: "required",
+  usable: false,
   checks: Object.freeze({
     structure: true,
     version: true,
@@ -21,6 +23,7 @@ const PENDING_LICENSE_RESULT: VerificationResult = Object.freeze({
     constraints: "not-applicable" as const,
     seal: false,
     "finalization-attestation": false,
+    activation: "not-applicable" as const,
     revocation: "not-applicable" as const,
     device: "not-applicable" as const,
   }),
@@ -44,6 +47,12 @@ export class MajikLicenseVerifier {
     // Structural pending state is an unconditional no-go. The cryptographic
     // verifier remains responsible for authenticating finalized attestations.
     if (input instanceof MajikLicense && input.isPending) {
+      if (input instanceof MajikLicense && input.payload.activationPolicy.mode === "none") {
+        return Promise.resolve(Object.freeze({
+          ...PENDING_LICENSE_RESULT,
+          activationStatus: "not-required" as const,
+        }));
+      }
       return Promise.resolve(PENDING_LICENSE_RESULT);
     }
     return this.#port.verifyDetailed(input, options);

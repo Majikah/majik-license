@@ -5,9 +5,14 @@ import type { MajikLicense } from "../src/core/model/majik-license.js";
 import type { MajikLicenseIssuer } from "../src/issuer/majik-license-issuer.js";
 import type { MajikLicenseRecipient } from "../src/recipient/majik-license-recipient.js";
 import type { MajikLicenseVerifier } from "../src/verifier/majik-license-verifier.js";
-import type { RecipientAcceptancePolicy } from "../src/core/types/acceptance.js";
+import type { RecipientAcceptancePolicy, SubjectProofPolicy } from "../src/core/types/acceptance.js";
+import type { ActivationReceiptV1, ActivationStatus, LicenseActivationPolicyV1 } from "../src/core/types/activation.js";
+import type { ActivationReceiptVerificationContext, ActivationReceiptVerifier } from "../src/activation/types.js";
+import type { GeneratedRecipientKeyIssueResult, RecipientKeyProvisioningProvider } from "../src/provisioning/types.js";
+import type { SubjectKeyBinding } from "../src/core/types/key.js";
 import type { VerificationResult } from "../src/core/types/result.js";
 import type { ProtectedCallback } from "../src/runtime/types.js";
+import type { DraftValidationSummary } from "../src/cli-core/types.js";
 
 describe("public API type contracts", () => {
   it("keeps draft construction and issuer/recipient/verifier operations accurately typed", () => {
@@ -15,6 +20,51 @@ describe("public API type contracts", () => {
     expectTypeOf<ReturnType<MajikLicenseIssuer["issue"]>>().toEqualTypeOf<Promise<MajikLicense>>();
     expectTypeOf<ReturnType<MajikLicenseRecipient["accept"]>>().toEqualTypeOf<Promise<MajikLicense>>();
     expectTypeOf<ReturnType<MajikLicenseVerifier["verifyDetailed"]>>().toEqualTypeOf<Promise<VerificationResult>>();
+  });
+
+  it("exposes activation as a separate required V1 policy", () => {
+    const disabled: LicenseActivationPolicyV1 = { mode: "none" };
+    const required: LicenseActivationPolicyV1 = { mode: "required" };
+    const sessionProof: SubjectProofPolicy = { mode: "session", maxAgeSeconds: 300 };
+    expect(disabled.mode).toBe("none");
+    expect(required.mode).toBe("required");
+    expect(sessionProof.mode).toBe("session");
+
+    // @ts-expect-error Activation is not a subject proof mode.
+    const conflated: SubjectProofPolicy = { mode: "activation" };
+    expect(conflated).toBeDefined();
+  });
+
+  it("keeps generated-recipient-key provisioning separate from ordinary key providers", () => {
+    expectTypeOf<MajikLicenseIssuer["issueWithGeneratedRecipientKey"]>()
+      .returns.toEqualTypeOf<Promise<GeneratedRecipientKeyIssueResult>>();
+    expectTypeOf<GeneratedRecipientKeyIssueResult["publicKeyBinding"]>()
+      .toEqualTypeOf<SubjectKeyBinding>();
+    expectTypeOf<RecipientKeyProvisioningProvider["generateRecipientKey"]>()
+      .returns.toEqualTypeOf<Promise<{
+        publicKeyBinding: import("../src/core/types/key.js").SubjectKeyBinding;
+        recoveryMaterial: import("../src/provisioning/types.js").OneTimeRecipientProvisioningMaterial;
+      }>>();
+  });
+
+  it("includes the required activation choice in CLI draft validation summaries", () => {
+    expectTypeOf<DraftValidationSummary["activationMode"]>()
+      .toEqualTypeOf<"none" | "required">();
+  });
+
+  it("exposes detached activation receipt and lifecycle result contracts", () => {
+    expectTypeOf<ActivationReceiptV1["statement"]["purpose"]>().toEqualTypeOf<"activate-license">();
+    expectTypeOf<ActivationReceiptV1["statement"]["recipientKeyBinding"]>()
+      .toEqualTypeOf<SubjectKeyBinding>();
+    expectTypeOf<ActivationReceiptVerificationContext["expectedSubjectKeyBinding"]>()
+      .toEqualTypeOf<SubjectKeyBinding | undefined>();
+    expectTypeOf<ActivationReceiptVerifier["verify"]>()
+      .returns.toEqualTypeOf<Promise<{
+        valid: boolean;
+        reasonCode?: string;
+      }>>();
+    expectTypeOf<VerificationResult["activationStatus"]>().toEqualTypeOf<ActivationStatus>();
+    expectTypeOf<VerificationResult["usable"]>().toEqualTypeOf<boolean>();
   });
 
   it("keeps callback wrappers asynchronous and type preserving", () => {

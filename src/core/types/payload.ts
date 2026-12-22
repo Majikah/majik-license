@@ -5,6 +5,7 @@ import type { EntitlementGrant } from "./entitlement.js";
 import type { LicenseConstraint } from "./constraints.js";
 import type { LicenseValidity } from "./validity.js";
 import type { RecipientAcceptancePolicy, SubjectProofPolicy } from "./acceptance.js";
+import type { LicenseActivationPolicyV1 } from "./activation.js";
 import type { DeviceBindingPolicy } from "./device.js";
 import type { LicenseRelationship, RevocationReference } from "./revocation.js";
 import type { LicenseExtension } from "./extensions.js";
@@ -20,6 +21,8 @@ export interface LicensePayloadV1 {
   readonly constraints?: readonly LicenseConstraint[];
   readonly validity: LicenseValidity;
   readonly acceptancePolicy: RecipientAcceptancePolicy;
+  /** Explicit issuer-controlled activation gate; required in MJKLIC V1. */
+  readonly activationPolicy: LicenseActivationPolicyV1;
   readonly subjectProofPolicy?: SubjectProofPolicy;
   readonly deviceBindingPolicy?: DeviceBindingPolicy;
   readonly revocation?: RevocationReference;

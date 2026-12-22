@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { MajikLicenseInputError, MajikLicensePolicyError, MajikLicenseVerificationError } from "../../src/core/errors/index.js";
+import { MajikLicenseAuthorizationError, MajikLicenseInputError, MajikLicensePolicyError, MajikLicenseVerificationError } from "../../src/core/errors/index.js";
 import { MajikLicenseRuntime } from "../../src/runtime/majik-license-runtime.js";
 import { MajikLicenseVerifier } from "../../src/verifier/majik-license-verifier.js";
 import { createFinalizedLicense, createPendingLicense, validVerificationResult } from "../fixtures/license.js";
@@ -25,8 +25,22 @@ describe("MajikLicenseVerifier facade", () => {
     expect(result.valid).toBe(false);
     expect(result.finalized).toBe(false);
     expect(result.issues[0]?.code).toBe("LICENSE_PENDING");
+    expect(result.activationStatus).toBe("not-required");
+    expect(result.usable).toBe(false);
     expect(await verifier.verify(pending)).toBe(false);
     expect(verifyDetailed).not.toHaveBeenCalled();
+  });
+
+  it("reports required activation separately for a pending license", async () => {
+    const verifier = new MajikLicenseVerifier({
+      verifyDetailed: vi.fn(async () => validVerificationResult()),
+    });
+    const pending = createPendingLicense("none", "required");
+    const result = await verifier.verifyDetailed(pending);
+    expect(result.valid).toBe(false);
+    expect(result.finalized).toBe(false);
+    expect(result.activationStatus).toBe("required");
+    expect(result.usable).toBe(false);
   });
 
   it("throws a typed error only when the detailed result is invalid", async () => {
@@ -50,6 +64,28 @@ describe("MajikLicenseRuntime", () => {
     await expect(runtime.hasEntitlement({ name: "feature.premium", subjectId: "missing" })).resolves.toBe(false);
     await expect(runtime.hasEntitlement({ name: "feature.premium", minimumQuantity: 6 })).resolves.toBe(false);
     expect(port.verifyDetailed).toHaveBeenCalledTimes(3);
+  });
+
+  it("distinguishes verified-but-not-activated licenses and blocks entitlement use", async () => {
+    const result = validVerificationResult(true, "required");
+    expect(result.valid).toBe(true);
+    expect(result.usable).toBe(false);
+
+    const runtime = MajikLicenseRuntime.create({
+      license: createFinalizedLicense("required"),
+      verifier: new MajikLicenseVerifier({
+        verifyDetailed: vi.fn(async () => result),
+      }),
+    });
+
+    await expect(runtime.hasEntitlement({ name: "feature.premium" })).resolves.toBe(false);
+    await expect(runtime.assertEntitlement({ name: "feature.premium" }))
+      .rejects.toBeInstanceOf(MajikLicenseAuthorizationError);
+
+    const callback = vi.fn(async () => "should-not-run");
+    const protectedCallback = runtime.protect(callback, { name: "feature.premium" });
+    await expect(protectedCallback()).rejects.toBeInstanceOf(MajikLicenseAuthorizationError);
+    expect(callback).not.toHaveBeenCalled();
   });
 
   it("fails closed when license verification fails", async () => {

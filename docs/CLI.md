@@ -25,7 +25,7 @@ mjklic draft validate ./license-draft.json
 mjklic draft validate ./license-draft.json --json
 ```
 
-**Phase 1 operational command.** Reads an unsigned JSON draft, validates it through `MajikLicenseFactory.createDraft()`, and prints a bounded summary. It does not issue a license, sign claims, or prove an issuer's authority. The Phase 2 strict JSON parser will enforce duplicate object key rejection before this command is used as an interoperable signing input.
+**Phase 1 operational command.** Reads an unsigned JSON draft, validates it through `MajikLicenseFactory.createDraft()`, and prints a bounded summary including recipient acceptance mode and activation mode (`none` or `required`). It does not issue a license, sign claims, or prove an issuer's authority. The Phase 2 strict JSON parser will enforce duplicate object key rejection before this command is used as an interoperable signing input.
 
 ### Issuance and recipient acceptance
 

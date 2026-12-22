@@ -2,6 +2,7 @@ import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js"
 import type { DeterministicCborCodec } from "../../src/core/cbor/types.js";
 import type { LicenseDocumentCodecs } from "../../src/factory/types.js";
 import type { VerificationResult } from "../../src/core/types/result.js";
+import type { ActivationStatus } from "../../src/core/types/activation.js";
 
 export function createLicenseCodecs(): LicenseDocumentCodecs {
   const cbor: DeterministicCborCodec = {
@@ -21,7 +22,10 @@ export function createLicenseCodecs(): LicenseDocumentCodecs {
   };
 }
 
-export function createPendingDocument(acceptanceMode: "none" | "all" = "none") {
+export function createPendingDocument(
+  acceptanceMode: "none" | "all" = "none",
+  activationMode: "none" | "required" = "none",
+) {
   return {
     format: "MJKLIC" as const,
     protocolVersion: 1 as const,
@@ -56,6 +60,9 @@ export function createPendingDocument(acceptanceMode: "none" | "all" = "none") {
       acceptancePolicy: acceptanceMode === "none"
         ? { mode: "none" as const }
         : { mode: "all" as const },
+      activationPolicy: activationMode === "none"
+        ? { mode: "none" as const }
+        : { mode: "required" as const },
     },
     proofs: {
       signatureEnvelope: { version: 2 as const, records: [] as never[] },
@@ -63,8 +70,8 @@ export function createPendingDocument(acceptanceMode: "none" | "all" = "none") {
   };
 }
 
-export function createFinalizedDocument() {
-  const document = createPendingDocument("none");
+export function createFinalizedDocument(activationMode: "none" | "required" = "none") {
+  const document = createPendingDocument("none", activationMode);
   return {
     ...document,
     proofs: {
@@ -90,20 +97,29 @@ export function createFinalizedDocument() {
   };
 }
 
-export function createPendingLicense(acceptanceMode: "none" | "all" = "none") {
+export function createPendingLicense(
+  acceptanceMode: "none" | "all" = "none",
+  activationMode: "none" | "required" = "none",
+) {
   const factory = new MajikLicenseFactory(createLicenseCodecs());
-  return factory.fromJSON(createPendingDocument(acceptanceMode));
+  return factory.fromJSON(createPendingDocument(acceptanceMode, activationMode));
 }
 
-export function createFinalizedLicense() {
+export function createFinalizedLicense(activationMode: "none" | "required" = "none") {
   const factory = new MajikLicenseFactory(createLicenseCodecs());
-  return factory.fromJSON(createFinalizedDocument());
+  return factory.fromJSON(createFinalizedDocument(activationMode));
 }
 
-export function validVerificationResult(valid = true): VerificationResult {
+export function validVerificationResult(
+  valid = true,
+  activationStatus: ActivationStatus = "not-required",
+): VerificationResult {
+  const usable = valid && (activationStatus === "not-required" || activationStatus === "activated");
   return {
     valid,
     finalized: true,
+    activationStatus,
+    usable,
     checks: {
       structure: true,
       version: true,
@@ -117,6 +133,7 @@ export function validVerificationResult(valid = true): VerificationResult {
       constraints: true,
       seal: true,
       "finalization-attestation": true,
+      activation: activationStatus === "not-required" ? "not-applicable" : activationStatus === "activated",
       revocation: "not-applicable",
       device: "not-applicable",
     },

@@ -13,6 +13,7 @@ interface TestPayload {
   entitlements: Array<{ name: string; [key: string]: unknown }>;
   validity: Record<string, string>;
   acceptancePolicy: { mode: string; [key: string]: unknown };
+  activationPolicy?: { mode: string; [key: string]: unknown };
   extensions?: Array<Record<string, unknown>>;
   relationships?: Array<Record<string, unknown>>;
   [key: string]: unknown;
@@ -28,6 +29,7 @@ const basePayload = (): TestPayload => ({
   entitlements: [],
   validity: { issuedAt: "2026-01-01T00:00:00.000Z" },
   acceptancePolicy: { mode: "none" },
+  activationPolicy: { mode: "none" },
 });
 
 describe("validateLicensePayloadV1", () => {
@@ -52,6 +54,153 @@ describe("validateLicensePayloadV1", () => {
     expect(() => validateLicensePayloadV1({ ...basePayload(), schema: "OTHER" })).toThrow(/schema identifier/);
     expect(() => validateLicensePayloadV1({ ...basePayload(), schemaVersion: 2 })).toThrow(/schema version/);
     expect(() => validateLicensePayloadV1({ ...basePayload(), unexpected: true })).toThrow(/unsupported field/);
+  });
+
+  it("requires an explicit, supported activation policy", () => {
+    const noPolicy = basePayload();
+    delete noPolicy.activationPolicy;
+    expect(() => validateLicensePayloadV1(noPolicy)).toThrow(/activationPolicy/);
+
+    expect(validateLicensePayloadV1({
+      ...basePayload(),
+      activationPolicy: { mode: "none" },
+    }).activationPolicy).toEqual({ mode: "none" });
+
+    expect(validateLicensePayloadV1({
+      ...basePayload(),
+      activationPolicy: { mode: "required" },
+    }).activationPolicy).toEqual({ mode: "required" });
+
+    expect(() => validateLicensePayloadV1({
+      ...basePayload(),
+      activationPolicy: { mode: "optional" },
+    })).toThrow(/activation policy/);
+
+    expect(() => validateLicensePayloadV1({
+      ...basePayload(),
+      activationPolicy: { mode: "required", enabled: true },
+    })).toThrow(/unsupported field/);
+  });
+
+  it("keeps subject proof policy separate from activation policy", () => {
+    expect(() => validateLicensePayloadV1({
+      ...basePayload(),
+      subjectProofPolicy: { mode: "activation" },
+    })).toThrow(/Unsupported subject proof policy/);
+
+    expect(validateLicensePayloadV1({
+      ...basePayload(),
+      activationPolicy: { mode: "required" },
+      subjectProofPolicy: { mode: "session", maxAgeSeconds: 300 },
+      subjects: [{
+        subjectId: "subject-001",
+        keyBindings: [{
+          fingerprint: "subject-key-fingerprint",
+          keys: [{
+            keyId: "recipient-ed25519",
+            algorithmId: "classic:ed25519",
+            encoding: "base64url",
+            publicKey: "YWJj",
+          }],
+        }],
+      }],
+    }).subjectProofPolicy).toEqual({ mode: "session", maxAgeSeconds: 300 });
+  });
+
+  it("enforces additive entitlement scopes and rejects name collisions", () => {
+    const overlapping = basePayload();
+    overlapping.entitlements = [{
+      name: "feature.premium",
+      scope: { kind: "license" },
+      value: true,
+    }];
+    overlapping.subjects[0]!.entitlements = [{
+      name: "feature.premium",
+      scope: { kind: "subject", subjectId: "subject-001" },
+      value: false,
+    }];
+    expect(() => validateLicensePayloadV1(overlapping))
+      .toThrow(/License-scoped and subject-scoped entitlements cannot share a name/);
+
+    const duplicateSubjectNames = basePayload();
+    duplicateSubjectNames.subjects[0]!.entitlements = [
+      { name: "feature.premium", scope: { kind: "subject", subjectId: "subject-001" } },
+      { name: "feature.premium", scope: { kind: "subject", subjectId: "subject-001" } },
+    ];
+    expect(() => validateLicensePayloadV1(duplicateSubjectNames))
+      .toThrow(/subjects\[0\]\.entitlements\.name values must be unique/);
+  });
+
+  it("requires exactly one embedded public key binding for enrollment and session proof policies", () => {
+    const enrollment = {
+      ...basePayload(),
+      subjectProofPolicy: { mode: "enrollment" },
+    };
+    expect(() => validateLicensePayloadV1(enrollment))
+      .toThrow(/requires exactly one embedded public-key binding per subject/);
+
+    const session = {
+      ...basePayload(),
+      subjectProofPolicy: { mode: "session", maxAgeSeconds: 300 },
+    };
+    expect(() => validateLicensePayloadV1(session))
+      .toThrow(/requires exactly one embedded public-key binding per subject/);
+
+    const withBinding = {
+      ...session,
+      subjects: [{
+        subjectId: "subject-001",
+        keyBindings: [{
+          fingerprint: "subject-key-fingerprint",
+          keys: [{
+            keyId: "recipient-ed25519",
+            algorithmId: "classic:ed25519",
+            encoding: "base64url",
+            publicKey: "YWJj",
+          }],
+        }],
+      }],
+    };
+    expect(validateLicensePayloadV1(withBinding).subjectProofPolicy)
+      .toEqual({ mode: "session", maxAgeSeconds: 300 });
+
+    const multipleBindings = {
+      ...withBinding,
+      subjects: [{
+        ...withBinding.subjects[0]!,
+        keyBindings: [
+          ...withBinding.subjects[0]!.keyBindings!,
+          {
+            fingerprint: "another-key-fingerprint",
+            keys: [{
+              keyId: "other-ed25519",
+              algorithmId: "classic:ed25519",
+              encoding: "base64url",
+              publicKey: "YWJj",
+            }],
+          },
+        ],
+      }],
+    };
+    expect(() => validateLicensePayloadV1(multipleBindings))
+      .toThrow(/requires exactly one embedded public-key binding per subject/);
+
+    const missingPublicKeyBytes = {
+      ...withBinding,
+      subjects: [{
+        subjectId: "subject-001",
+        keyBindings: [{
+          fingerprint: "subject-key-fingerprint",
+          keys: [{
+            keyId: "recipient-ed25519",
+            algorithmId: "classic:ed25519",
+            encoding: "base64url",
+          }],
+        }],
+      }],
+    };
+    expect(() => validateLicensePayloadV1(missingPublicKeyBytes))
+      .toThrow(/keyBinding\.key\.publicKey/);
   });
 
   it("rejects invalid and non-increasing validity timestamps", () => {

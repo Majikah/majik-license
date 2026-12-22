@@ -118,6 +118,15 @@ function validateAcceptancePolicy(value: unknown, subjectCount: number): License
   throw new MajikLicenseInputError("Unsupported recipient acceptance policy");
 }
 
+function validateActivationPolicy(value: unknown): LicensePayloadV1["activationPolicy"] {
+  const policy = assertPlainRecord(value, "activationPolicy");
+  if (policy.mode === "none" || policy.mode === "required") {
+    assertExactKeys(policy, ["mode"], "activationPolicy");
+    return policy as LicensePayloadV1["activationPolicy"];
+  }
+  throw new MajikLicenseInputError("Unsupported license activation policy");
+}
+
 function validateValidity(value: unknown): void {
   const validity = assertPlainRecord(value, "validity");
   assertExactKeys(validity, ["issuedAt", "notBefore", "expiresAt"], "validity");
@@ -131,19 +140,19 @@ function validateValidity(value: unknown): void {
   }
 }
 
-function validateProofPolicy(value: unknown): void {
-  if (value === undefined) return;
+function validateProofPolicy(value: unknown): LicensePayloadV1["subjectProofPolicy"] {
+  if (value === undefined) return undefined;
   const policy = assertPlainRecord(value, "subjectProofPolicy");
-  if (policy.mode === "none" || policy.mode === "enrollment" || policy.mode === "activation") {
+  if (policy.mode === "none" || policy.mode === "enrollment") {
     assertExactKeys(policy, ["mode"], "subjectProofPolicy");
-    return;
+    return policy as NonNullable<LicensePayloadV1["subjectProofPolicy"]>;
   }
   if (policy.mode === "session") {
     assertExactKeys(policy, ["mode", "maxAgeSeconds"], "subjectProofPolicy");
     if (!Number.isSafeInteger(policy.maxAgeSeconds) || (policy.maxAgeSeconds as number) <= 0) {
       throw new MajikLicenseInputError("subjectProofPolicy.maxAgeSeconds must be a positive safe integer");
     }
-    return;
+    return policy as NonNullable<LicensePayloadV1["subjectProofPolicy"]>;
   }
   throw new MajikLicenseInputError("Unsupported subject proof policy");
 }
@@ -174,7 +183,7 @@ function validateRelationships(value: unknown, licenseId: string): void {
 export function validateLicensePayloadV1(input: unknown, overrides: Partial<LicenseLimits> = {}): LicensePayloadV1 {
   const limits = resolveLicenseLimits(overrides);
   const payload = assertPlainRecord(input, "payload");
-  assertExactKeys(payload, ["schema", "schemaVersion", "licenseId", "issuer", "audience", "subjects", "entitlements", "constraints", "validity", "acceptancePolicy", "subjectProofPolicy", "deviceBindingPolicy", "revocation", "relationships", "extensions"], "payload");
+  assertExactKeys(payload, ["schema", "schemaVersion", "licenseId", "issuer", "audience", "subjects", "entitlements", "constraints", "validity", "acceptancePolicy", "activationPolicy", "subjectProofPolicy", "deviceBindingPolicy", "revocation", "relationships", "extensions"], "payload");
 
   if (payload.schema !== "MJKLIC-PAYLOAD") throw new MajikLicenseSchemaError("Payload schema identifier must be MJKLIC-PAYLOAD");
   if (payload.schemaVersion !== 1) throw new MajikLicenseUnsupportedVersionError("Unsupported payload schema version");
@@ -245,7 +254,17 @@ export function validateLicensePayloadV1(input: unknown, overrides: Partial<Lice
 
   validateValidity(payload.validity);
   const acceptancePolicy = validateAcceptancePolicy(payload.acceptancePolicy, subjects.length);
-  validateProofPolicy(payload.subjectProofPolicy);
+  validateActivationPolicy(payload.activationPolicy);
+  const subjectProofPolicy = validateProofPolicy(payload.subjectProofPolicy);
+  if (subjectProofPolicy?.mode === "enrollment" || subjectProofPolicy?.mode === "session") {
+    const ambiguousBinding = subjects.find((subject) => subject.keyBindings?.length !== 1);
+    if (ambiguousBinding) {
+      throw new MajikLicensePolicyError(
+        "Enrollment/session proof policy requires exactly one embedded public-key binding per subject",
+        { context: { subjectId: ambiguousBinding.subjectId } },
+      );
+    }
+  }
   validateRelationships(payload.relationships, payload.licenseId);
 
   if (acceptancePolicy.mode !== "none") {
