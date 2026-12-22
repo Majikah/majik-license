@@ -174,7 +174,7 @@ describe("Phase 3 lifecycle CLI handlers", () => {
         trustStorePath: "./trust.json",
         outputPath,
       })).rejects.toMatchObject({ code: "EEXIST" });
-      expect(await readFile(outputPath)).toEqual(new Uint8Array([0x00]));
+      expect(Array.from(await readFile(outputPath))).toEqual([0x00]);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
