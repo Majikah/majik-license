@@ -245,7 +245,7 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
     it(`rejects activation when durable state reports ${status}`, async () => {
       const receipt = await createReceipt();
       const { provider } = authorityTrust();
-      const result = await createVerifier(provider.resolve, testStateProvider({ status }))
+      const result = await createVerifier(provider.resolve, testStateProvider({ status } as ActivationStateConsumptionResult))
         .verify(receipt, currentContext());
       expect(result).toMatchObject({ valid: false, reasonCode });
     });
