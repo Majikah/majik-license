@@ -1,6 +1,6 @@
 # First-party cryptographic adapters
 
-**Status:** Concrete Majik Key and Majik Signature V2 adapters, issuer/recipient V1 lifecycle services, and the concrete V1 verifier are implemented. The verifier uses independent issuer trust and verifies envelope and detached finalization records. The CLI delegates key/trust loading to host-supplied providers. Concrete activation-authority trust, application key/trust storage, authenticated enrollment, and generated-key delivery remain host/application work.
+**Status:** Concrete Majik Key and Majik Signature V2 adapters, issuer/recipient V1 lifecycle services, the V1 license verifier, and the direct-trust V1 activation-receipt verifier are implemented. License issuers and activation authorities are resolved through independent trust providers. The CLI delegates key/trust loading to host-supplied providers. Issuer-delegated activation authority, stateful replay/seat policy, application key/trust storage, authenticated enrollment, and generated-key delivery remain host/application work.
 
 ## MajikKeyProviderAdapter
 
