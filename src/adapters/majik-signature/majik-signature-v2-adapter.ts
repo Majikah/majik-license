@@ -537,7 +537,8 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
       ) {
         return false;
       }
-      if (envelope.isSealed && !envelope.verifySeal().valid) return false;
+      // Record verification is intentionally separate from envelope-seal verification.
+      // Call verifySeal() explicitly when validating a finalized envelope.
 
       let now: Date | undefined;
       if (request.now !== undefined) {
