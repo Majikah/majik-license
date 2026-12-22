@@ -188,7 +188,7 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 
 ## Phase 6 — Adversarial hardening and interoperability
 
-- [ ] Test recipient responses based on stale but otherwise identical pending copies, parallel multi-recipient responses, merge preservation, duplicate response rejection, and conflicting signature substitution.
+- [x] Test recipient responses based on stale but otherwise identical pending copies, parallel multi-recipient response merging/preservation, duplicate response rejection, conflicting signature substitution, mismatched acceptance context, and unexpected signers; see `test/unit/recipient-lifecycle-v1.test.ts` and `test/unit/issuer-lifecycle-v1.test.ts`.
 
 **Goal:** challenge the protocol and parsers before release.
 
