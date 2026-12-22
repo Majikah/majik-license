@@ -502,6 +502,7 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(atExpiry.valid).toBe(false);
     expect(atExpiry.usable).toBe(false);
     expect(atExpiry.issues.map((issue) => issue.code)).toContain("LICENSE_EXPIRED");
+    expect(atExpiry.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
   });
 
   it("rejects an issuer signature whose validUntil differs from the signed payload expiry", async () => {
@@ -717,7 +718,7 @@ describe("MajikLicenseVerifierV1Service", () => {
 
     const changedExpiry = withFinalizationSignature(license, (signature) => ({
       ...signature,
-      validUntil: new Date(Date.now() + 48 * 60 * 60_000).toISOString(),
+      validUntil: new Date(Date.now() - 60_000).toISOString(),
     }));
     const expiryResult = await verifier.verifyDetailed(changedExpiry, {
       audience: AUDIENCE,
