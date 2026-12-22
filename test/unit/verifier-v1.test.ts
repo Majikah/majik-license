@@ -71,6 +71,7 @@ function createVerifier(
   extra: {
     activationReceiptVerifier?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["activationReceiptVerifier"];
     revocationProvider?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["revocationProvider"];
+    criticalExtensionEvaluator?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["criticalExtensionEvaluator"];
   } = {},
 ): MajikLicenseVerifierV1Service {
   return new MajikLicenseVerifierV1Service({
@@ -470,8 +471,8 @@ describe("MajikLicenseVerifierV1Service", () => {
     }
   });
 
-  it("rejects an unknown critical extension by default", async () => {
-    const license = await issue("license-critical-extension-unknown", "none", undefined, [{
+  it("rejects an unknown critical extension when no trusted evaluator is configured", async () => {
+    const license = await issue("license-critical-extension-no-evaluator", "none", undefined, [{
       namespace: "com.example.critical-policy",
       critical: true,
       value: { requires: "new-runtime-policy" },
@@ -485,25 +486,114 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.valid).toBe(false);
     expect(result.usable).toBe(false);
     expect(result.checks.extensions).toBe(false);
-    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_UNSUPPORTED");
+    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_EVALUATOR_UNAVAILABLE");
   });
 
-  it("accepts a critical extension only when the host declares its namespace supported", async () => {
-    const license = await issue("license-critical-extension-supported", "none", undefined, [{
+  it("accepts a critical extension only after the trusted evaluator processes it", async () => {
+    const license = await issue("license-critical-extension-evaluated", "none", undefined, [{
       namespace: "com.example.critical-policy",
       critical: true,
       value: { policyVersion: 1 },
     }]);
-    const result = await createVerifier().verifyDetailed(license, {
+    const evaluator = {
+      supports: (namespace: string) => namespace === "com.example.critical-policy",
+      evaluate: async (extension: { namespace: string; critical: boolean; value: unknown }, context: {
+        licenseId: string;
+        issuerId: string;
+        audience?: string;
+        subjectId?: string;
+        now: string;
+      }) => {
+        expect(extension).toMatchObject({
+          namespace: "com.example.critical-policy",
+          critical: true,
+          value: { policyVersion: 1 },
+        });
+        expect(context).toMatchObject({
+          licenseId: "license-critical-extension-evaluated",
+          issuerId: ISSUER_ID,
+          audience: AUDIENCE,
+          subjectId: "subject-001",
+        });
+        return { valid: true };
+      },
+    };
+    const result = await createVerifier(undefined, { criticalExtensionEvaluator: evaluator }).verifyDetailed(license, {
       audience: AUDIENCE,
       subjectId: "subject-001",
       now: new Date().toISOString(),
-      supportedExtensionNamespaces: ["com.example.critical-policy"],
     });
 
     expect(result.valid).toBe(true);
     expect(result.usable).toBe(true);
     expect(result.checks.extensions).toBe(true);
+  });
+
+  it("rejects a critical extension when its evaluator reports a policy failure", async () => {
+    const license = await issue("license-critical-extension-policy-denied", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: { minimumTier: "enterprise" },
+    }]);
+    const evaluator = {
+      supports: () => true,
+      evaluate: async () => ({ valid: false, reasonCode: "ENTERPRISE_TIER_REQUIRED" }),
+    };
+    const result = await createVerifier(undefined, { criticalExtensionEvaluator: evaluator }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ENTERPRISE_TIER_REQUIRED");
+  });
+
+  it("fails closed when critical extension support resolution or evaluation throws", async () => {
+    const license = await issue("license-critical-extension-evaluator-throws", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: { policyVersion: 1 },
+    }]);
+    const result = await createVerifier(undefined, {
+      criticalExtensionEvaluator: {
+        supports: () => true,
+        evaluate: async () => {
+          throw new Error("host policy unavailable");
+        },
+      },
+    }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_EVALUATION_FAILED");
+  });
+
+  it("rejects malformed critical extension evaluator results", async () => {
+    const license = await issue("license-critical-extension-malformed-result", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: {},
+    }]);
+    const result = await createVerifier(undefined, {
+      criticalExtensionEvaluator: {
+        supports: () => true,
+        evaluate: async () => undefined as never,
+      },
+    }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_EVALUATION_RESULT_INVALID");
   });
 
   it("ignores unknown non-critical extensions without treating them as authorization policy", async () => {
@@ -521,24 +611,6 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.valid).toBe(true);
     expect(result.usable).toBe(true);
     expect(result.checks.extensions).toBe(true);
-  });
-
-  it("rejects malformed or duplicate supported-extension policy", async () => {
-    const license = await issue("license-extension-support-policy-invalid", "none", undefined, [{
-      namespace: "com.example.critical-policy",
-      critical: true,
-      value: {},
-    }]);
-    const result = await createVerifier().verifyDetailed(license, {
-      audience: AUDIENCE,
-      subjectId: "subject-001",
-      now: new Date().toISOString(),
-      supportedExtensionNamespaces: ["com.example.critical-policy", "com.example.critical-policy"],
-    });
-
-    expect(result.valid).toBe(false);
-    expect(result.usable).toBe(false);
-    expect(result.issues.map((issue) => issue.code)).toContain("EXTENSION_SUPPORT_POLICY_INVALID");
   });
 
   it("reports cryptographic validity separately from required activation", async () => {
