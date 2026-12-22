@@ -7,6 +7,7 @@ import {
 } from "@majikah/majik-signature";
 import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
 import { MJKLIC_V1_CBOR_OPTIONS, type CborValue } from "../../src/core/cbor/types.js";
+import { MajikLicense } from "../../src/core/model/majik-license.js";
 import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
 import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
 import { MajikLicenseIssuer } from "../../src/issuer/majik-license-issuer.js";
@@ -19,6 +20,8 @@ import { MajikSignatureV2CborWireCodec } from "../../src/adapters/majik-signatur
 import type { SignerDescriptor } from "../../src/core/types/key.js";
 import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
 import type { SubjectKeyBinding } from "../../src/core/types/key.js";
+import type { JsonValue } from "../../src/core/types/common.js";
+import type { RecipientAcceptanceStatementV1 } from "../../src/core/types/proofs.js";
 
 const PASSPHRASE = "majik-license-issuer-lifecycle-test";
 const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
@@ -112,6 +115,76 @@ async function createIssuerFacade(): Promise<MajikLicenseIssuer> {
     signatureAdapter: issuerCrypto,
   });
   return new MajikLicenseIssuer(service);
+}
+
+type AcceptanceStatementOverrides = Partial<Pick<
+  RecipientAcceptanceStatementV1,
+  | "licenseId"
+  | "issuerId"
+  | "issuerKeyId"
+  | "payloadDigest"
+  | "audience"
+  | "subjectId"
+  | "subjectKeyFingerprint"
+  | "requiredAlgorithms"
+>> & { readonly purpose?: string };
+
+interface AcceptanceResponseOptions {
+  readonly acceptedAt?: string;
+  readonly signatureDomain?: string;
+  readonly statementOverrides?: AcceptanceStatementOverrides;
+}
+
+async function createAcceptanceResponse(
+  pending: MajikLicense,
+  options: AcceptanceResponseOptions = {},
+): Promise<MajikLicense> {
+  const keyProvider = new MajikKeyProviderAdapter({
+    resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+  });
+  const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+  if (!binding) throw new Error("Expected a subject-001 acceptance-key binding");
+
+  const canonicalPayload = new DeterministicCborV1PayloadCanonicalizer(cbor)
+    .encode(pending.payload);
+  const acceptedAt = options.acceptedAt ?? new Date().toISOString();
+  const statement = {
+    protocolVersion: 1,
+    payloadSchemaVersion: 1,
+    containerVersion: 1,
+    purpose: "accept-license",
+    licenseId: pending.payload.licenseId,
+    issuerId: pending.payload.issuer.issuerId,
+    issuerKeyId: pending.payload.issuer.keyId,
+    payloadDigest: licenseDigest(canonicalPayload),
+    audience: [...pending.payload.audience],
+    subjectId: "subject-001",
+    subjectKeyFingerprint: binding.fingerprint,
+    requiredAlgorithms: ALGORITHMS,
+    acceptedAt,
+    ...options.statementOverrides,
+  };
+  const responseEnvelope = await recipientCrypto.appendSignature(
+    pending.document.proofs.signatureEnvelope,
+    {
+      payload: cbor.encode(statement as unknown as CborValue, MJKLIC_V1_CBOR_OPTIONS),
+      domain: options.signatureDomain ?? MJKLIC_V1_ACCEPTANCE_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      signerAllowlist: [signerDescriptor(issuerKey), signerDescriptor(recipientKey)],
+      timestamp: acceptedAt,
+      ...(pending.payload.validity.expiresAt !== undefined
+        ? { validUntil: pending.payload.validity.expiresAt }
+        : {}),
+    },
+  );
+
+  return factory.fromJSON({
+    ...pending.document,
+    proofs: {
+      ...pending.document.proofs,
+      signatureEnvelope: responseEnvelope,
+    },
+  });
 }
 
 describe("MajikLicenseIssuerV1Service", () => {
@@ -353,4 +426,116 @@ describe("MajikLicenseIssuerV1Service", () => {
     await expect(issuer.collectAcceptance(pending, mutated))
       .rejects.toThrow(/exact issuer-signed license payload/i);
   });
+
+  it("rejects recipient responses with mismatched subject, purpose, license, or payload context", async () => {
+    const keyProvider = new MajikKeyProviderAdapter({
+      resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+    });
+    const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    if (!binding) throw new Error("Expected a subject-001 acceptance-key binding");
+    const pending = await issuer.issue(
+      MajikLicenseFactory.createDraft(makeDraftPayload("all", binding)),
+    );
+    const originalPending = JSON.stringify(pending.toJSON());
+    const invalidResponses: Array<{
+      readonly name: string;
+      readonly options: AcceptanceResponseOptions;
+    }> = [
+      {
+        name: "wrong subject claim",
+        options: { statementOverrides: { subjectId: "subject-unauthorized" } },
+      },
+      {
+        name: "wrong purpose claim",
+        options: { statementOverrides: { purpose: "issue-license" } },
+      },
+      {
+        name: "wrong signature domain",
+        options: { signatureDomain: "MJKLIC-V1-OTHER-PURPOSE\0" },
+      },
+      {
+        name: "wrong license claim",
+        options: { statementOverrides: { licenseId: "license-other" } },
+      },
+      {
+        name: "wrong payload digest",
+        options: {
+          statementOverrides: {
+            payloadDigest: { algorithm: "sha3-512", value: "0".repeat(128) },
+          },
+        },
+      },
+    ];
+
+    for (const variant of invalidResponses) {
+      const response = await createAcceptanceResponse(pending, variant.options);
+      await expect(issuer.collectAcceptance(pending, response), variant.name)
+        .rejects.toThrow(/Recipient acceptance signature verification failed for subject subject-001/i);
+      expect(JSON.stringify(pending.toJSON()), variant.name).toBe(originalPending);
+    }
+  });
+
+  it("rejects a conflicting acceptance from the same stale pending base", async () => {
+    const keyProvider = new MajikKeyProviderAdapter({
+      resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+    });
+    const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    if (!binding) throw new Error("Expected a subject-001 acceptance-key binding");
+    const pending = await issuer.issue(
+      MajikLicenseFactory.createDraft(makeDraftPayload("all", binding)),
+    );
+    const firstAcceptedAt = new Date(Date.now() - 2_000).toISOString();
+    const conflictingAcceptedAt = new Date(Date.now() - 1_000).toISOString();
+    const firstResponse = await createAcceptanceResponse(pending, {
+      acceptedAt: firstAcceptedAt,
+    });
+    const conflictingResponse = await createAcceptanceResponse(pending, {
+      acceptedAt: conflictingAcceptedAt,
+    });
+    const collected = await issuer.collectAcceptance(pending, firstResponse);
+    const collectedSnapshot = JSON.stringify(collected.toJSON());
+
+    await expect(issuer.collectAcceptance(collected, conflictingResponse))
+      .rejects.toThrow(/replace an existing issuer\/acceptance signature/i);
+    expect(JSON.stringify(collected.toJSON())).toBe(collectedSnapshot);
+  });
+
+  it("rejects a recipient response whose acceptance signer is not in the issuer allowlist", async () => {
+    const keyProvider = new MajikKeyProviderAdapter({
+      resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+    });
+    const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    if (!binding) throw new Error("Expected a subject-001 acceptance-key binding");
+    const pending = await issuer.issue(
+      MajikLicenseFactory.createDraft(makeDraftPayload("all", binding)),
+    );
+    const response = await createAcceptanceResponse(pending);
+    const outsiderKey = await createKey("MJKLIC unlisted acceptance signer");
+
+    try {
+      const envelope = response.document.proofs.signatureEnvelope;
+      const signatures = envelope["signatures"];
+      if (!Array.isArray(signatures)) throw new Error("Expected response signature array");
+      const rewrittenSignatures: JsonValue[] = signatures.map((entry) => {
+        if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+          throw new Error("Expected JSON object signature record");
+        }
+        return entry["signerId"] === recipientKey.fingerprint
+          ? { ...entry, signerId: outsiderKey.fingerprint }
+          : entry;
+      });
+      const unexpectedSignerResponse = factory.fromJSON({
+        ...response.document,
+        proofs: {
+          ...response.document.proofs,
+          signatureEnvelope: { ...envelope, signatures: rewrittenSignatures },
+        },
+      });
+
+      await expect(issuer.collectAcceptance(pending, unexpectedSignerResponse)).rejects.toThrow();
+    } finally {
+      outsiderKey.lock();
+    }
+  });
+
 });
