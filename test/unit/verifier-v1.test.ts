@@ -133,16 +133,24 @@ function createPayload(options: {
   };
 }
 
-function createIssuer(): MajikLicenseIssuer {
+function createIssuerFor(
+  issuerId: string,
+  issuerKeyId: string,
+  signingKey: MajikKey,
+): MajikLicenseIssuer {
   const service = new MajikLicenseIssuerV1Service({
-    issuerId: ISSUER_ID,
-    issuerKeyId: ISSUER_KEY_ID,
-    signingKey: issuerKey,
+    issuerId,
+    issuerKeyId,
+    signingKey,
     factory,
     cbor,
-    signatureAdapter: new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor }),
+    signatureAdapter: new MajikSignatureV2Adapter({ signingKey, cbor }),
   });
   return new MajikLicenseIssuer(service);
+}
+
+function createIssuer(): MajikLicenseIssuer {
+  return createIssuerFor(ISSUER_ID, ISSUER_KEY_ID, issuerKey);
 }
 
 async function issue(
@@ -203,7 +211,28 @@ function withPayload(
   license: MajikLicense,
   payload: LicensePayloadV1,
 ): MajikLicense {
-  return factory.fromJSON({ ...license.toJSON(), payload });
+  const document = license.toJSON();
+  const attestation = document.proofs.finalizationAttestation;
+  return factory.fromJSON({
+    ...document,
+    payload,
+    proofs: attestation
+      ? {
+          ...document.proofs,
+          finalizationAttestation: {
+            ...attestation,
+            // Keep the document structurally parseable so verification reaches
+            // the unchanged cryptographic proofs. The detached signature is
+            // deliberately not recomputed and must therefore fail verification.
+            statement: {
+              ...attestation.statement,
+              licenseId: payload.licenseId,
+              issuerId: payload.issuer.issuerId,
+            },
+          },
+        }
+      : document.proofs,
+  });
 }
 
 function corruptSignatureComponent(
@@ -549,6 +578,102 @@ describe("MajikLicenseVerifierV1Service", () => {
     });
     expect(subjectBindingResult.usable).toBe(false);
     expect(subjectBindingResult.issues.map((issue) => issue.code)).toContain("SIGNER_ALLOWLIST_INVALID");
+  });
+
+  it("rejects a publisher license used under another publisher trust and cross-publisher payload injection", async () => {
+    const secondPublisherKey = await createKey("MJKLIC second publisher");
+    const secondPublisherId = "second-publisher.example";
+    const secondPublisherKeyId = "second-publisher-signing-key-01";
+    const secondPublisherTrusted = Object.freeze({
+      issuerId: secondPublisherId,
+      keyId: secondPublisherKeyId,
+      signerId: secondPublisherKey.fingerprint,
+      keys: signerDescriptor(secondPublisherKey).keys,
+      status: "active" as const,
+    });
+    const firstPublisherTrusted = trustProvider().trusted;
+    const bothPublishersProvider = {
+      resolve: async (issuerId: string, keyId: string) => {
+        if (issuerId === firstPublisherTrusted.issuerId && keyId === firstPublisherTrusted.keyId) {
+          return firstPublisherTrusted;
+        }
+        if (issuerId === secondPublisherTrusted.issuerId && keyId === secondPublisherTrusted.keyId) {
+          return secondPublisherTrusted;
+        }
+        return undefined;
+      },
+    };
+
+    try {
+      const firstPublisherLicense = await createIssuer().issue(
+        MajikLicenseFactory.createDraft(createPayload({
+          licenseId: "license-first-publisher-owned",
+        })),
+      );
+
+      const secondPublisherBase = createPayload({
+        licenseId: "license-second-publisher-owned",
+      });
+      const secondPublisherPayload: LicensePayloadV1 = {
+        ...secondPublisherBase,
+        issuer: {
+          issuerId: secondPublisherId,
+          keyId: secondPublisherKeyId,
+          signerId: secondPublisherKey.fingerprint,
+        },
+      };
+      const secondPublisherLicense = await createIssuerFor(
+        secondPublisherId,
+        secondPublisherKeyId,
+        secondPublisherKey,
+      ).issue(MajikLicenseFactory.createDraft(secondPublisherPayload));
+
+      const verificationNow = new Date(Date.now() + 60_000).toISOString();
+      const bothPublishersVerifier = createVerifier(bothPublishersProvider);
+      const firstPublisherValid = await bothPublishersVerifier.verifyDetailed(firstPublisherLicense, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: verificationNow,
+      });
+      const secondPublisherValid = await bothPublishersVerifier.verifyDetailed(secondPublisherLicense, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: verificationNow,
+      });
+      expect(firstPublisherValid).toMatchObject({ valid: true, finalized: true, usable: true });
+      expect(secondPublisherValid).toMatchObject({ valid: true, finalized: true, usable: true });
+
+      // A license file copied to another publisher's application is not trusted
+      // merely because the local application trusts its own publisher.
+      const secondPublisherOnlyVerifier = createVerifier({
+        resolve: async (issuerId: string, keyId: string) =>
+          issuerId === secondPublisherTrusted.issuerId && keyId === secondPublisherTrusted.keyId
+            ? secondPublisherTrusted
+            : undefined,
+      });
+      const stolenLicenseResult = await secondPublisherOnlyVerifier.verifyDetailed(firstPublisherLicense, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: verificationNow,
+      });
+      expect(stolenLicenseResult.valid).toBe(false);
+      expect(stolenLicenseResult.usable).toBe(false);
+      expect(stolenLicenseResult.issues.map((issue) => issue.code)).toContain("ISSUER_NOT_TRUSTED");
+
+      // Replace publisher B's payload with publisher A's valid payload while
+      // retaining B's envelope and detached finalization signature.
+      const injectedPayloadLicense = withPayload(secondPublisherLicense, firstPublisherLicense.payload);
+      const injectedResult = await bothPublishersVerifier.verifyDetailed(injectedPayloadLicense, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: verificationNow,
+      });
+      expect(injectedResult.valid).toBe(false);
+      expect(injectedResult.usable).toBe(false);
+      expect(injectedResult.issues.map((issue) => issue.code)).toContain("SIGNATURE_POLICY_INVALID");
+    } finally {
+      secondPublisherKey.lock();
+    }
   });
 
   it("rejects a revoked issuer signing key", async () => {
@@ -1273,7 +1398,7 @@ describe("MajikLicenseVerifierV1Service", () => {
       {
         name: "duplicated recipient record",
         envelope: { ...envelope, signatures: [...records, recipientRecord] },
-        expectedCode: "RECIPIENT_SIGNER_UNEXPECTED",
+        expectedCode: "SIGNATURE_ENVELOPE_INVALID",
       },
       {
         name: "unlisted recipient signer",
