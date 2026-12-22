@@ -143,6 +143,7 @@ The scaffold deliberately separates domain operations from concrete cryptographi
 | `ActivationReceiptVerifier` | `activation` | Verify detached receipt signature, authority trust, exact license/subject/key binding, validity, and state-provider consumption result |
 | `ActivationStateProvider` | `activation` | Issue bound one-time challenges, reserve seats, atomically consume challenges, enforce configured seat limits, and return idempotent/replay outcomes; production persistence is host supplied |
 | `RevocationProvider` | `core/types/revocation` | Resolve a status for the signed revocation reference; verifier checks reference/license/issuer binding, status age (five-minute default, maximum 24 hours), and status expiry |
+| `CriticalExtensionEvaluator` | `core/types/extensions` | Declare namespace support and evaluate the exact signed critical extension value in verifier-derived context; required for every critical extension |
 | `MajikSignatureAdapter` | `adapters/majik-signature` | Resolve registered algorithms, sign/append/verify, seal, and sign finalization statements |
 | `MajikSignatureV2Adapter` | `adapters/majik-signature` | Concrete Majik Signature V2 implementation; verification-only instances need only trusted public descriptors and the CBOR codec |
 | `MajikLicenseIssuerPort` | `issuer` | Issue, provision recipient key for dedicated issuance, verify/merge recipient responses, and finalize |
@@ -203,7 +204,7 @@ The public root entry exports the classes, types, errors, validators, CBOR and p
 
 `VerificationOptions.maximumRevocationStatusAgeSeconds` defaults to five minutes and is capped at 24 hours. A returned status must match the signed `revocationId`, license ID, and issuer ID; its `checkedAt` must not be in the future or older than the configured maximum age; its `expiresAt` must be later than both `checkedAt` and the verifier's current time. Revoked, unknown, stale, mismatched, or unavailable status fails closed. The `RevocationProvider` is trusted host infrastructure; the SDK does not implement a signed revocation-list transport or an offline grace lease.
 
-Unknown non-critical extensions may be ignored. A critical extension is accepted only when the host supplies its namespace in `VerificationOptions.supportedExtensionNamespaces`; malformed support lists and unsupported critical namespaces fail closed. Declaring a namespace means the host understands its semantics; it is not a generic extension evaluator.
+Unknown non-critical extensions may be ignored. A critical extension requires a trusted `CriticalExtensionEvaluator` injected when constructing `MajikLicenseVerifierV1Service`. The evaluator must both report support for the namespace and evaluate the exact extension value in the authenticated license/issuer/subject/time context. A namespace allowlist alone is insufficient; missing evaluators, unsupported namespaces, exceptions, malformed results, and policy failures all fail closed.
 
 ## Phase boundaries
 
