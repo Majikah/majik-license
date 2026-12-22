@@ -77,6 +77,7 @@ import {
   loadActivationAuthorityTrustProvider,
   loadActivationStateProvider,
   loadRevocationProvider,
+  loadCriticalExtensionEvaluator,
 } from "./secure-local-key-runtime.js";
 
 const cbor = new CborXDeterministicCodec();
@@ -111,6 +112,7 @@ export function createMajikLicenseCliHandlers() {
         signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
         issuerTrustProvider: await loadIssuerTrustProvider(trustStorePath),
         revocationProvider: await loadRevocationProvider(trustStorePath),
+        criticalExtensionEvaluator: await loadCriticalExtensionEvaluator(),
         activationReceiptVerifier: new MajikLicenseActivationReceiptVerifierV1({
           cbor,
           signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
@@ -155,7 +157,7 @@ mjklic verify ./final.mjklic --trust-store ./publisher-trust.json --audience com
 - Seat limits are loaded from trusted publisher/activation-service configuration, not from receipt fields. The provider returns an opaque `seatReference` and `activationScope` for the authority to include in the signed receipt. Expired unconsumed reservations must be reclaimed.
 - The concrete verifier currently requires a pre-enrolled subject key binding in the finalized license. A receipt carrying `deviceKeyFingerprint` also requires a trusted device fingerprint in programmatic `VerificationOptions`; the current CLI does not collect that device context.
 - Revocation-enabled licenses also require a host-loaded `RevocationProvider`. The verifier binds the returned status to the exact revocation reference/license/issuer, defaults to a five-minute maximum status age, caps configured age at 24 hours, and rejects stale, future-dated, expired, revoked, unknown, or mismatched statuses.
-- Critical extensions fail closed unless their namespace is explicitly declared in programmatic `VerificationOptions.supportedExtensionNamespaces`; the current CLI does not declare extension namespaces, so it will reject critical extensions by default.
+- Critical extensions require the host provider module to inject a trusted `CriticalExtensionEvaluator`. It must evaluate each exact signed extension value; a namespace allowlist is not sufficient. Without an evaluator, critical extensions fail closed.
 - Issuer-delegated activation-authority chains, authenticated first-time enrollment, transfer/reactivation, and bounded offline policy remain future work.
 
 ## Output and exit behavior
