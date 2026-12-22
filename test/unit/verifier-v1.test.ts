@@ -423,6 +423,54 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_DESCRIPTOR_MISMATCH");
   });
 
+  it("rejects issuer identity, key-ID, signer-ID, and trusted public-key substitution", async () => {
+    const license = await issue("license-verifier-issuer-substitution");
+    const { trusted, provider } = trustProvider();
+
+    const issuerIdChanged = withPayload(license, {
+      ...license.payload,
+      issuer: { ...license.payload.issuer, issuerId: "attacker.example" },
+    });
+    const issuerIdResult = await createVerifier(provider).verifyDetailed(issuerIdChanged, {
+      audience: AUDIENCE,
+      now: new Date().toISOString(),
+    });
+    expect(issuerIdResult.issues.map((issue) => issue.code)).toContain("ISSUER_NOT_TRUSTED");
+
+    const keyIdChanged = withPayload(license, {
+      ...license.payload,
+      issuer: { ...license.payload.issuer, keyId: "attacker-key-id" },
+    });
+    const keyIdResult = await createVerifier(provider).verifyDetailed(keyIdChanged, {
+      audience: AUDIENCE,
+      now: new Date().toISOString(),
+    });
+    expect(keyIdResult.issues.map((issue) => issue.code)).toContain("ISSUER_NOT_TRUSTED");
+
+    const signerIdChanged = withPayload(license, {
+      ...license.payload,
+      issuer: { ...license.payload.issuer, signerId: "attacker-signer-id" },
+    });
+    const signerIdResult = await createVerifier(provider).verifyDetailed(signerIdChanged, {
+      audience: AUDIENCE,
+      now: new Date().toISOString(),
+    });
+    expect(signerIdResult.issues.map((issue) => issue.code)).toContain("ISSUER_DESCRIPTOR_MISMATCH");
+
+    const substitutedKeys = trusted.keys.map((key) => ({
+      ...key,
+      publicKey: bytesToBase64Url(recipientKey.getPublicKey(key.algorithmId as KeyId)),
+    }));
+    const substitutedTrustVerifier = createVerifier({
+      resolve: async () => ({ ...trusted, keys: substitutedKeys }),
+    });
+    const substitutedKeyResult = await substitutedTrustVerifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      now: new Date().toISOString(),
+    });
+    expect(substitutedKeyResult.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
+  });
+
   it("rejects a revoked issuer signing key", async () => {
     const license = await issue("license-verifier-issuer-revoked");
     const { trusted } = trustProvider();
