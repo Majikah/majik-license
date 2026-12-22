@@ -1,0 +1,246 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MajikKey, type KeyId } from "@majikah/majik-key";
+import {
+  DEFAULT_SIGNATURE_ALGORITHMS,
+  MajikHash,
+  MajikSignatureRecordV2,
+} from "@majikah/majik-signature";
+import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
+import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
+import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
+import { MajikLicenseIssuerV1Service } from "../../src/issuer/majik-license-issuer-v1-service.js";
+import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-provider-adapter.js";
+import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
+import { MajikLicenseVerifierV1Service } from "../../src/verifier/majik-license-verifier-v1-service.js";
+import { MajikLicenseActivationReceiptVerifierV1 } from "../../src/activation/activation-receipt-verifier-v1.js";
+import { encodeActivationReceiptStatementV1 } from "../../src/protocol/v1/activation-receipt.js";
+import { MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN } from "../../src/protocol/v1/canonical.js";
+import type { ActivationReceiptV1, ActivationReceiptStatementV1 } from "../../src/core/types/activation.js";
+import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
+import type { SignerDescriptor } from "../../src/core/types/key.js";
+import type { JsonObject } from "../../src/core/types/common.js";
+
+const PASSPHRASE = "majik-license-activation-integration-test";
+const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
+const ISSUER_ID = "publisher.example";
+const ISSUER_KEY_ID = "publisher-signing-key-01";
+const AUTHORITY_ID = "publisher-activation-service";
+const AUTHORITY_KEY_ID = "activation-key-01";
+const AUDIENCE = "com.publisher.desktop";
+
+let issuerKey: MajikKey;
+let authorityKey: MajikKey;
+let recipientKey: MajikKey;
+let cbor: CborXDeterministicCodec;
+let factory: MajikLicenseFactory;
+let recipientBinding: Awaited<ReturnType<MajikKeyProviderAdapter["getSubjectKeyBindings"]>>[number];
+
+async function createKey(label: string): Promise<MajikKey> {
+  const mnemonic = await MajikKey.generateMnemonic(128, "en");
+  return MajikKey.create(mnemonic, PASSPHRASE, label);
+}
+
+function base64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function signerDescriptor(key: MajikKey): SignerDescriptor {
+  return Object.freeze({
+    signerId: key.fingerprint,
+    keys: Object.freeze(ALGORITHMS.map((algorithmId) => Object.freeze({
+      keyId: algorithmId,
+      algorithmId,
+      encoding: "base64url" as const,
+      publicKey: base64Url(key.getPublicKey(algorithmId as KeyId)),
+    }))),
+  });
+}
+
+function issuerTrustProvider() {
+  const descriptor = signerDescriptor(issuerKey);
+  return {
+    resolve: async (issuerId: string, keyId: string) =>
+      issuerId === ISSUER_ID && keyId === ISSUER_KEY_ID
+        ? {
+            issuerId: ISSUER_ID,
+            keyId: ISSUER_KEY_ID,
+            signerId: issuerKey.fingerprint,
+            keys: descriptor.keys,
+            status: "active" as const,
+          }
+        : undefined,
+  };
+}
+
+function activationAuthorityTrustProvider() {
+  const descriptor = signerDescriptor(authorityKey);
+  return {
+    resolve: async (authorityId: string, keyId: string) =>
+      authorityId === AUTHORITY_ID && keyId === AUTHORITY_KEY_ID
+        ? {
+            authorityId: AUTHORITY_ID,
+            keyId: AUTHORITY_KEY_ID,
+            signerId: authorityKey.fingerprint,
+            keys: descriptor.keys,
+            status: "active" as const,
+          }
+        : undefined,
+  };
+}
+
+async function signActivationReceipt(
+  licenseId: string,
+  issuerId: string,
+  finalizedLicenseDigest: { algorithm: string; value: string },
+  activatedAt: string,
+  expiresAt: string,
+): Promise<ActivationReceiptV1> {
+  const statement: ActivationReceiptStatementV1 = Object.freeze({
+    protocolVersion: 1,
+    payloadSchemaVersion: 1,
+    containerVersion: 1,
+    purpose: "activate-license",
+    licenseId,
+    finalizedLicenseDigest,
+    issuerId,
+    activationAuthority: {
+      authorityId: AUTHORITY_ID,
+      keyId: AUTHORITY_KEY_ID,
+    },
+    subjectId: "subject-001",
+    recipientKeyBinding: recipientBinding,
+    recipientKeyFingerprint: recipientBinding.fingerprint,
+    requiredAlgorithms: ALGORITHMS,
+    activationId: "activation-" + licenseId,
+    challengeId: "challenge-" + licenseId,
+    activatedAt,
+    expiresAt,
+  });
+  const payload = encodeActivationReceiptStatementV1(cbor, statement);
+  const domain = new TextEncoder().encode(MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN);
+  const signedContent = new Uint8Array(domain.byteLength + payload.byteLength);
+  signedContent.set(domain, 0);
+  signedContent.set(payload, domain.byteLength);
+  const record = await MajikSignatureRecordV2.sign(signedContent, authorityKey, {
+    algorithms: ALGORITHMS as KeyId[],
+    timestamp: activatedAt,
+    validUntil: expiresAt,
+  });
+  signedContent.fill(0);
+  return Object.freeze({
+    format: "MJKLIC-ACTIVATION-RECEIPT",
+    version: 1,
+    statement,
+    authoritySignature: record.toJSON() as unknown as JsonObject,
+  });
+}
+
+describe("V1 activation receipt integration", () => {
+  beforeAll(async () => {
+    issuerKey = await createKey("MJKLIC integration issuer");
+    authorityKey = await createKey("MJKLIC integration activation authority");
+    recipientKey = await createKey("MJKLIC integration recipient");
+    cbor = new CborXDeterministicCodec();
+    factory = new MajikLicenseFactory({
+      cbor,
+      json: new StrictJsonCodecV1(),
+    });
+    const provider = new MajikKeyProviderAdapter({
+      resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+    });
+    const [binding] = await provider.getSubjectKeyBindings("subject-001");
+    if (!binding) throw new Error("Expected a recipient key binding");
+    recipientBinding = binding;
+  }, 180_000);
+
+  afterAll(() => {
+    issuerKey?.lock();
+    authorityKey?.lock();
+    recipientKey?.lock();
+  });
+
+  it("makes a finalized activation-required license usable only after trusted receipt verification", async () => {
+    const nowMs = Date.now();
+    const issuedAt = new Date(nowMs - 2_000).toISOString();
+    const licenseExpiresAt = new Date(nowMs + 24 * 60 * 60 * 1_000).toISOString();
+    const payload: LicensePayloadV1 = {
+      schema: "MJKLIC-PAYLOAD",
+      schemaVersion: 1,
+      licenseId: "license-activation-e2e",
+      issuer: {
+        issuerId: ISSUER_ID,
+        keyId: ISSUER_KEY_ID,
+        signerId: issuerKey.fingerprint,
+      },
+      audience: [AUDIENCE],
+      subjects: [{
+        subjectId: "subject-001",
+        keyBindings: [recipientBinding],
+      }],
+      entitlements: [{
+        name: "feature.premium",
+        scope: { kind: "license" },
+        quantity: 5,
+      }],
+      validity: {
+        issuedAt,
+        expiresAt: licenseExpiresAt,
+      },
+      acceptancePolicy: { mode: "none" },
+      activationPolicy: { mode: "required" },
+    };
+    const issuer = new MajikLicenseIssuerV1Service({
+      issuerId: ISSUER_ID,
+      issuerKeyId: ISSUER_KEY_ID,
+      signingKey: issuerKey,
+      factory,
+      cbor,
+      signatureAdapter: new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor }),
+    });
+    const license = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+    expect(license.isFinalized).toBe(true);
+
+    const digest = MajikHash.digest(license.toBytes()).toJSON();
+    const finalizedLicenseDigest = {
+      algorithm: digest.alg.replace(/^hash:/, ""),
+      value: digest.hash,
+    };
+    const activatedAt = new Date().toISOString();
+    const receiptExpiresAt = new Date(Date.now() + 60 * 60 * 1_000).toISOString();
+    const receipt = await signActivationReceipt(
+      payload.licenseId,
+      ISSUER_ID,
+      finalizedLicenseDigest,
+      activatedAt,
+      receiptExpiresAt,
+    );
+    const activationVerifier = new MajikLicenseActivationReceiptVerifierV1({
+      cbor,
+      signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+      authorityTrustProvider: activationAuthorityTrustProvider(),
+    });
+    const verifier = new MajikLicenseVerifierV1Service({
+      factory,
+      cbor,
+      signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+      issuerTrustProvider: issuerTrustProvider(),
+      activationReceiptVerifier: activationVerifier,
+    });
+
+    const result = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      activationReceipt: receipt,
+      now: new Date().toISOString(),
+    });
+    expect(result).toMatchObject({
+      valid: true,
+      finalized: true,
+      activationStatus: "activated",
+      usable: true,
+    });
+    expect(result.checks.activation).toBe(true);
+  });
+});
