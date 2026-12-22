@@ -451,7 +451,7 @@ describe("MajikLicenseIssuerV1Service", () => {
       },
       {
         name: "wrong signature domain",
-        options: { signatureDomain: "MJKLIC-V1-OTHER-PURPOSE" },
+        options: { signatureDomain: "MJKLIC-V1-OTHER-PURPOSE\0" },
       },
       {
         name: "wrong license claim",
