@@ -143,7 +143,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [x] Implement concrete V1 detached activation-receipt signature verification and integrate it with `activationPolicy` for directly trusted authorities.
 - [ ] Implement ongoing session proof-of-possession checks according to `subjectProofPolicy`.
 - [x] Require online activation verification to consume a durable, single-use challenge and fail closed on replay or unavailable state storage.
-- [x] Enforce the configured recipient signature-proof count ceiling at document validation before cryptographic verification (the mandatory issuer record is counted separately).
+- [x] Enforce the configured total V2 signature-record ceiling, including the mandatory issuer record, at document validation before cryptographic verification.
 - [x] Require a trusted `CriticalExtensionEvaluator` to recognize and actually evaluate each critical V1 extension in verifier-derived context; missing, unsupported, failed, or malformed evaluation fails closed. Unknown non-critical extensions remain ignorable.
 - [ ] Enforce nonce freshness and single-use tracking for subject/session proof-of-possession flows.
 - [ ] Define clock and offline validity policy.
