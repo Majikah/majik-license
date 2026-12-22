@@ -35,6 +35,7 @@ async function createKey(label: string): Promise<MajikKey> {
 
 function makePayload(
   bindings: readonly { subjectId: string; binding: SubjectKeyBinding }[],
+  acceptancePolicy: LicensePayloadV1["acceptancePolicy"] = { mode: "all" },
 ): LicensePayloadV1 {
   return {
     schema: "MJKLIC-PAYLOAD",
@@ -60,15 +61,16 @@ function makePayload(
       issuedAt: ISSUED_AT,
       expiresAt: EXPIRES_AT,
     },
-    acceptancePolicy: { mode: "all" },
+    acceptancePolicy,
     activationPolicy: { mode: "none" },
   };
 }
 
 async function createPending(
   bindings: readonly { subjectId: string; binding: SubjectKeyBinding }[],
+  acceptancePolicy: LicensePayloadV1["acceptancePolicy"] = { mode: "all" },
 ) {
-  return issuer.issue(MajikLicenseFactory.createDraft(makePayload(bindings)));
+  return issuer.issue(MajikLicenseFactory.createDraft(makePayload(bindings, acceptancePolicy)));
 }
 
 function createRecipient(
@@ -243,6 +245,83 @@ describe("MajikLicenseRecipientV1Service", () => {
       collectedBoth.document.proofs.signatureEnvelope,
     ).signatures).toHaveLength(3);
     expect((await issuer.finalize(collectedBoth)).isFinalized).toBe(true);
+  });
+
+  it("merges independent recipient responses from the same pending base and finalizes at threshold", async () => {
+    const firstProvider = createKeyProvider(recipientKey);
+    const secondProvider = createKeyProvider(secondRecipientKey);
+    const thirdProvider = createKeyProvider(unrelatedKey);
+    const [firstBinding] = await firstProvider.getSubjectKeyBindings("subject-001");
+    const [secondBinding] = await secondProvider.getSubjectKeyBindings("subject-002");
+    const [thirdBinding] = await thirdProvider.getSubjectKeyBindings("subject-003");
+
+    const pending = await createPending([
+      { subjectId: "subject-001", binding: firstBinding! },
+      { subjectId: "subject-002", binding: secondBinding! },
+      { subjectId: "subject-003", binding: thirdBinding! },
+    ], { mode: "threshold", threshold: 2 });
+    expect(pending.isPending).toBe(true);
+
+    // Each recipient independently signs the original pending document. Neither
+    // response contains the other recipient's acceptance record.
+    const firstResponse = await createRecipient(recipientKey).accept(pending, {
+      subjectId: "subject-001",
+      audience: "com.publisher.desktop",
+      keyProvider: firstProvider,
+    });
+    const secondResponse = await createRecipient(secondRecipientKey).accept(pending, {
+      subjectId: "subject-002",
+      audience: "com.publisher.desktop",
+      keyProvider: secondProvider,
+    });
+
+    const firstResponseSigners = MajikSignatureEnvelopeV2.fromJSON(
+      firstResponse.document.proofs.signatureEnvelope,
+    ).signatures.map((record) => record.signerId);
+    const secondResponseSigners = MajikSignatureEnvelopeV2.fromJSON(
+      secondResponse.document.proofs.signatureEnvelope,
+    ).signatures.map((record) => record.signerId);
+    expect(firstResponseSigners).toHaveLength(2);
+    expect(firstResponseSigners).toContain(recipientKey.fingerprint);
+    expect(firstResponseSigners).not.toContain(secondRecipientKey.fingerprint);
+    expect(secondResponseSigners).toHaveLength(2);
+    expect(secondResponseSigners).toContain(secondRecipientKey.fingerprint);
+    expect(secondResponseSigners).not.toContain(recipientKey.fingerprint);
+
+    const collectedFirst = await issuer.collectAcceptance(pending, firstResponse);
+    expect(collectedFirst.isPending).toBe(true);
+    await expect(issuer.finalize(collectedFirst))
+      .rejects.toThrow(/acceptance threshold has not been reached/i);
+
+    // Collect the second response even though it was prepared from the same
+    // original pending base. The issuer must merge only its new verified record.
+    const collectedBoth = await issuer.collectAcceptance(collectedFirst, secondResponse);
+    const mergedSigners = MajikSignatureEnvelopeV2.fromJSON(
+      collectedBoth.document.proofs.signatureEnvelope,
+    ).signatures.map((record) => record.signerId);
+    expect(mergedSigners).toHaveLength(3);
+    expect(mergedSigners).toContain(issuerKey.fingerprint);
+    expect(mergedSigners).toContain(recipientKey.fingerprint);
+    expect(mergedSigners).toContain(secondRecipientKey.fingerprint);
+    expect(mergedSigners).not.toContain(unrelatedKey.fingerprint);
+
+    const finalized = await issuer.finalize(collectedBoth);
+    expect(finalized.isFinalized).toBe(true);
+    expect(MajikSignatureEnvelopeV2.fromJSON(
+      finalized.document.proofs.signatureEnvelope,
+    ).isSealed).toBe(true);
+
+    // All inputs remain immutable snapshots; merging does not mutate either
+    // recipient's response or the previously collected pending document.
+    expect(MajikSignatureEnvelopeV2.fromJSON(
+      firstResponse.document.proofs.signatureEnvelope,
+    ).signatures).toHaveLength(2);
+    expect(MajikSignatureEnvelopeV2.fromJSON(
+      secondResponse.document.proofs.signatureEnvelope,
+    ).signatures).toHaveLength(2);
+    expect(MajikSignatureEnvelopeV2.fromJSON(
+      collectedFirst.document.proofs.signatureEnvelope,
+    ).signatures).toHaveLength(2);
   });
 
   it("rejects a license issued for a different application audience", async () => {
