@@ -20,6 +20,8 @@ export interface VerificationOptions {
   readonly region?: string;
   /** Authoritative device count from the host's device registry. */
   readonly deviceCount?: number;
+  /** Fingerprint resolved by the trusted local device-key provider, never copied from a receipt. */
+  readonly deviceKeyFingerprint?: string;
   readonly requireRevocationCheck?: boolean;
   /** Detached receipt for licenses whose signed activation policy is required. */
   readonly activationReceipt?: ActivationReceiptV1;
