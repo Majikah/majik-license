@@ -866,6 +866,32 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.issues.map((issue) => issue.code)).toContain("ACCEPTANCE_TIME_INVALID");
   });
 
+  it("rejects a recomputed envelope seal without a matching issuer finalization attestation", async () => {
+    const license = await issue("license-verifier-recomputed-seal");
+    const { seal: _originalSeal, ...unsealedEnvelope } = license.document.proofs.signatureEnvelope;
+
+    // A fresh hash seal can be created without a new signature, so it must not
+    // replace the separate issuer-signed commitment to the finalized envelope.
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+    const resealed = await new MajikSignatureV2Adapter({
+      signingKey: issuerKey,
+      cbor,
+    }).seal(unsealedEnvelope, issuerKey.fingerprint);
+    const tampered = withEnvelope(license, () => resealed.envelope);
+    const { provider } = trustProvider();
+    const result = await createVerifier(provider).verifyDetailed(tampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(Date.now() + 60_000).toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.checks.seal).toBe(true);
+    expect(result.checks["finalization-attestation"]).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("FINALIZATION_ATTESTATION_INVALID");
+  });
+
   it("rejects missing, modified, or misattributed envelope seals", async () => {
     const license = await issue("license-verifier-seal-tampering");
     const { provider } = trustProvider();
