@@ -250,11 +250,11 @@ describe("MajikLicenseRecipientV1Service", () => {
     const [binding] = await recipientKeyProvider.getSubjectKeyBindings("subject-001");
     const pending = await createPending([{ subjectId: "subject-001", binding: binding! }]);
 
-    await expect(createRecipient(recipientKey).accept(pending, {
+    expect(() => createRecipient(recipientKey).accept(pending, {
       subjectId: "subject-001",
       audience: "com.other.application",
       keyProvider: recipientKeyProvider,
-    })).rejects.toThrow(/not issued for the requested application audience/i);
+    })).toThrow(/not issued for the requested application audience/i);
   });
 
   it("rejects a mutated issuer-signed payload before signing", async () => {
