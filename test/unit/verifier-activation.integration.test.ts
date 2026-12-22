@@ -193,6 +193,8 @@ async function signActivationReceipt(
   expiresAt: string,
   challenge: ActivationChallengeV1,
   activationId = "activation-" + licenseId,
+  subjectId = "subject-001",
+  subjectBinding: SubjectKeyBinding = recipientBinding,
 ): Promise<ActivationReceiptV1> {
   const statement: ActivationReceiptStatementV1 = Object.freeze({
     protocolVersion: 1,
@@ -206,9 +208,9 @@ async function signActivationReceipt(
       authorityId: AUTHORITY_ID,
       keyId: AUTHORITY_KEY_ID,
     },
-    subjectId: "subject-001",
-    recipientKeyBinding: recipientBinding,
-    recipientKeyFingerprint: recipientBinding.fingerprint,
+    subjectId,
+    recipientKeyBinding: subjectBinding,
+    recipientKeyFingerprint: subjectBinding.fingerprint,
     requiredAlgorithms: ALGORITHMS,
     activationId,
     challengeId: challenge.challengeId,
