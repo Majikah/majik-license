@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MajikKey } from "@majikah/majik-key";
-import { DEFAULT_SIGNATURE_ALGORITHMS } from "@majikah/majik-signature";
 import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
 import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
 import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
@@ -15,13 +14,13 @@ import { MajikLicenseVerifierV1Service } from "../../src/verifier/majik-license-
 import { MajikLicenseRuntime } from "../../src/runtime/majik-license-runtime.js";
 import type { TrustedIssuerKey } from "../../src/core/types/issuer.js";
 import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
+import type { SubjectKeyBinding } from "../../src/core/types/key.js";
 
 const PASSPHRASE = "majik-license-end-to-end-test";
 const ISSUER_ID = "publisher.example";
 const ISSUER_KEY_ID = "publisher-signing-key-e2e";
 const SUBJECT_ID = "subject-e2e-001";
 const AUDIENCE = "com.publisher.desktop";
-const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
 const TEST_TIMEOUT_MS = 180_000;
 
 let issuerKey: MajikKey;
@@ -30,7 +29,7 @@ let unrelatedKey: MajikKey;
 let factory: MajikLicenseFactory;
 let cbor: CborXDeterministicCodec;
 let issuer: MajikLicenseIssuer;
-let recipientBinding: Awaited<ReturnType<MajikKeyProviderAdapter["getSubjectKeyBindings"]>>[number];
+let recipientBinding: SubjectKeyBinding;
 let trustedIssuer: TrustedIssuerKey;
 
 async function createKey(label: string): Promise<MajikKey> {
