@@ -39,6 +39,10 @@ import type {
   SubjectKeyBinding,
 } from "../core/types/key.js";
 import type { LicensePayloadV1 } from "../core/types/payload.js";
+import type {
+  CriticalExtensionEvaluator,
+  CriticalExtensionEvaluationContext,
+} from "../core/types/extensions.js";
 import type { CborValue, DeterministicCborCodec } from "../core/cbor/types.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
 import { assertCanonicalTimestamp } from "../core/validation/guards.js";
@@ -211,6 +215,8 @@ export interface MajikLicenseVerifierV1ServiceOptions {
   readonly issuerTrustProvider: IssuerTrustProvider;
   readonly activationReceiptVerifier?: ActivationReceiptVerifier;
   readonly revocationProvider?: RevocationProvider;
+  /** Trusted host evaluator for critical extension semantics; absence fails closed. */
+  readonly criticalExtensionEvaluator?: CriticalExtensionEvaluator;
   readonly allowExperimental?: boolean;
 }
 
@@ -227,6 +233,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
   readonly #issuerTrust: IssuerTrustProvider;
   readonly #activationVerifier?: ActivationReceiptVerifier;
   readonly #revocationProvider?: RevocationProvider;
+  readonly #criticalExtensionEvaluator?: CriticalExtensionEvaluator;
   readonly #canonicalizer: DeterministicCborV1PayloadCanonicalizer;
   readonly #signatureWire: MajikSignatureV2CborWireCodec;
   readonly #allowExperimental: boolean;
@@ -261,6 +268,12 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     if (options.revocationProvider && typeof options.revocationProvider.check !== "function") {
       throw new MajikLicenseConfigurationError("RevocationProvider is invalid");
     }
+    if (options.criticalExtensionEvaluator && (
+      typeof options.criticalExtensionEvaluator.supports !== "function" ||
+      typeof options.criticalExtensionEvaluator.evaluate !== "function"
+    )) {
+      throw new MajikLicenseConfigurationError("CriticalExtensionEvaluator must implement supports() and evaluate()");
+    }
 
     this.#factory = options.factory;
     this.#cbor = options.cbor;
@@ -268,6 +281,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     this.#issuerTrust = options.issuerTrustProvider;
     this.#activationVerifier = options.activationReceiptVerifier;
     this.#revocationProvider = options.revocationProvider;
+    this.#criticalExtensionEvaluator = options.criticalExtensionEvaluator;
     this.#canonicalizer = new DeterministicCborV1PayloadCanonicalizer(options.cbor);
     this.#signatureWire = new MajikSignatureV2CborWireCodec();
     this.#allowExperimental = options.allowExperimental === true;
@@ -726,7 +740,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     checks["finalization-attestation"] = true;
 
     this.#evaluateConstraints(payload, options, checks, addIssue);
-    this.#evaluateCriticalExtensions(payload, options, checks, addIssue);
+    await this.#evaluateCriticalExtensions(payload, options, now, checks, addIssue);
 
     if (payload.revocation || options.requireRevocationCheck) {
       if (!payload.revocation) {
@@ -960,41 +974,82 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     if (checks.constraints !== false) checks.constraints = true;
   }
 
-  #evaluateCriticalExtensions(
+  async #evaluateCriticalExtensions(
     payload: LicensePayloadV1,
     options: VerificationOptions,
+    now: string,
     checks: CheckMap,
     addIssue: (check: VerificationCheck, code: string, message: string) => void,
-  ): void {
-    const extensions = payload.extensions ?? [];
-    if (extensions.length === 0) {
-      checks.extensions = "not-applicable";
+  ): Promise<void> {
+    const criticalExtensions = (payload.extensions ?? []).filter((extension) => extension.critical);
+    if (criticalExtensions.length === 0) {
+      checks.extensions = (payload.extensions?.length ?? 0) === 0 ? "not-applicable" : true;
       return;
     }
 
-    const supported = options.supportedExtensionNamespaces ?? [];
-    if (
-      !Array.isArray(supported) ||
-      supported.length > 256 ||
-      supported.some((namespace) =>
-        typeof namespace !== "string" || namespace.length === 0 || namespace.length > 256
-      ) ||
-      new Set(supported).size !== supported.length
-    ) {
+    if (!this.#criticalExtensionEvaluator) {
       addIssue(
         "extensions",
-        "EXTENSION_SUPPORT_POLICY_INVALID",
-        "Supported extension namespaces must be a unique array of non-empty strings no longer than 256 characters.",
+        "CRITICAL_EXTENSION_EVALUATOR_UNAVAILABLE",
+        "The license requires critical extension semantics, but no trusted evaluator is configured.",
       );
       return;
     }
 
-    for (const extension of extensions) {
-      if (extension.critical && !supported.includes(extension.namespace)) {
+    const context: CriticalExtensionEvaluationContext = Object.freeze({
+      licenseId: payload.licenseId,
+      issuerId: payload.issuer.issuerId,
+      ...(options.audience !== undefined ? { audience: options.audience } : {}),
+      ...(options.subjectId !== undefined ? { subjectId: options.subjectId } : {}),
+      now,
+    });
+
+    for (const extension of criticalExtensions) {
+      let supported = false;
+      try {
+        supported = this.#criticalExtensionEvaluator.supports(extension.namespace) === true;
+      } catch {
+        addIssue(
+          "extensions",
+          "CRITICAL_EXTENSION_EVALUATION_FAILED",
+          "The configured critical extension evaluator could not resolve extension support.",
+        );
+        return;
+      }
+      if (!supported) {
         addIssue(
           "extensions",
           "CRITICAL_EXTENSION_UNSUPPORTED",
-          "The license contains a critical extension whose semantics are not supported by this verifier.",
+          "The license contains a critical extension whose namespace is not supported by the configured evaluator.",
+        );
+        return;
+      }
+
+      try {
+        const result = await this.#criticalExtensionEvaluator.evaluate(extension, context);
+        if (!result || typeof result !== "object" || typeof result.valid !== "boolean" ||
+            (result.reasonCode !== undefined &&
+              (typeof result.reasonCode !== "string" || result.reasonCode.length === 0 || result.reasonCode.length > 128))) {
+          addIssue(
+            "extensions",
+            "CRITICAL_EXTENSION_EVALUATION_RESULT_INVALID",
+            "The critical extension evaluator returned a malformed result.",
+          );
+          return;
+        }
+        if (!result.valid) {
+          addIssue(
+            "extensions",
+            result.reasonCode ?? "CRITICAL_EXTENSION_POLICY_FAILED",
+            "A configured critical extension policy was not satisfied.",
+          );
+          return;
+        }
+      } catch {
+        addIssue(
+          "extensions",
+          "CRITICAL_EXTENSION_EVALUATION_FAILED",
+          "A configured critical extension policy could not be evaluated.",
         );
         return;
       }
