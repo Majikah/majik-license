@@ -2,31 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { MjklicContainerCodec } from "../../src/format/mjklic/container.js";
 import type { DeterministicCborCodec } from "../../src/core/cbor/types.js";
 import type { MjklicDocumentV1 } from "../../src/core/types/document.js";
+import { createPendingDocument, createPendingWireDocument } from "../fixtures/license.js";
 
-const validDocument: MjklicDocumentV1 = {
-  format: "MJKLIC",
-  protocolVersion: 1,
-  containerVersion: 1,
-  payload: {
-    schema: "MJKLIC-PAYLOAD",
-    schemaVersion: 1,
-    licenseId: "license-001",
-    issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
-    audience: ["com.publisher.desktop"],
-    subjects: [{ subjectId: "subject-001" }],
-    entitlements: [],
-    validity: { issuedAt: "2026-01-01T00:00:00.000Z" },
-    acceptancePolicy: { mode: "none" },
-    activationPolicy: { mode: "none" },
-  },
-  proofs: { signatureEnvelope: { version: 2, alg: [], signatures: [] } },
-};
+const validDocument: MjklicDocumentV1 = createPendingDocument();
+const validWireDocument = createPendingWireDocument();
 
 describe("MjklicContainerCodec", () => {
   it("routes encoding and decoding through the deterministic-CBOR port", () => {
     const bytes = new Uint8Array([0xa1, 0x01]);
     const encode = vi.fn(() => bytes);
-    const decode = vi.fn(() => validDocument);
+    const decode = vi.fn(() => validWireDocument);
     const codec: DeterministicCborCodec = { encode, decode };
     const container = new MjklicContainerCodec(codec);
     expect(Array.from(container.encode(validDocument))).toEqual(Array.from(bytes));
