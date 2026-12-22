@@ -4,11 +4,13 @@ import type { LicenseDocumentCodecs } from "../../src/factory/types.js";
 import type { VerificationResult } from "../../src/core/types/result.js";
 import type { ActivationStatus } from "../../src/core/types/activation.js";
 import { MajikSignatureRecordV2 } from "@majikah/majik-signature";
+import { MajikLicenseV1WireMapper } from "../../src/protocol/v1/wire.js";
+import { MajikSignatureV2CborWireCodec } from "../../src/adapters/majik-signature/v2-cbor-wire-codec.js";
 
 export function createLicenseCodecs(): LicenseDocumentCodecs {
   const cbor: DeterministicCborCodec = {
     encode: () => new Uint8Array([0xa1, 0x01]),
-    decode: () => createPendingDocument(),
+    decode: () => createPendingWireDocument(),
   };
   return {
     cbor,
@@ -66,11 +68,17 @@ export function createPendingDocument(
         : { mode: "required" as const },
     },
     proofs: {
-      signatureEnvelope: { version: 2 as const, alg: [] as string[], signatures: [createFinalizationSignatureRecord()] },
+      signatureEnvelope: { version: 2 as const, alg: ["classic:ed25519"] as string[], signatures: [createFinalizationSignatureRecord()] },
     },
   };
 }
 
+
+/** Produce the binary CBOR-native form returned by the deterministic decoder. */
+export function createPendingWireDocument() {
+  const mapper = new MajikLicenseV1WireMapper(new MajikSignatureV2CborWireCodec());
+  return mapper.documentToWire(createPendingDocument());
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -108,7 +116,7 @@ export function createFinalizedDocument(activationMode: "none" | "required" = "n
   return {
     ...document,
     proofs: {
-      signatureEnvelope: { version: 2 as const, alg: [] as string[], signatures: [createFinalizationSignatureRecord()] },
+      signatureEnvelope: { version: 2 as const, alg: ["classic:ed25519"] as string[], signatures: [createFinalizationSignatureRecord()] },
       finalizationAttestation: {
         statement: {
           protocolVersion: 1 as const,
