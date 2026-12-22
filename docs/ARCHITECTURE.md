@@ -448,10 +448,10 @@ The command surface is:
 | Command | Current scaffold status | Owning implementation phase |
 |---|---|---|
 | `draft validate <input>` | Operational; validates unsigned JSON draft claims | Phase 1 |
-| `issue <draft> --issuer-key <ref> --output <file>` | Typed command handler, not implemented | Phase 3 |
-| `accept <pending> --subject <id> --key <ref> --output <file>` | Typed command handler, not implemented | Phase 3 |
-| `collect <current-pending> <response> --output <file>` | Typed command handler, not implemented | Phase 3 |
-| `finalize <pending> --issuer-key <ref> --output <file>` | Typed command handler, not implemented | Phase 3 |
+| `issue <draft> --issuer-key <ref> --output <file>` | Operational with a host-resolved local issuer/key provider | Phase 3 |
+| `accept <pending> --subject <id> --key <ref> --output <file>` | Operational with authenticated local subject/key and independent issuer trust providers | Phase 3 |
+| `collect <current-pending> <response> --output <file>` | Operational with a host-resolved issuer provider | Phase 3 |
+| `finalize <pending> --issuer-key <ref> --output <file>` | Operational with a host-resolved issuer provider | Phase 3 |
 | `inspect <file>` | Operational; parses a `.mjklic` file and displays bounded unverified claims | Phase 2 |
 | `verify <file> --trust-store <path>` | Operational with a host-resolved independent issuer trust/verifier provider; reports validity and usability separately | Phase 4 |
 | `entitlements <file> --trust-store <path>` | Operational with the verifier/runtime provider; lists grants only when the license is verified and usable | Phase 4 |
