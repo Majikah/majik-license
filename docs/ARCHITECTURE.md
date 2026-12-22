@@ -81,7 +81,7 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `issuer` | Issuance workflow, issuer-first algorithm selection, recipient-signature workflow, finalization and sealing | Client-side license enforcement or private-key export |
 | `verifier` | Trust, exact algorithm-set/signature verification, signed expiry, envelope-seal integrity, policy and validity evaluation | Trusting embedded keys by default or treating a seal as a signer signature |
 | `device` | Device-key proof and attestation interfaces | Treating hardware serials as cryptographic identity |
-| `activation` | Detached activation-receipt and verifier contracts; verify issuer-authorized receipt and activation-policy gates | Owning publisher account/seat databases or treating local flags as activation |
+| `activation` | Detached receipt, authority trust, and durable challenge/seat-state provider contracts; verify signed receipts and consume one-time activation state | Shipping a publisher database adapter, trusting receipt-supplied seat limits, or treating local flags as activation |
 | `provisioning` (issuer-side operation) | Coordinate explicit recipient-key provisioning and return a dedicated sensitive issuance result | Mixing recovery secrets into V1 document models, generic adapters, or `.mjklic` serialization |
 | `revocation` | Revocation evidence/check interfaces | Assuming network reachability |
 | `runtime` | Runtime integration, entitlement gating and `protect` | Claiming local code is unpatchable |
