@@ -1154,6 +1154,24 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(issuerRecordObject["signerId"]).toBe(issuerKey.fingerprint);
   });
 
+  it("rejects a post-issuance acceptance-policy and threshold substitution", async () => {
+    const license = await issueAcceptedLicense("license-verifier-acceptance-threshold-tampering");
+    const { provider } = trustProvider();
+    const tampered = withPayload(license, {
+      ...license.payload,
+      acceptancePolicy: { mode: "threshold", threshold: 1 },
+    });
+    const result = await createVerifier(provider).verifyDetailed(tampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(Date.now() + 60_000).toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
+  });
+
   it("rejects raw signature corruption, stripped acceptance, duplicate signers, and unexpected recipients", async () => {
     const license = await issueAcceptedLicense("license-verifier-recipient-record-tampering");
     const { provider } = trustProvider();
