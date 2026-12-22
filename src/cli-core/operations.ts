@@ -75,6 +75,15 @@ async function providerNotConfigured(command: string): Promise<CliResult> {
   };
 }
 
+async function verifierNotConfigured(command: string): Promise<CliResult> {
+  return {
+    ok: false,
+    command,
+    code: "CLI_VERIFIER_NOT_CONFIGURED",
+    message: `${command} requires a host verifier configured with independent issuer trust and a Majik Signature V2 verification adapter.`,
+  };
+}
+
 export function createDefaultCliHandlers(): MajikLicenseCliHandlers {
   return {
     validateDraft: runDraftValidate,
@@ -83,8 +92,8 @@ export function createDefaultCliHandlers(): MajikLicenseCliHandlers {
     collect: () => providerNotConfigured("collect"),
     finalize: () => providerNotConfigured("finalize"),
     inspect: runInspect,
-    verify: () => providerNotConfigured("verify"),
-    entitlements: () => providerNotConfigured("entitlements"),
+    verify: () => verifierNotConfigured("verify"),
+    entitlements: () => verifierNotConfigured("entitlements"),
   };
 }
 
