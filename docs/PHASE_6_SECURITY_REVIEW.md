@@ -24,12 +24,12 @@ The deterministic parser mutation corpus added in this phase is bounded and seed
 |---|---|---|
 | JSON parsing | `test/unit/strict-json-codec.test.ts`; `test/unit/phase6-parser-hardening.test.ts` | Duplicate keys, prototype-sensitive keys, malformed strings/numbers, truncation/trailing input, and resource ceilings have focused tests plus a deterministic mutation corpus. |
 | CBOR parsing and containers | `test/unit/cbor-x-codec.test.ts`; `test/unit/cbor-container.test.ts`; `test/unit/phase6-parser-hardening.test.ts` | Deterministic encoding rules, duplicate keys, unsupported items, malformed/truncated container data, single-item framing, and byte/string/depth/node boundaries have focused tests. |
-| JSON/CBOR consistency | `test/unit/v1-wire.test.ts`; `test/unit/document-serialization.test.ts`; `test/unit/phase6-parser-hardening.test.ts` | Schema-specific canonical payload equivalence, wire mapping, RFC 8949 examples, and a deterministic shared-value corpus are covered. An independent second MJKLIC implementation is not available in this repository. |
-| Signature integrity and roles | `test/unit/verifier-v1.test.ts`; `test/unit/crypto-adapters.test.ts`; `test/unit/issuer-lifecycle-v1.test.ts`; `test/unit/recipient-lifecycle-v1.test.ts` | Issuer/recipient stripping, duplicate and role-confused records, expiry mismatch, finalization tampering, stale/conflicting responses, threshold handling, and cross-purpose domain reuse have regression coverage. |
+| JSON/CBOR consistency and vectors | `test/unit/v1-wire.test.ts`; `test/unit/document-serialization.test.ts`; `test/unit/phase6-parser-hardening.test.ts`; `test/unit/phase6-conformance-vectors.test.ts`; `test/vectors/phase6-v1-conformance-vectors.json` | Schema-specific canonical payload equivalence, wire mapping, RFC 8949 known-answer bytes, deterministic shared-value properties, and exact MJKLIC purpose-domain concatenation vectors are covered. The vectors have not yet been run against an independent MJKLIC implementation. |
+| Signature integrity, payload binding, and roles | `test/unit/verifier-v1.test.ts`; `test/unit/crypto-adapters.test.ts`; `test/unit/issuer-lifecycle-v1.test.ts`; `test/unit/recipient-lifecycle-v1.test.ts` | Major issuer-signed claim mutation, issuer identity/key and trusted/recipient public-key substitution, raw issuer/recipient signature corruption, missing/duplicate/unexpected/role-confused records, acceptance threshold substitution, partial hybrid signatures, exact algorithm-set checks, expiry and seal/finalization attacks, stale/conflicting responses, and cross-purpose reuse have regression coverage. |
 | Trust and revocation | `test/unit/verifier-v1.test.ts` | Independent issuer trust, key lifecycle, revocation reference binding, freshness, expiry, revoked/unknown outcomes, missing providers, and provider failure are covered at the SDK boundary. Provider authentication and distribution remain host-owned. |
 | Activation | `test/unit/activation-receipt-verifier-v1.test.ts`; `test/unit/verifier-activation.integration.test.ts` | Signed-policy gating, exact license/issuer/subject/key binding, receipt tampering, challenge replay, idempotency, seat exhaustion, and unavailable state are covered with test providers. The in-memory provider does not prove distributed database atomicity. |
 | Provisioning-secret separation | `test/unit/issuer-recipient.test.ts`; `test/unit/document-serialization.test.ts`; `test/unit/v1-wire.test.ts` | The SDK tests cover one-time reveal/disposal and exclusion of recovery material from license and generic serialization paths. The SDK cannot test a publisher's email, reveal page, logs, analytics, crash reporting, or support tooling. |
-| Device, session, and account proof | Activation receipt tests and the documented provider contracts | A receipt cannot self-assert a trusted local device fingerprint. Full subject enrollment, ongoing session proof-of-possession, platform device-key protection, and hardware attestation are not shipped production implementations. |
+| Device, session, and account proof | `test/unit/verifier-v1.test.ts`; activation receipt tests; documented provider contracts | Tests confirm subject metadata and a caller-supplied fingerprint alone do not satisfy a registered-device policy. Full device-key signature verification, key substitution/attestation handling, authenticated subject enrollment, ongoing session proof-of-possession, and platform-protected device-key storage are not shipped production implementations. |
 | Runtime enforcement | `test/unit/verifier-runtime.test.ts`; `test/e2e/lifecycle.test.ts` | Unusable licenses fail runtime entitlement gates and protected callbacks are gated. `protect()` remains bypassable by an attacker who controls or patches the client process. |
 | Offline/time policy | `docs/THREAT_MODEL.md`; `docs/ACTIVATION_AND_KEY_PROVISIONING.md` | Offline global replay/seat enforcement, live revocation, and trustworthy wall-clock time are explicitly residual risks; no silent offline guarantee is made. |
 
@@ -51,8 +51,8 @@ These are deliberately not marked as production features merely because an inter
 
 This consolidation completes the repository-owned Phase 6 regression additions and documents the review findings. It does not claim:
 
-- a sustained coverage-guided fuzzing campaign;
-- differential validation against an independent MJKLIC implementation;
+- a sustained coverage-guided fuzzing campaign (the current seeded corpus is bounded regression coverage only);
+- running the published byte vectors against an independent MJKLIC implementation and adding full canonical V1 payload/statement/signature vectors;
 - production activation/revocation database correctness;
 - secure publisher mnemonic delivery or telemetry controls;
 - production subject enrollment, session, or device proof; or
@@ -66,6 +66,7 @@ The remaining items above stay release gates and are carried into the applicable
 npm run typecheck
 npm run typecheck:test
 npx vitest run test/unit/phase6-parser-hardening.test.ts test/unit/strict-json-codec.test.ts test/unit/cbor-x-codec.test.ts test/unit/cbor-container.test.ts
+npx vitest run test/unit/phase6-conformance-vectors.test.ts
 npx vitest run test/unit/verifier-v1.test.ts test/unit/activation-receipt-verifier-v1.test.ts test/unit/verifier-activation.integration.test.ts test/unit/crypto-adapters.test.ts
 npx vitest run test/unit/issuer-lifecycle-v1.test.ts test/unit/recipient-lifecycle-v1.test.ts test/unit/issuer-recipient.test.ts test/unit/verifier-runtime.test.ts
 npm test
