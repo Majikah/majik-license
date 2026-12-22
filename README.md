@@ -6,7 +6,7 @@ MajikLicense is intended for software publishers that need to create, issue, dis
 
 The canonical license-file extension is **`.mjklic`**.
 
-> **Project status: Phase 2 serialization and the Phase 3 issuer/recipient lifecycle services are implemented; provider-backed lifecycle CLI handlers are available, with local validation pending.** The SDK includes strict deterministic-CBOR/JSON serialization, V1 root/factory/model/container integration, first-party Majik Key / Majik Signature V2 adapters, and concrete V1 issue/accept/collect/finalize services. The CLI lifecycle handlers delegate to those same facades and obtain local key/trust integrations from a trusted host provider module. A concrete application trust store, secure generated-recipient-key provider/delivery, complete verification, activation, and revocation remain later work. Run typecheck, test, and build before merging; MJKLIC V1 remains a draft.
+> **Project status: Phase 2 serialization and the Phase 3 issuer/recipient lifecycle services are implemented; provider-backed lifecycle CLI handlers are available, with local validation pending.** The SDK includes strict deterministic-CBOR/JSON serialization, V1 root/factory/model/container integration, first-party Majik Key / Majik Signature V2 adapters, and concrete V1 issue/accept/collect/finalize services. The CLI lifecycle handlers delegate to those same facades and obtain local key/trust integrations from a trusted host provider module. A concrete application trust store, secure generated-recipient-key provider/delivery, complete verification hardening, a production durable activation-state backend, issuer delegation, and revocation remain later work. Run typecheck, test, and build before merging; MJKLIC V1 remains a draft.
 
 ## Goals
 
@@ -39,6 +39,7 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 - [Architecture and API design](docs/ARCHITECTURE.md)
 - [Issuance and recipient-acceptance lifecycle](docs/ISSUANCE_LIFECYCLE.md)
 - [First-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md)
+- [Activation state and seat policy](docs/ACTIVATION_STATE_AND_SEATS.md)
 - [Activation and recipient key provisioning](docs/ACTIVATION_AND_KEY_PROVISIONING.md)
 - [Threat model](docs/THREAT_MODEL.md)
 - [MJKLIC protocol specification](MJKLIC_SPEC.md)
@@ -106,6 +107,6 @@ npx mjklic --help
 npx mjklic draft validate ./license-draft.json
 ```
 
-Draft validation, structural `inspect`, provider-backed lifecycle operations, and Phase 4 `verify` / `entitlements` handlers are available. `inspect` explicitly labels the document unverified. Verification commands require a host provider that resolves issuer trust independently from the license; `entitlements` uses the runtime gate and exposes grants only when the finalized license is verified and usable. Required activation receipts are supplied as detached JSON and verified against independently trusted activation-authority keys; replay and seat state remain host-service responsibilities. See the [CLI guide](docs/CLI.md).
+Draft validation, structural `inspect`, provider-backed lifecycle operations, and Phase 4 `verify` / `entitlements` handlers are available. `inspect` explicitly labels the document unverified. Verification commands require a host provider that resolves issuer trust independently from the license; `entitlements` uses the runtime gate and exposes grants only when the finalized license is verified and usable. Required activation receipts are verified against independently trusted activation-authority keys and a required `ActivationStateProvider`. The SDK defines challenge issuance/consumption and seat-reservation contracts; publishers supply the durable shared store and trusted seat policy. See the [CLI guide](docs/CLI.md).
 
 No CI workflow is added by this phase.
