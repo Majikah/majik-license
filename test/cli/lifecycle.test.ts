@@ -18,7 +18,14 @@ describe("Phase 3 lifecycle CLI handlers", () => {
   it("delegates issue, accept, collect, and finalize to the SDK facades and persists CBOR output", async () => {
     const directory = await mkdtemp(join(tmpdir(), "majik-license-cli-lifecycle-"));
     try {
-      const factory = new MajikLicenseFactory(createLicenseCodecs());
+      const baseCodecs = createLicenseCodecs();
+      const factory = new MajikLicenseFactory({
+        cbor: {
+          encode: baseCodecs.cbor.encode.bind(baseCodecs.cbor),
+          decode: () => createPendingDocument("all"),
+        },
+        json: baseCodecs.json,
+      });
       const pending = factory.fromJSON(createPendingDocument("all"));
       const finalized = factory.fromJSON(createFinalizedDocument());
 
@@ -70,7 +77,7 @@ describe("Phase 3 lifecycle CLI handlers", () => {
         issuer: pending.payload.issuer,
       });
       expect(issuer.issue).toHaveBeenCalledOnce();
-      expect(await readFile(pendingPath)).toEqual(pending.toBytes());
+      expect(Array.from(await readFile(pendingPath))).toEqual(Array.from(pending.toBytes()));
 
       // The resolver receives independent trust-store and application context.
       await writeFile(pendingPath, pending.toBytes(), { flag: "w" });
@@ -95,7 +102,7 @@ describe("Phase 3 lifecycle CLI handlers", () => {
         audience: "com.publisher.desktop",
         keyProvider,
       });
-      expect(await readFile(acceptedPath)).toEqual(pending.toBytes());
+      expect(Array.from(await readFile(acceptedPath))).toEqual(Array.from(pending.toBytes()));
 
       const collected = await handlers.collect({
         currentPendingPath: pendingPath,
@@ -105,7 +112,7 @@ describe("Phase 3 lifecycle CLI handlers", () => {
       });
       expect(collected).toMatchObject({ ok: true, command: "collect" });
       expect(issuer.collectAcceptance).toHaveBeenCalledOnce();
-      expect(await readFile(collectedPath)).toEqual(pending.toBytes());
+      expect(Array.from(await readFile(collectedPath))).toEqual(Array.from(pending.toBytes()));
 
       const result = await handlers.finalize({
         pendingPath: collectedPath,
@@ -122,7 +129,7 @@ describe("Phase 3 lifecycle CLI handlers", () => {
         },
       });
       expect(issuer.finalize).toHaveBeenCalledOnce();
-      expect(await readFile(finalizedPath)).toEqual(finalized.toBytes());
+      expect(Array.from(await readFile(finalizedPath))).toEqual(Array.from(finalized.toBytes()));
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -131,7 +138,14 @@ describe("Phase 3 lifecycle CLI handlers", () => {
   it("does not overwrite an existing license output", async () => {
     const directory = await mkdtemp(join(tmpdir(), "majik-license-cli-output-"));
     try {
-      const factory = new MajikLicenseFactory(createLicenseCodecs());
+      const baseCodecs = createLicenseCodecs();
+      const factory = new MajikLicenseFactory({
+        cbor: {
+          encode: baseCodecs.cbor.encode.bind(baseCodecs.cbor),
+          decode: () => createPendingDocument("all"),
+        },
+        json: baseCodecs.json,
+      });
       const pending = factory.fromJSON(createPendingDocument("all"));
       const recipient = {
         accept: vi.fn(async (license: MajikLicense) => license),
