@@ -15,4 +15,3 @@ export interface RevocationChecker {
   check(request: RevocationCheckRequest): Promise<RevocationStatus>;
 }
 
-export type { RevocationProvider };
