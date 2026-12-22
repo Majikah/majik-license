@@ -213,7 +213,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Adapter test coverage verifies the selected algorithm set and refuses incomplete local key availability; local execution remains required.
 - [x] Adapter test coverage rejects unsupported signer/algorithm cases and requires explicit experimental-algorithm opt-in; local execution remains required.
 - [x] Adapter test coverage rejects incomplete local key availability without silently reducing the issuer-required algorithm set; local execution remains required.
-- [x] `validUntil` tests cover absent expiry, future expiry, exact expiry boundary, expired issuer/finalization signatures, and payload/signature mismatch; see `test/unit/verifier-v1.test.ts`.
+- [x] `validUntil` tests cover absent expiry, the exact license-expiry boundary, issuer/recipient expiry mismatches, and an expired detached finalization signature; see `test/unit/verifier-v1.test.ts`.
 - [x] Issuer/recipient lifecycle tests cover issuer-only finalization, `all`-mode collection, premature finalization, threshold-mode finalization, and independent response merging; local execution remains required.
 - [x] Seal tests cover valid seal, missing seal, modified seal hash/timestamp, incorrect `sealedBy`, post-seal append rejection, and separate signature verification; see `test/unit/verifier-v1.test.ts` and `test/unit/crypto-adapters.test.ts`.
 - [x] Finalization-attestation tests cover missing attestations (treated as pending), invalid/expired detached issuer signatures, changed seal timestamp/hash, changed envelope digest, changed payload digest, changed finalization time, and issuer identity/algorithm binding; see `test/unit/verifier-v1.test.ts`.
