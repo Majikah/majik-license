@@ -136,7 +136,6 @@ interface VerifiedPendingEnvelope {
   readonly algorithmIds: readonly string[];
   readonly signerAllowlist: readonly SignerDescriptor[];
   readonly signerDescriptorsBySubject: ReadonlyMap<string, SignerDescriptor>;
-  readonly signerSubjects: ReadonlyMap<string, string>;
   readonly acceptedSubjectIds: ReadonlySet<string>;
 }
 
@@ -354,9 +353,10 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
       !existingBySigner.has(record.signerId),
     );
     const newRecord = newRecords[0];
-    if (newRecords.length !== 1 || newRecord?.signerId !== fingerprint ||
+    if (newRecords.length !== 1 || !newRecord || newRecord.signerId !== fingerprint ||
         newRecord.toJSON().timestamp !== acceptedAt ||
         newRecord.toJSON().validUntil !== pending.payload.validity.expiresAt ||
+        Array.from(newRecord.algorithms).length !== verified.algorithmIds.length ||
         !sameStrings(Array.from(newRecord.algorithms), verified.algorithmIds)) {
       throw new MajikLicenseAuthorizationError(
         "The configured local signing adapter did not append exactly the requested subject's acceptance signature with the required timestamp, expiry, and algorithm set",
@@ -615,7 +615,6 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
       algorithmIds: requiredAlgorithms,
       signerAllowlist: descriptors,
       signerDescriptorsBySubject,
-      signerSubjects,
       acceptedSubjectIds,
     });
   }

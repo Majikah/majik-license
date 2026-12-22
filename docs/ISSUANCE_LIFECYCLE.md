@@ -210,7 +210,7 @@ const recipientService = new MajikLicenseRecipientV1Service({
 });
 const recipient = new MajikLicenseRecipient(recipientService);
 
-const pending = factory.parseCBOR(pendingBytes);
+const pending = MajikLicenseFactory.parse(pendingBytes, { format: "mjklic" });
 const acceptedPending = await recipient.accept(pending, {
   subjectId: authenticatedSubjectId,
   audience: "com.publisher.desktop",

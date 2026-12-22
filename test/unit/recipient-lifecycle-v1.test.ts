@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MajikKey } from "@majikah/majik-key";
-import {
-  MajikSignatureEnvelopeV2,
-} from "@majikah/majik-signature";
+import { MajikSignatureEnvelopeV2 } from "@majikah/majik-signature";
 import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
 import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
 import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
@@ -334,7 +332,7 @@ describe("MajikLicenseRecipientV1Service", () => {
       subjectId: "subject-001",
       audience: "com.publisher.desktop",
       keyProvider: recipientKeyProvider,
-      acceptedAt: new Date(Date.now() - 120_000).toISOString(),
+      acceptedAt: new Date(Date.parse(ISSUED_AT) - 1).toISOString(),
     })).rejects.toThrow(/precedes license issuance/i);
   });
 
