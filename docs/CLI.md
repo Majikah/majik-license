@@ -72,6 +72,7 @@ import { createLifecycleCliHandlers } from "@majikah/majik-license/cli";
 import {
   resolveLocalIssuer,
   resolveLocalRecipient,
+  loadIssuerTrustProvider,
 } from "./secure-local-key-runtime.js";
 
 const cbor = new CborXDeterministicCodec();
