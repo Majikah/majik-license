@@ -195,7 +195,8 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 - [ ] Complete malformed JSON/CBOR and duplicate-key test suites.
 - [ ] Complete resource-boundary and deep-nesting tests.
 - [ ] Run property-based/fuzz tests on parsers and canonicalization.
-- [ ] Run signature stripping, substitution, replay, downgrade, and cross-domain tests.
+- [ ] Run signature stripping, substitution, replay, and downgrade tests.
+- [x] Add real-key cross-purpose signature-domain tests for issuer payload, recipient acceptance, finalization-attestation, and activation-receipt signatures; see `test/unit/crypto-adapters.test.ts` (manual execution required).
 - [ ] Test activation bypass, receipt replay, multi-subject activation mix-ups, seat-limit races, and offline receipt limitations.
 - [ ] Threat-model issuer-generated mnemonic custody, delivery-channel compromise, memory/log/telemetry leakage, and reissue/recovery procedures.
 - [ ] Run differential JSON/CBOR and independent-vector checks.
