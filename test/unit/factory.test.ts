@@ -6,6 +6,8 @@ import {
   MajikLicenseParseError,
 } from "../../src/core/errors/index.js";
 import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
+import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
+import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
 import { createLicenseCodecs, createPendingDocument } from "../fixtures/license.js";
 import type { LicenseDocumentCodecs } from "../../src/factory/types.js";
 import type { DeterministicCborCodec } from "../../src/core/cbor/types.js";
@@ -130,11 +132,17 @@ describe("MajikLicenseFactory", () => {
     expect(decode).not.toHaveBeenCalled();
   });
 
-  it("serializes a V1 .mjklic to the same bytes as its CBOR document representation", () => {
-    const factory = new MajikLicenseFactory(createLicenseCodecs());
-    const license = factory.fromJSON(createPendingDocument());
-    expect(license.toBytes()).toEqual(license.toCBOR());
-    expect(license.toBytes()).toEqual(new Uint8Array([0xa1, 0x01]));
+  it("serializes and parses the V1 wire representation through the factory", () => {
+    const codecs = {
+      cbor: new CborXDeterministicCodec(),
+      json: new StrictJsonCodecV1(),
+    };
+    const factory = new MajikLicenseFactory(codecs);
+    const license = factory.fromJSON(createPendingDocument("all"));
+    const bytes = license.toBytes();
+
+    expect(Array.from(bytes)).toEqual(Array.from(license.toCBOR()));
+    expect(factory.parseCBOR(bytes).toJSON()).toEqual(license.toJSON());
   });
 
   it("rejects missing codec implementations as configuration errors", () => {

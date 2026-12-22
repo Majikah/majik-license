@@ -19,25 +19,26 @@ const validDocument: MjklicDocumentV1 = {
     acceptancePolicy: { mode: "none" },
     activationPolicy: { mode: "none" },
   },
-  proofs: { signatureEnvelope: { version: 2 } },
+  proofs: { signatureEnvelope: { version: 2, alg: [], signatures: [] } },
 };
 
 describe("MjklicContainerCodec", () => {
   it("routes encoding and decoding through the deterministic-CBOR port", () => {
     const bytes = new Uint8Array([0xa1, 0x01]);
-    const codec: DeterministicCborCodec = {
-      encode: vi.fn(() => bytes),
-      decode: vi.fn(() => validDocument),
-    };
+    const encode = vi.fn(() => bytes);
+    const decode = vi.fn(() => validDocument);
+    const codec: DeterministicCborCodec = { encode, decode };
     const container = new MjklicContainerCodec(codec);
-    expect(container.encode(validDocument)).toEqual(bytes);
+    expect(Array.from(container.encode(validDocument))).toEqual(Array.from(bytes));
     expect(container.decode(bytes)).toEqual(validDocument);
-    expect(codec.encode).toHaveBeenCalledWith(validDocument, expect.objectContaining({
+    expect(encode).toHaveBeenCalledOnce();
+    expect(encode.mock.calls[0]![0]).not.toBe(validDocument);
+    expect(encode.mock.calls[0]![1]).toMatchObject({
       profile: "rfc8949-core-deterministic",
       mapKeyOrder: "bytewise-lexicographic",
       mapKeys: "text-only",
-    }));
-    expect(codec.decode).toHaveBeenCalledWith(bytes, expect.objectContaining({
+    });
+    expect(decode).toHaveBeenCalledWith(bytes, expect.objectContaining({
       requireDeterministic: true,
       allowTags: false,
       allowIndefiniteLengths: false,
@@ -49,12 +50,13 @@ describe("MjklicContainerCodec", () => {
   });
 
   it("rejects empty and oversized input before CBOR decoding", () => {
+    const decode = vi.fn(() => validDocument);
     const codec: DeterministicCborCodec = {
       encode: () => new Uint8Array([1]),
-      decode: vi.fn(() => validDocument),
+      decode,
     };
     const container = new MjklicContainerCodec(codec);
     expect(() => container.decode(new Uint8Array())).toThrow();
-    expect(codec.decode).not.toHaveBeenCalled();
+    expect(decode).not.toHaveBeenCalled();
   });
 });

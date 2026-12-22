@@ -93,7 +93,7 @@ The issuer private key must never be bundled in a client SDK configuration or di
 
 MajikLicense follows the protocol-handler architecture used by the [Majik Signature SDK](https://github.com/Majikah/majik-signature). The reference implementation separates the shared [ProtocolHandler contract](https://github.com/Majikah/majik-signature/blob/main/src/protocol/protocol-handler.ts), version-specific handlers such as [V2](https://github.com/Majikah/majik-signature/blob/main/src/protocol/v2/handler.ts), and the root [version-dispatching facade](https://github.com/Majikah/majik-signature/blob/main/src/majik-signature.ts).
 
-The MajikLicense implementation now provides a corresponding root orchestrator in `src/majik-license.ts`. It registers V1 automatically, accepts additional version handlers, detects the exact `protocolVersion` + `payload.schemaVersion` + `containerVersion` tuple, and delegates validation/model creation to the selected handler. The root parses one JSON or CBOR representation and does not retry another protocol after a failure.
+The MajikLicense implementation now provides a corresponding root orchestrator in `src/majik-license.ts`. It registers V1 automatically, accepts additional version handlers, detects the exact `protocolVersion` + `payload.schemaVersion` + `containerVersion` tuple, and delegates validation/model creation to the selected handler. For CBOR, the root first decodes the generic CBOR value, reads the stable top-level version tuple, then invokes the selected handler's optional `decodeWireDocument()` hook to normalize version-owned byte fields before validation/model creation. It does not retry another protocol after a failure.
 
 ```text
 src/protocol/
@@ -439,11 +439,11 @@ The command surface is:
 | `accept <pending> --subject <id> --key <ref> --output <file>` | Typed command handler, not implemented | Phase 3 |
 | `collect <current-pending> <response> --output <file>` | Typed command handler, not implemented | Phase 3 |
 | `finalize <pending> --issuer-key <ref> --output <file>` | Typed command handler, not implemented | Phase 3 |
-| `inspect <file>` | Typed command handler, not implemented | Phase 2 |
+| `inspect <file>` | Operational; parses a `.mjklic` file and displays bounded unverified claims | Phase 2 |
 | `verify <file> --trust-store <path>` | Typed command handler, not implemented | Phase 4 |
 | `entitlements <file> --trust-store <path>` | Typed command handler, not implemented | Phase 4 |
 
-`createProgram()` builds an injectable Commander tree for testing. `runProgram()` centralizes argument parsing and exit handling. Operations that belong to later phases return a typed `PHASE_NOT_IMPLEMENTED` result; they never print a success result before an operation exists.
+`createProgram()` builds an injectable Commander tree for testing. `runProgram()` centralizes argument parsing and exit handling. The `inspect` handler reads the binary file and delegates parsing to `MajikLicenseFactory`; it marks its summary as unverified and does not perform signature/trust checks. Operations that belong to later phases return a typed `PHASE_NOT_IMPLEMENTED` result; they never print a success result before an operation exists.
 
 CLI security requirements:
 

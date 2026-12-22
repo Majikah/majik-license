@@ -24,6 +24,11 @@ export interface ProtocolHandler<TPayload = unknown, TDocument = unknown> {
   validateDocument(input: unknown): TDocument;
   canonicalizePayload(payload: TPayload): Uint8Array;
   /**
+   * Normalize a decoded protocol-specific CBOR wire value before document
+   * validation/model construction. Optional when wire and normalized models match.
+   */
+  decodeWireDocument?(input: unknown): unknown;
+  /**
    * Validate and materialize the immutable model owned by this protocol version.
    * Implementations must return a frozen MajikLicenseDocumentModel with a
    * protocolDescriptor matching the source document's declared version tuple.

@@ -5,11 +5,13 @@ import { MajikLicense } from "../core/model/majik-license.js";
 import type { FactoryOptions, SerializationOptions } from "../core/types/options.js";
 import type { LicenseDocumentCodecs } from "./types.js";
 import type { MjklicDocumentV1 } from "../core/types/document.js";
+import { MajikLicenseV1CborWireCodec } from "../protocol/v1/cbor-wire-codec.js";
 
 /** The single validated construction and document-parsing boundary. */
 export class MajikLicenseFactory {
   readonly #codecs: LicenseDocumentCodecs;
   readonly #limits: LicenseLimits;
+  readonly #wireCodec: MajikLicenseV1CborWireCodec;
 
   constructor(codecs: LicenseDocumentCodecs, options: FactoryOptions = {}) {
     if (!codecs || typeof codecs.cbor?.encode !== "function" ||
@@ -20,6 +22,7 @@ export class MajikLicenseFactory {
     }
     this.#codecs = codecs;
     this.#limits = resolveLicenseLimits(options.limits);
+    this.#wireCodec = new MajikLicenseV1CborWireCodec(codecs.cbor, { limits: this.#limits });
   }
 
   static createDraft(input: unknown, options: FactoryOptions = {}): MajikLicenseDraft {
@@ -53,17 +56,8 @@ export class MajikLicenseFactory {
       throw new MajikLicenseLimitError("CBOR document exceeds the configured size limit");
     }
     try {
-      const decoded = this.#codecs.cbor.decode(bytes, {
-        limits: this.#limits,
-        profile: "rfc8949-core-deterministic",
-        requireDeterministic: true,
-        allowTags: false,
-        allowIndefiniteLengths: false,
-        mapKeys: "text-only",
-        rejectDuplicateMapKeys: true,
-        rejectTrailingData: true,
-      });
-      return MajikLicense.fromDocument(decoded, this.#codecs, this.#limits);
+      const document = this.#wireCodec.decode(bytes);
+      return MajikLicense.fromDocument(document, this.#codecs, this.#limits);
     } catch (error) {
       if (error instanceof MajikLicenseError) throw error;
       throw new MajikLicenseParseError("Unable to parse deterministic-CBOR MJKLIC document", { cause: error });

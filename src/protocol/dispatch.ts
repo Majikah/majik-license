@@ -26,7 +26,8 @@ export class MajikLicenseProtocolDispatcher {
           typeof handler.validatePayload !== "function" ||
           typeof handler.validateDocument !== "function" ||
           typeof handler.canonicalizePayload !== "function" ||
-          (handler.createModel !== undefined && typeof handler.createModel !== "function")) {
+          (handler.createModel !== undefined && typeof handler.createModel !== "function") ||
+          (handler.decodeWireDocument !== undefined && typeof handler.decodeWireDocument !== "function")) {
         throw new MajikLicenseInputError("Protocol handlers must declare supported versions and all required operations");
       }
       const schemaVersions = [...handler.supportedPayloadSchemaVersions];
@@ -46,6 +47,7 @@ export class MajikLicenseProtocolDispatcher {
       const validateDocument = handler.validateDocument;
       const canonicalizePayload = handler.canonicalizePayload;
       const createModel = handler.createModel;
+      const decodeWireDocument = handler.decodeWireDocument;
       const snapshot: ProtocolHandler = Object.freeze({
         protocolVersion: handler.protocolVersion,
         supportedPayloadSchemaVersions: Object.freeze(schemaVersions),
@@ -55,6 +57,9 @@ export class MajikLicenseProtocolDispatcher {
         canonicalizePayload: (payload: unknown) => canonicalizePayload.call(handler, payload),
         ...(createModel
           ? { createModel: (document: unknown, context: ProtocolModelContext) => createModel.call(handler, document, context) }
+          : {}),
+        ...(decodeWireDocument
+          ? { decodeWireDocument: (input: unknown) => decodeWireDocument.call(handler, input) }
           : {}),
       });
       registry.set(handler.protocolVersion, snapshot);

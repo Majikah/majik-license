@@ -1,6 +1,8 @@
 import { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import { MajikLicenseError } from "../core/errors/index.js";
-import { readUtf8File } from "./io.js";
+import { CborXDeterministicCodec } from "../core/cbor/cbor-x-codec.js";
+import { StrictJsonCodecV1 } from "../serialization/json/strict-json-codec.js";
+import { readBinaryFile, readUtf8File } from "./io.js";
 import type {
   AcceptCliOptions,
   CliResult,
@@ -45,6 +47,32 @@ export async function runDraftValidate(options: DraftValidateCliOptions): Promis
   };
 }
 
+export async function runInspect(options: InspectCliOptions): Promise<CliResult> {
+  const bytes = await readBinaryFile(options.inputPath);
+  const factory = new MajikLicenseFactory({
+    cbor: new CborXDeterministicCodec(),
+    json: new StrictJsonCodecV1(),
+  });
+  const license = factory.parseCBOR(bytes);
+
+  return {
+    ok: true,
+    command: "inspect",
+    message: "Document parsed structurally. Signatures and issuer trust have not been verified.",
+    data: {
+      format: "MJKLIC",
+      protocolDescriptor: license.protocolDescriptor,
+      licenseId: license.payload.licenseId,
+      issuerId: license.payload.issuer.issuerId,
+      audience: license.payload.audience,
+      subjectCount: license.payload.subjects.length,
+      licenseEntitlementCount: license.payload.entitlements.length,
+      lifecycleState: license.lifecycleState,
+      verificationStatus: "unverified",
+    },
+  };
+}
+
 async function notImplemented(command: string, inputPath: string): Promise<CliResult> {
   return {
     ok: false,
@@ -61,7 +89,7 @@ export function createDefaultCliHandlers(): MajikLicenseCliHandlers {
     accept: (options: AcceptCliOptions) => notImplemented("accept", options.pendingPath),
     collect: (options: CollectCliOptions) => notImplemented("collect", options.currentPendingPath),
     finalize: (options: FinalizeCliOptions) => notImplemented("finalize", options.pendingPath),
-    inspect: (options: InspectCliOptions) => notImplemented("inspect", options.inputPath),
+    inspect: runInspect,
     verify: (options: VerifyCliOptions) => notImplemented("verify", options.inputPath),
     entitlements: (options: EntitlementsCliOptions) => notImplemented("entitlements", options.inputPath),
   };

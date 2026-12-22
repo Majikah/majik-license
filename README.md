@@ -6,7 +6,7 @@ MajikLicense is intended for software publishers that need to create, issue, dis
 
 The canonical license-file extension is **`.mjklic`**.
 
-> **Project status: Phase 1 API/domain scaffold complete; Phase 2 serialization implementation in progress.** The SDK now includes a protocol-aware root orchestrator, a strict deterministic-CBOR codec with preflight validation, a duplicate-aware strict JSON codec, and V1 CBOR wire/canonical-payload mapping. The next Phase 2 integration batch will connect the V1 wire codec to the root/factory/container path and finish round-trip, secret-exclusion, independent-vector, and CLI inspection coverage. Activation receipt verification, recipient-key generation, and cryptographic signing/finalization remain later-phase work; MJKLIC V1 is still a draft.
+> **Project status: Phase 2 serialization integration implemented; local validation pending.** The SDK includes a protocol-aware root orchestrator, strict deterministic-CBOR and duplicate-aware JSON codecs, V1 CBOR wire mapping across the root/factory/model/container lifecycle, end-to-end serialization coverage, independent CBOR encoding vectors, and an operational structural-only CLI `inspect` command. Run the documented typecheck, test, and build commands before merging this batch. Activation receipt verification, recipient-key generation, and cryptographic signing/finalization remain later-phase work; MJKLIC V1 is still a draft.
 
 ## Goals
 
@@ -92,7 +92,7 @@ const fromObject = sdk.fromJSON(licenseDocument);
 const protocolVersion = MajikLicense.getProtocolVersion(fromJson);
 ```
 
-The root requires codec injection; concrete implementations are available as `CborXDeterministicCodec` and `StrictJsonCodecV1`. JSON objects are dispatched from their declared `protocolVersion`, `payload.schemaVersion`, and `containerVersion`; JSON text is decoded strictly. Unknown, missing, or unsupported versions fail closed. Parsing never establishes issuer trust or cryptographic validity. The V1 CBOR byte-field mapper is available as `MajikLicenseV1CborWireCodec`; connecting it to the root/factory `.mjklic` parsing path is the next Phase 2 batch.
+The root requires codec injection; concrete implementations are available as `CborXDeterministicCodec` and `StrictJsonCodecV1`. JSON objects are dispatched from their declared `protocolVersion`, `payload.schemaVersion`, and `containerVersion`; JSON text is decoded strictly. CBOR input is decoded once, dispatched by the declared version tuple, then normalized by that version handler's wire mapper. Unknown, missing, or unsupported versions fail closed. V1 document models use the same byte-field mapper for `toCBOR()` and `toBytes()`; `sdk.fromCBOR()`, `sdk.deserialize(bytes)`, the factory, and `MjklicContainerCodec` use the matching V1 wire codec. Parsing and inspection never establish issuer trust or cryptographic validity.
 
 The immutable V1 document model is exported as `MajikLicenseDocumentV1` / `MajikLicenseRecordV1`. The unqualified `MajikLicense` name is reserved for the root orchestrator, and future protocol handlers can return their own model types through the shared document-model contract.
 
@@ -105,6 +105,6 @@ npx mjklic --help
 npx mjklic draft validate ./license-draft.json
 ```
 
-At the Phase 1 scaffold, `draft validate` is operational. The `issue`, `accept`, `collect`, `finalize`, `inspect`, `verify`, and `entitlements` commands are registered with typed, injectable handlers; their CBOR/cryptographic operations are completed in later phases. See the [CLI guide](docs/CLI.md).
+Draft validation and structural `inspect` are operational. `inspect` reads an existing deterministic-CBOR `.mjklic` file and prints untrusted claims with an explicit unverified status. The `issue`, `accept`, `collect`, and `finalize` commands remain Phase 3 work; `verify` and `entitlements` remain Phase 4 work. See the [CLI guide](docs/CLI.md).
 
 No CI workflow is added by this phase.

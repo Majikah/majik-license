@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createProgram, runProgram } from "../../src/cli-core/program.js";
 import { createDefaultCliHandlers } from "../../src/cli-core/operations.js";
+import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
+import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
+import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
+import { createPendingDocument } from "../fixtures/license.js";
 import type { MajikLicenseCliHandlers } from "../../src/cli-core/types.js";
 
 const createHandlers = () => ({
@@ -56,7 +63,37 @@ describe("MajikLicense Commander program", () => {
     expect(handlers.entitlements).toHaveBeenCalledWith({ inputPath: "license.mjklic", trustStorePath: "./trusted-issuers.json", audience: undefined, subjectId: "subject-1" });
   });
 
-  it("returns promised PHASE_NOT_IMPLEMENTED failures from every future-phase default handler", async () => {
+  it("inspects a real .mjklic file without implying cryptographic verification", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "majik-license-inspect-"));
+    try {
+      const factory = new MajikLicenseFactory({
+        cbor: new CborXDeterministicCodec(),
+        json: new StrictJsonCodecV1(),
+      });
+      const license = factory.fromJSON(createPendingDocument());
+      const inputPath = join(directory, "pending.mjklic");
+      await writeFile(inputPath, license.toBytes());
+
+      const result = await createDefaultCliHandlers().inspect({ inputPath });
+      expect(result).toMatchObject({
+        ok: true,
+        command: "inspect",
+        message: expect.stringContaining("have not been verified"),
+        data: {
+          format: "MJKLIC",
+          licenseId: "license-001",
+          issuerId: "publisher.example",
+          subjectCount: 1,
+          lifecycleState: "pending",
+          verificationStatus: "unverified",
+        },
+      });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("returns promised PHASE_NOT_IMPLEMENTED failures from every remaining future-phase default handler", async () => {
     const handlers = createDefaultCliHandlers();
     const results = await Promise.all([
       handlers.issue({
@@ -80,7 +117,6 @@ describe("MajikLicense Commander program", () => {
         issuerKeyPath: "issuer-key-ref",
         outputPath: "final.mjklic",
       }),
-      handlers.inspect({ inputPath: "final.mjklic" }),
       handlers.verify({
         inputPath: "final.mjklic",
         trustStorePath: "trusted-issuers.json",
@@ -91,7 +127,7 @@ describe("MajikLicense Commander program", () => {
       }),
     ]);
 
-    expect(results).toHaveLength(7);
+    expect(results).toHaveLength(6);
     for (const result of results) {
       expect(result).toMatchObject({
         ok: false,
