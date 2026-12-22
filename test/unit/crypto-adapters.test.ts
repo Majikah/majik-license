@@ -347,7 +347,7 @@ describe("concrete Majik crypto adapters", () => {
         payload: sharedPayload,
         domain: candidate.domain,
         requiredAlgorithms: algorithms,
-        expectedSigner: signerDescriptor(candidate.signer),
+        expectedSigner: signerDescriptor(candidate.signer, algorithms),
         expectedTimestamp: candidate.timestamp,
       }), candidate.name).resolves.toBe(true);
 
@@ -358,7 +358,7 @@ describe("concrete Majik crypto adapters", () => {
           payload: sharedPayload,
           domain: otherDomain,
           requiredAlgorithms: algorithms,
-          expectedSigner: signerDescriptor(candidate.signer),
+          expectedSigner: signerDescriptor(candidate.signer, algorithms),
           expectedTimestamp: candidate.timestamp,
         }), `${candidate.name} reused under ${otherDomain}`).resolves.toBe(false);
       }
@@ -391,7 +391,7 @@ describe("concrete Majik crypto adapters", () => {
       payload: sharedPayload,
       domain: MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
       requiredAlgorithms: algorithms,
-      signerAllowlist: [signerDescriptor(issuerKey)],
+      signerAllowlist: [signerDescriptor(issuerKey, algorithms)],
       timestamp: activationAt,
     });
     const activationRecord = MajikSignatureEnvelopeV2.fromJSON(activationEnvelope)
@@ -422,7 +422,7 @@ describe("concrete Majik crypto adapters", () => {
         payload: candidate.payload,
         domain: candidate.domain,
         requiredAlgorithms: algorithms,
-        expectedSigner: signerDescriptor(issuerKey),
+        expectedSigner: signerDescriptor(issuerKey, algorithms),
         expectedTimestamp: candidate.timestamp,
       }), candidate.name).resolves.toBe(true);
 
@@ -433,7 +433,7 @@ describe("concrete Majik crypto adapters", () => {
           payload: candidate.payload,
           domain: otherDomain,
           requiredAlgorithms: algorithms,
-          expectedSigner: signerDescriptor(issuerKey),
+          expectedSigner: signerDescriptor(issuerKey, algorithms),
           expectedTimestamp: candidate.timestamp,
         }), `${candidate.name} reused under ${otherDomain}`).resolves.toBe(false);
       }
