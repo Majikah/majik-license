@@ -1,5 +1,9 @@
 import { describe, expect, it, expectTypeOf } from "vitest";
 import { MajikLicenseFactory } from "../src/factory/majik-license-factory.js";
+import { MajikLicense as MajikLicenseRoot } from "../src/index.js";
+import type { MajikLicenseOptions } from "../src/index.js";
+import type { MajikLicenseDocumentModel } from "../src/core/model/types.js";
+import type { ProtocolVersionDescriptor } from "../src/protocol/protocol-handler.js";
 import type { MajikLicenseDraft } from "../src/core/model/majik-license-draft.js";
 import type { MajikLicense } from "../src/core/model/majik-license.js";
 import type { MajikLicenseIssuer } from "../src/issuer/majik-license-issuer.js";
@@ -15,6 +19,17 @@ import type { ProtectedCallback } from "../src/runtime/types.js";
 import type { DraftValidationSummary } from "../src/cli-core/types.js";
 
 describe("public API type contracts", () => {
+  it("exposes MajikLicense as the protocol-aware package root orchestrator", () => {
+    expectTypeOf(MajikLicenseRoot.currentProtocolVersion).toEqualTypeOf<1>();
+    expectTypeOf<InstanceType<typeof MajikLicenseRoot>["fromJSON"]>()
+      .returns.toEqualTypeOf<MajikLicenseDocumentModel>();
+    expectTypeOf<InstanceType<typeof MajikLicenseRoot>["deserialize"]>()
+      .returns.toEqualTypeOf<MajikLicenseDocumentModel>();
+    expectTypeOf<typeof MajikLicenseRoot.getProtocolDescriptor>()
+      .returns.toEqualTypeOf<ProtocolVersionDescriptor>();
+    expectTypeOf<MajikLicenseOptions["codecs"]>()
+      .toEqualTypeOf<import("../src/factory/types.js").LicenseDocumentCodecs>();
+  });
   it("keeps draft construction and issuer/recipient/verifier operations accurately typed", () => {
     expectTypeOf(MajikLicenseFactory.createDraft).returns.toEqualTypeOf<MajikLicenseDraft>();
     expectTypeOf<ReturnType<MajikLicenseIssuer["issue"]>>().toEqualTypeOf<Promise<MajikLicense>>();

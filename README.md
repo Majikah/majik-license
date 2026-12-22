@@ -69,6 +69,26 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 
 The package name is a distribution namespace only. The SDK's issuer, subject, audience, entitlement, and trust models must remain usable by third-party software providers.
 
+## Root SDK API
+
+The package root exposes `MajikLicense` as the protocol-aware SDK orchestrator. It detects the declared protocol, payload-schema, and container versions, then delegates to exactly one registered version handler. V1 is the current protocol; explicit version-specific operations remain available through `sdk.v1`.
+
+```ts
+import { MajikLicense } from "@majikah/majik-license";
+
+// Provide the strict JSON and deterministic-CBOR codec implementations
+// configured by your application.
+const sdk = new MajikLicense({ codecs: applicationCodecs });
+
+const license = sdk.deserialize(licenseBytes); // Uint8Array -> CBOR dispatch
+const fromJson = sdk.parseJSON(licenseJson);
+const protocolVersion = MajikLicense.getProtocolVersion(license);
+```
+
+The root requires codec injection because the concrete production codecs are separate adapters. A JSON object is dispatched from its declared `protocolVersion`, `payload.schemaVersion`, and `containerVersion`; strings are treated as JSON text and byte arrays as deterministic CBOR. Unknown, missing, or unsupported versions fail closed. Parsing never establishes issuer trust or cryptographic validity.
+
+The immutable V1 document model is exported as `MajikLicenseDocumentV1` / `MajikLicenseRecordV1`. The unqualified `MajikLicense` name is reserved for the root orchestrator, and future protocol handlers can return their own model types through the shared document-model contract.
+
 ## CLI
 
 The package exposes the `mjklic` and `majik-license` executable aliases. The Commander command structure is scaffolded alongside the library so CLI and application integrations share the same API and validation rules.

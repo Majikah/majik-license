@@ -8,36 +8,40 @@
 Publisher application / game / service
              |
              v
-      MajikLicenseRuntime (optional)
-      - create / verify / protect
-      - audience and entitlement policy
-      - account and device context
+       MajikLicense (root SDK orchestrator)
+       - detect declared protocol/schema/container versions
+       - dispatch once to the matching version handler
+       - parse JSON / deterministic CBOR
+       - expose current and explicit version APIs (v1)
              |
-             v
-       MajikLicenseVerifier
-       - structural validation
-       - issuer trust resolution
-       - signature-policy checks
-       - subject / audience / validity checks
-       - revocation and device-policy adapters
-             |
-             v
-        MajikLicense document
-        - normalized immutable payload
-        - signature envelope/proofs
-        - JSON / CBOR / .mjklic
-             |
-             v
-       MajikLicenseFactory
-       - create validated drafts
-       - parse JSON / CBOR / .mjklic
-       - share canonicalization and codec logic
-             |
-             v
-      Cryptographic ports/adapters
-       - SignatureProvider -> Majik Signature
-       - KeyIdentityProvider -> Majik Key
-       - optional trust / clock / revocation / device providers
+       +------------------------------+
+       |                              |
+       v                              v
+  MajikLicenseIssuer          MajikLicenseRuntime (optional)
+  - issue / collect           - verify / protect
+  - finalize                  - audience and entitlement policy
+       |                      - account and device context
+       |                              |
+       +--------------+---------------+
+                      |
+                      v
+             MajikLicenseVerifier
+             - structural validation
+             - issuer trust resolution
+             - signature-policy checks
+             - subject / audience / validity checks
+             - revocation and device-policy adapters
+                      |
+                      v
+             Version-specific document model
+             - immutable normalized payload and proof bundle
+             - version-owned JSON / CBOR / .mjklic mapping
+                      |
+                      v
+             Protocol handler and shared codec ports
+             - strict JSON / deterministic-CBOR codecs
+             - Majik Signature / Majik Key adapters
+             - optional trust / clock / revocation / device providers
 ```
 
 Issuer-side issuance is a separate path:
@@ -60,12 +64,13 @@ The issuer private key must never be bundled in a client SDK configuration or di
 
 | Area | Responsibility | Must not own |
 |---|---|---|
-| `core/model` | Normalized immutable document, draft and value types | Crypto implementation |
+| `core/model` | Protocol-neutral immutable document-model contract, V1 document model, draft and value types | Crypto implementation |
 | `core/schema` | Schema versions and structural contracts | Parsing side effects |
 | `core/validation` | Shared field, relationship, and semantic validation | Duplicate validators per entry point |
 | `core/canonical` | Deterministic signed-payload bytes and domain separation | Transport formatting |
 | `core/errors` | Error taxonomy, codes, safe metadata | Secret/raw-payload logging |
-| `factory` | Validated construction and parser dispatch | Issuer private-key operations |
+| `majik-license.ts` | Public root orchestrator: version detection, exact handler dispatch, JSON/CBOR parsing, current protocol and explicit version API | Version-specific schema/proof semantics or cryptographic trust decisions |
+| `factory` | V1 validated construction and parsing primitives, used by the explicit `v1` API | Root version detection or issuer private-key operations |
 | `protocol/protocol-handler.ts` | Version-neutral typed handler contract and shared named-input interfaces | Version-specific payload/wire semantics |
 | `protocol/dispatch.ts` | Inspect declared versions and select exactly one supported handler | Parser retries or downgrade fallback |
 | `protocol/vN` | Version-owned payload types, handler, validator, canonicalization rules, proofs, and wire mapping | Rewriting historical protocol semantics in shared core |
@@ -76,7 +81,7 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `verifier` | Trust, exact algorithm-set/signature verification, signed expiry, envelope-seal integrity, policy and validity evaluation | Trusting embedded keys by default or treating a seal as a signer signature |
 | `device` | Device-key proof and attestation interfaces | Treating hardware serials as cryptographic identity |
 | `activation` | Detached activation-receipt and verifier contracts; verify issuer-authorized receipt and activation-policy gates | Owning publisher account/seat databases or treating local flags as activation |
-| `provisioning` (issuer-side operation) | Coordinate explicit recipient-key provisioning and return a dedicated sensitive issuance result | Mixing recovery secrets into `MajikLicense`, codecs, generic adapters, or `.mjklic` serialization |
+| `provisioning` (issuer-side operation) | Coordinate explicit recipient-key provisioning and return a dedicated sensitive issuance result | Mixing recovery secrets into V1 document models, generic adapters, or `.mjklic` serialization |
 | `revocation` | Revocation evidence/check interfaces | Assuming network reachability |
 | `runtime` | Runtime integration, entitlement gating and `protect` | Claiming local code is unpatchable |
 | `adapters/majik-signature` | Map domain operations to Majik Signature V2; resolve registered signature algorithms; apply issuer algorithm policy, `validUntil`, and V2 envelope seal operations | Reimplementing signature primitives or silently substituting algorithms |
@@ -85,9 +90,9 @@ The issuer private key must never be bundled in a client SDK configuration or di
 
 ### Protocol-versioned implementation model
 
-MajikLicense should follow the protocol-handler architecture used by the [Majik Signature SDK](https://github.com/Majikah/majik-signature). The reference implementation separates the shared [ProtocolHandler contract](https://github.com/Majikah/majik-signature/blob/main/src/protocol/protocol-handler.ts), version-specific handlers such as [V2](https://github.com/Majikah/majik-signature/blob/main/src/protocol/v2/handler.ts), and the root [version-dispatching facade](https://github.com/Majikah/majik-signature/blob/main/src/majik-signature.ts).
+MajikLicense follows the protocol-handler architecture used by the [Majik Signature SDK](https://github.com/Majikah/majik-signature). The reference implementation separates the shared [ProtocolHandler contract](https://github.com/Majikah/majik-signature/blob/main/src/protocol/protocol-handler.ts), version-specific handlers such as [V2](https://github.com/Majikah/majik-signature/blob/main/src/protocol/v2/handler.ts), and the root [version-dispatching facade](https://github.com/Majikah/majik-signature/blob/main/src/majik-signature.ts).
 
-The planned MajikLicense equivalent is:
+The MajikLicense implementation now provides a corresponding root orchestrator in `src/majik-license.ts`. It registers V1 automatically, accepts additional version handlers, detects the exact `protocolVersion` + `payload.schemaVersion` + `containerVersion` tuple, and delegates validation/model creation to the selected handler. The root parses one JSON or CBOR representation and does not retry another protocol after a failure.
 
 ```text
 src/protocol/
@@ -104,7 +109,7 @@ src/protocol/
   v2/                    # added only when a distinct V2 protocol is designed
 ```
 
-The root `MajikLicense` facade should expose the current protocol for ordinary use and explicit version namespaces/handlers for compatibility and advanced workflows (for example, `MajikLicense.v1`). A protocol handler should use named input objects and typed version-specific results. New protocol generations must not mutate old handlers or reinterpret old signed bytes.
+The root `MajikLicense` facade exposes the current protocol for ordinary use and the explicit `v1` API for version-specific workflows. It is configured with injected strict JSON and deterministic-CBOR codecs. `MajikLicense.getProtocolVersion()` and `getProtocolDescriptor()` inspect parsed document metadata or the immutable descriptor carried by a versioned model. A protocol handler uses version-specific types and returns its own immutable, branded document model through `createModel()`. Every model exposes a frozen `protocolDescriptor`; the root confirms it matches the exact source tuple. Handler functions and supported-version arrays are snapshotted when registered, so mutation of a caller-owned handler cannot change the active registry. New protocol generations must not mutate old handlers or reinterpret old signed bytes.
 
 Version dispatch must use the declared protocol/container metadata. Once a version is selected, a parse or verification failure is final. Unknown versions, unsupported schema versions, and unsupported signature profiles fail closed; the SDK must never retry the same data under an older version. Shared core code may provide stable primitives (bounded byte readers, deterministic-CBOR helpers, error utilities), but each protocol directory owns its security semantics and canonicalization contract.
 
@@ -114,11 +119,15 @@ The initial implementation only needs V1. The directory shape is an extension bo
 
 ### MajikLicenseDraft
 
-A validated, unsigned issuance input. It contains the normalized claims that an issuer intends to grant, but has no issuer proof and must never be treated as an issued or authorized license. Draft construction should be exposed through MajikLicenseFactory.createDraft(input).
+A validated, unsigned issuance input. It contains the normalized claims that an issuer intends to grant, but has no issuer proof and must never be treated as an issued or authorized license. Draft construction is exposed through the root `MajikLicense.createDraft(input)` (current protocol) or the explicit `sdk.v1.createDraft(input)`; the underlying `MajikLicenseFactory.createDraft(input)` remains a low-level V1 construction primitive.
 
 ### MajikLicense
 
-An immutable issued-document model carrying the normalized payload and its proof bundle. Construction must go through validation; avoid public constructors that allow invalid internal state. A parsed instance may contain a purported issuer proof, but authenticity is established only after a configured verifier successfully checks it.
+The public, configured root orchestrator. It owns the protocol registry and selects a handler from the explicit version tuple before parsing or materializing a document. It exposes `currentProtocolVersion`, `getProtocolVersion()`, `getProtocolDescriptor()`, `fromJSON()`, `parseJSON()`, `fromCBOR()`, `deserialize()`, `createDraft()`, and the explicit `v1` API. The root requires injected strict JSON and deterministic-CBOR codecs and never infers a protocol by trying parsers in sequence.
+
+### MajikLicenseDocumentV1
+
+The immutable V1 issued-document model carrying the normalized payload and its proof bundle. Construction must go through validation; avoid public constructors that allow invalid internal state. A parsed instance may contain a purported issuer proof, but authenticity is established only after a configured verifier successfully checks it. The package exports it explicitly as `MajikLicenseDocumentV1` / `MajikLicenseRecordV1`; the root orchestrator owns the unqualified `MajikLicense` name.
 
 Proposed document operations:
 
@@ -131,15 +140,15 @@ The final container design must keep the meaning of toCBOR() and toBytes() disti
 
 ### MajikLicenseFactory
 
-The single validated construction and parsing boundary. It should avoid becoming a second implementation of the same model/codec methods.
+The V1 validated construction and parsing primitive used behind the root orchestrator and the explicit `v1` API. The package root should generally be the consumer entry point. The factory remains available for advanced, explicitly V1-specific construction. It is not the version-neutral protocol dispatcher. It is the single validated construction and parsing boundary for V1. It should avoid becoming a second implementation of the same model/codec methods.
 
 Proposed methods:
 
 - createDraft(input): MajikLicenseDraft — validate publisher-supplied claims without signing them.
-- fromJSON(input, options?): MajikLicense — normalize an already-decoded JSON-compatible object.
-- parseJSON(text, options?): MajikLicense — strictly parse JSON text, including duplicate-key detection.
-- parseCBOR(bytes, options?): MajikLicense — bounded CBOR parsing.
-- parse(bytes, { format, ...options }): MajikLicense — parse a binary representation with an explicit "cbor" or "mjklic" format when detection is not unambiguous.
+- fromJSON(input, options?): MajikLicenseDocumentV1 — normalize an already-decoded JSON-compatible V1 object.
+- parseJSON(text, options?): MajikLicenseDocumentV1 — strictly parse JSON text, including duplicate-key detection.
+- parseCBOR(bytes, options?): MajikLicenseDocumentV1 — bounded CBOR parsing.
+- parse(bytes, { format, ...options }): MajikLicenseDocumentV1 — parse a binary representation with an explicit "cbor" or "mjklic" format when detection is not unambiguous.
 
 All methods must delegate to one schema validator, normalized model, and codec implementation. The factory must not imply that a parsed document has passed cryptographic verification.
 
@@ -159,7 +168,7 @@ The issuer MUST treat every returned file/document as untrusted input, even if i
 
 Activation is a separate verifier/runtime boundary. The signed V1 payload requires an explicit activationPolicy of none or required. Phase 1 also exports the detached ActivationReceiptV1 / ActivationReceiptVerifier contract and ActivationStatus result model. With none, no receipt is required. With required, a cryptographically verified finalized license remains inactive until a separate signed activation receipt is verified for the current subject. The receipt binds the exact finalized license digest, issuer, subject, recipient key fingerprint, activation authority, challenge/activation IDs, and time. A trusted activation provider/authority enforces replay and seat limits; the SDK defines ports and verification, not the publisher's activation database.
 
-The recommended key-custody flow is recipient-side key generation, with only the public key sent to the issuer. A publisher may opt into issueWithGeneratedRecipientKey() with a separate RecipientKeyProvisioningProvider for a zero-setup workflow. That method returns a dedicated GeneratedRecipientKeyIssueResult containing the finalized MajikLicense, the exact public SubjectKeyBinding inserted in the selected subject, and a one-time recipient-provisioning secret handle. The facade enforces a single mnemonic reveal and idempotent disposal. The mnemonic is intentionally outside the license and must be delivered separately over a recipient-authenticated channel. This is a publisher-custodial bootstrap: the publisher's provisioning process temporarily has access to the recovery secret. It must not be the default high-assurance mode.
+The recommended key-custody flow is recipient-side key generation, with only the public key sent to the issuer. A publisher may opt into issueWithGeneratedRecipientKey() with a separate RecipientKeyProvisioningProvider for a zero-setup workflow. That method returns a dedicated GeneratedRecipientKeyIssueResult containing the finalized `MajikLicenseDocumentV1`, the exact public SubjectKeyBinding inserted in the selected subject, and a one-time recipient-provisioning secret handle. The facade enforces a single mnemonic reveal and idempotent disposal. The mnemonic is intentionally outside the license and must be delivered separately over a recipient-authenticated channel. This is a publisher-custodial bootstrap: the publisher's provisioning process temporarily has access to the recovery secret. It must not be the default high-assurance mode.
 
 The Phase 1 source tree includes a dedicated `RecipientKeyProvisioningProvider`, `OneTimeRecipientProvisioningMaterial`, and `GeneratedRecipientKeyIssueResult` contract. Only that explicitly sensitive result may expose recovery material. Ordinary issue results, `MajikLicense`, `MajikKeyProvider`, adapters, serializers, CLI arguments, and `.mjklic` files remain secret-free. The activation-receipt verifier is independently configured and consumes detached receipt evidence through `VerificationOptions`; it never changes the finalized license. See [activation and key provisioning](ACTIVATION_AND_KEY_PROVISIONING.md) for the lifecycle, delivery requirements, and threat trade-offs.
 
@@ -173,7 +182,7 @@ A recipient-facing service that holds no issuer authority. Its proposed `accept(
 4. Confirm the envelope is pending, unsealed, and permits this exact signer and complete key set.
 5. Build the canonical `MJKLIC:RECIPIENT-ACCEPTANCE:V1` statement for the selected subject and exact payload digest.
 6. Ask the local Majik Key provider to sign the statement with every issuer-required algorithm, without exporting private key bytes.
-7. Append the resulting signature record to the V2 envelope and return a new immutable pending `MajikLicense`.
+7. Append the resulting signature record to the V2 envelope and return a new immutable pending `MajikLicenseDocumentV1`.
 
 The recipient MUST refuse to sign if the issuer authorization is invalid, the subject does not match, the acceptance key binding is missing/ambiguous, the document is expired or not yet valid, the envelope is sealed, or the required keypair set is incomplete. A repeated acceptance from the same signer MUST NOT create a second distinct acceptance; conflicting replacements are rejected.
 
@@ -399,7 +408,7 @@ src/
   serialization/
     json/                      # strict secondary JSON codec contract
   verifier/                    # detailed/boolean/throwing verification facade
-  majik-license.ts             # named public class exports
+  majik-license.ts             # protocol-aware public root orchestrator
   index.ts                     # package root exports
 
 test/
