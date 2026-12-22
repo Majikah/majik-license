@@ -31,14 +31,14 @@ interface VectorSet {
   readonly domainVectors: readonly DomainVector[];
 }
 
-function asRecord(value: unknown, field: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(field + " must be an object");
-  }
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) {
-    throw new Error(field + " must be a plain object");
-  }
+  return prototype === Object.prototype || prototype === null;
+}
+
+function asRecord(value: unknown, field: string): Record<string, unknown> {
+  if (!isPlainRecord(value)) throw new Error(field + " must be a plain object");
   return value;
 }
 
