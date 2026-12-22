@@ -45,7 +45,7 @@ export interface ActivationReceiptVerificationContext {
   readonly subjectId: SubjectId;
   readonly recipientKeyFingerprint: KeyFingerprint;
   /** The issuer-signed binding for pre-enrolled subjects; first-time enrollment is a separate flow. */
-  readonly expectedSubjectKeyBinding?: SubjectKeyBinding;
+  readonly expectedSubjectKeyBinding: SubjectKeyBinding;
   /** Must come from the local device-key resolver, never copied from the untrusted receipt. */
   readonly deviceKeyFingerprint?: KeyFingerprint;
   readonly now: IsoDateTime;
