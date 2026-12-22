@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MajikKey, type KeyId } from "@majikah/majik-key";
-import { DEFAULT_SIGNATURE_ALGORITHMS } from "@majikah/majik-signature";
+import { DEFAULT_SIGNATURE_ALGORITHMS, MajikSignatureEnvelopeV2 } from "@majikah/majik-signature";
 import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
 import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
+import { MajikLicense } from "../../src/core/model/majik-license.js";
 import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
 import { MajikLicenseIssuer } from "../../src/issuer/majik-license-issuer.js";
 import { MajikLicenseIssuerV1Service } from "../../src/issuer/majik-license-issuer-v1-service.js";
@@ -12,6 +13,8 @@ import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-
 import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
 import { MajikLicenseVerifierV1Service } from "../../src/verifier/majik-license-verifier-v1-service.js";
 import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
+import type { JsonObject, JsonValue } from "../../src/core/types/common.js";
+import type { MajikLicenseFinalizationStatementV1, MajikSignatureEnvelopeV2Data } from "../../src/core/types/proofs.js";
 import type { SignerDescriptor } from "../../src/core/types/key.js";
 
 const PASSPHRASE = "majik-license-verifier-v1-test";
@@ -151,6 +154,90 @@ async function issue(
     ...(extensions ? { extensions } : {}),
   });
   return createIssuer().issue(MajikLicenseFactory.createDraft(payload));
+}
+
+function isJsonObject(value: JsonValue | undefined): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function asJsonObject(value: JsonValue | undefined, field: string): JsonObject {
+  if (!isJsonObject(value)) throw new Error(field + " must be a JSON object");
+  return value;
+}
+
+function asJsonArray(value: JsonValue | undefined, field: string): readonly JsonValue[] {
+  if (!Array.isArray(value)) throw new Error(field + " must be a JSON array");
+  return value;
+}
+
+function withEnvelope(
+  license: MajikLicense,
+  update: (envelope: MajikSignatureEnvelopeV2Data) => MajikSignatureEnvelopeV2Data,
+): MajikLicense {
+  return factory.fromJSON({
+    ...license.toJSON(),
+    proofs: {
+      ...license.document.proofs,
+      signatureEnvelope: update(license.document.proofs.signatureEnvelope),
+    },
+  });
+}
+
+function updateSignatureRecords(
+  envelope: MajikSignatureEnvelopeV2Data,
+  update: (record: JsonObject) => JsonObject,
+): MajikSignatureEnvelopeV2Data {
+  const records = asJsonArray(envelope["signatures"], "signatureEnvelope.signatures");
+  return {
+    ...envelope,
+    signatures: records.map((record) => update(asJsonObject(record, "signature record"))),
+  };
+}
+
+function updateSeal(
+  envelope: MajikSignatureEnvelopeV2Data,
+  update: (seal: JsonObject) => JsonObject,
+): MajikSignatureEnvelopeV2Data {
+  return {
+    ...envelope,
+    seal: update(asJsonObject(envelope["seal"], "signatureEnvelope.seal")),
+  };
+}
+
+function withFinalizationStatement(
+  license: MajikLicense,
+  update: (statement: MajikLicenseFinalizationStatementV1) => MajikLicenseFinalizationStatementV1,
+): MajikLicense {
+  const attestation = license.document.proofs.finalizationAttestation;
+  if (!attestation) throw new Error("Expected a finalization attestation");
+  return factory.fromJSON({
+    ...license.toJSON(),
+    proofs: {
+      ...license.document.proofs,
+      finalizationAttestation: {
+        ...attestation,
+        statement: update(attestation.statement),
+      },
+    },
+  });
+}
+
+function withFinalizationSignature(
+  license: MajikLicense,
+  update: (signature: JsonObject) => JsonObject,
+): MajikLicense {
+  const attestation = license.document.proofs.finalizationAttestation;
+  if (!attestation) throw new Error("Expected a finalization attestation");
+  return factory.fromJSON({
+    ...license.toJSON(),
+    proofs: {
+      ...license.document.proofs,
+      finalizationAttestation: {
+        ...attestation,
+        issuerSignature: update(attestation.issuerSignature),
+      },
+    },
+  });
 }
 
 describe("MajikLicenseVerifierV1Service", () => {
@@ -358,6 +445,360 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.valid).toBe(false);
     expect(result.usable).toBe(false);
     expect(result.issues.map((issue) => issue.code)).toContain("FINALIZATION_ATTESTATION_INVALID");
+  });
+
+  it("supports licenses without an expiry and omits validUntil from issuer and finalization signatures", async () => {
+    const payload = createPayload({ licenseId: "license-verifier-no-expiry" });
+    const unboundedPayload: LicensePayloadV1 = {
+      ...payload,
+      validity: { issuedAt: payload.validity.issuedAt },
+    };
+    const license = await createIssuer().issue(MajikLicenseFactory.createDraft(unboundedPayload));
+    const envelope = MajikSignatureEnvelopeV2.fromJSON(
+      license.document.proofs.signatureEnvelope,
+    );
+    const issuerRecord = envelope.signatures.find(
+      (record) => record.signerId === issuerKey.fingerprint,
+    );
+
+    expect(license.isFinalized).toBe(true);
+    expect(issuerRecord?.toJSON().validUntil).toBeUndefined();
+    expect(license.document.proofs.finalizationAttestation?.issuerSignature["validUntil"])
+      .toBeUndefined();
+
+    const { provider } = trustProvider();
+    const result = await createVerifier(provider).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(result).toMatchObject({ valid: true, finalized: true, usable: true });
+    expect(result.issues).toEqual([]);
+  });
+
+  it("enforces the issuer signature validUntil at the exact license expiry boundary", async () => {
+    const payload = createPayload({ licenseId: "license-verifier-valid-until-boundary" });
+    const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+    const boundedPayload: LicensePayloadV1 = {
+      ...payload,
+      validity: { ...payload.validity, expiresAt },
+    };
+    const license = await createIssuer().issue(MajikLicenseFactory.createDraft(boundedPayload));
+    const { provider } = trustProvider();
+    const verifier = createVerifier(provider);
+
+    const beforeExpiry = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(Date.parse(expiresAt) - 1).toISOString(),
+    });
+    expect(beforeExpiry).toMatchObject({ valid: true, finalized: true, usable: true });
+
+    const atExpiry = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: expiresAt,
+    });
+    expect(atExpiry.valid).toBe(false);
+    expect(atExpiry.usable).toBe(false);
+    expect(atExpiry.issues.map((issue) => issue.code)).toContain("LICENSE_EXPIRED");
+  });
+
+  it("rejects an issuer signature whose validUntil differs from the signed payload expiry", async () => {
+    const license = await issue("license-verifier-valid-until-mismatch");
+    const wrongValidUntil = new Date(Date.now() + 48 * 60 * 60_000).toISOString();
+    const tampered = withEnvelope(license, (envelope) =>
+      updateSignatureRecords(envelope, (record) =>
+        record["signerId"] === issuerKey.fingerprint
+          ? { ...record, validUntil: wrongValidUntil }
+          : record,
+      ),
+    );
+    const { provider } = trustProvider();
+    const result = await createVerifier(provider).verifyDetailed(tampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_ALGORITHM_POLICY");
+  });
+
+  it("rejects a recipient acceptance signature whose validUntil differs from the license expiry", async () => {
+    const keyProvider = new MajikKeyProviderAdapter({
+      resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+    });
+    const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    expect(binding).toBeDefined();
+    const payload = createPayload({
+      licenseId: "license-verifier-recipient-valid-until-mismatch",
+      acceptance: "all",
+      binding,
+    });
+    const issuer = createIssuer();
+    const pending = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+    const { provider } = trustProvider();
+    const recipient = new MajikLicenseRecipient(new MajikLicenseRecipientV1Service({
+      factory,
+      cbor,
+      signatureAdapter: new MajikSignatureV2Adapter({ signingKey: recipientKey, cbor }),
+      issuerTrustProvider: provider,
+    }));
+    const accepted = await recipient.accept(pending, {
+      subjectId: "subject-001",
+      audience: AUDIENCE,
+      keyProvider,
+    });
+    const wrongValidUntil = new Date(Date.now() + 48 * 60 * 60_000).toISOString();
+    const tampered = withEnvelope(accepted, (envelope) =>
+      updateSignatureRecords(envelope, (record) =>
+        record["signerId"] === recipientKey.fingerprint
+          ? { ...record, validUntil: wrongValidUntil }
+          : record,
+      ),
+    );
+
+    const result = await createVerifier(provider).verifyDetailed(tampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ACCEPTANCE_TIME_INVALID");
+  });
+
+  it("rejects missing, modified, or misattributed envelope seals", async () => {
+    const license = await issue("license-verifier-seal-tampering");
+    const { provider } = trustProvider();
+    const verifier = createVerifier(provider);
+    const originalEnvelope = license.document.proofs.signatureEnvelope;
+    const originalSeal = asJsonObject(originalEnvelope["seal"], "signatureEnvelope.seal");
+    const originalHash = asJsonObject(originalSeal["hash"], "signatureEnvelope.seal.hash");
+    const originalTimestamp = originalSeal["timestamp"];
+    if (typeof originalTimestamp !== "string") throw new Error("Expected a seal timestamp");
+
+    const variants: Array<{
+      readonly name: string;
+      readonly envelope: MajikSignatureEnvelopeV2Data;
+      readonly expectedCode: string;
+    }> = [
+      {
+        name: "missing seal",
+        envelope: (() => {
+          const { seal: _seal, ...withoutSeal } = originalEnvelope;
+          return withoutSeal;
+        })(),
+        expectedCode: "ENVELOPE_SEAL_INVALID",
+      },
+      {
+        name: "changed seal hash",
+        envelope: updateSeal(originalEnvelope, (seal) => ({
+          ...seal,
+          hash: { ...originalHash, hash: "0".repeat(128) },
+        })),
+        expectedCode: "ENVELOPE_SEAL_INVALID",
+      },
+      {
+        name: "changed seal timestamp",
+        envelope: updateSeal(originalEnvelope, (seal) => ({
+          ...seal,
+          timestamp: new Date(Date.parse(originalTimestamp) + 1_000).toISOString(),
+        })),
+        expectedCode: "ENVELOPE_SEAL_INVALID",
+      },
+      {
+        name: "wrong sealing identity",
+        envelope: updateSeal(originalEnvelope, (seal) => ({
+          ...seal,
+          sealedBy: "attacker.example",
+        })),
+        expectedCode: "ENVELOPE_SEAL_INVALID",
+      },
+    ];
+
+    for (const variant of variants) {
+      const tampered = withEnvelope(license, () => variant.envelope);
+      const result = await verifier.verifyDetailed(tampered, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: new Date().toISOString(),
+      });
+      expect(result.valid, variant.name).toBe(false);
+      expect(result.usable, variant.name).toBe(false);
+      expect(result.issues.map((issue) => issue.code), variant.name).toContain(variant.expectedCode);
+    }
+  });
+
+  it("rejects tampering with each security-relevant finalization statement field", async () => {
+    const license = await issue("license-verifier-finalization-statement-tampering");
+    const { provider } = trustProvider();
+    const verifier = createVerifier(provider);
+    const statement = license.document.proofs.finalizationAttestation!.statement;
+    const variants: Array<{
+      readonly name: string;
+      readonly update: (value: MajikLicenseFinalizationStatementV1) => MajikLicenseFinalizationStatementV1;
+    }> = [
+      {
+        name: "sealed envelope digest",
+        update: (value) => ({
+          ...value,
+          sealedEnvelopeDigest: { ...value.sealedEnvelopeDigest, value: "0".repeat(128) },
+        }),
+      },
+      {
+        name: "seal hash",
+        update: (value) => ({
+          ...value,
+          sealHash: { ...value.sealHash, value: "0".repeat(128) },
+        }),
+      },
+      {
+        name: "seal timestamp",
+        update: (value) => ({
+          ...value,
+          sealTimestamp: new Date(Date.parse(value.sealTimestamp) + 1_000).toISOString(),
+        }),
+      },
+      {
+        name: "sealing identity",
+        update: (value) => ({ ...value, sealedBy: "attacker.example" }),
+      },
+      {
+        name: "required algorithm set",
+        update: (value) => ({ ...value, requiredAlgorithms: [ALGORITHMS[0]!] }),
+      },
+      {
+        name: "finalization timestamp",
+        update: (value) => ({
+          ...value,
+          finalizedAt: new Date(Date.parse(value.finalizedAt) + 1_000).toISOString(),
+        }),
+      },
+    ];
+
+    for (const variant of variants) {
+      const tampered = withFinalizationStatement(license, variant.update);
+      const result = await verifier.verifyDetailed(tampered, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: new Date().toISOString(),
+      });
+      expect(result.valid, variant.name).toBe(false);
+      expect(result.usable, variant.name).toBe(false);
+      expect(result.issues.map((issue) => issue.code), variant.name)
+        .toContain("FINALIZATION_ATTESTATION_INVALID");
+    }
+    expect(statement.payloadDigest).toEqual(license.document.proofs.finalizationAttestation!.statement.payloadDigest);
+  });
+
+  it("rejects a changed or expired detached finalization signature", async () => {
+    const license = await issue("license-verifier-finalization-signature-tampering");
+    const { provider } = trustProvider();
+    const verifier = createVerifier(provider);
+    const wrongTimestamp = "2020-01-01T00:00:00.000Z";
+
+    const changedSignature = withFinalizationSignature(license, (signature) => ({
+      ...signature,
+      timestamp: wrongTimestamp,
+    }));
+    const changedResult = await verifier.verifyDetailed(changedSignature, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(changedResult.valid).toBe(false);
+    expect(changedResult.issues.map((issue) => issue.code))
+      .toContain("FINALIZATION_ATTESTATION_INVALID");
+
+    const changedExpiry = withFinalizationSignature(license, (signature) => ({
+      ...signature,
+      validUntil: new Date(Date.now() + 48 * 60 * 60_000).toISOString(),
+    }));
+    const expiryResult = await verifier.verifyDetailed(changedExpiry, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(expiryResult.valid).toBe(false);
+    expect(expiryResult.issues.map((issue) => issue.code))
+      .toContain("FINALIZATION_ATTESTATION_INVALID");
+  });
+
+  it("treats a finalized envelope without its finalization attestation as pending and unusable", async () => {
+    const license = await issue("license-verifier-finalization-attestation-missing");
+    const { finalizationAttestation: _attestation, ...proofsWithoutAttestation } =
+      license.document.proofs;
+    const documentWithoutAttestation = factory.fromJSON({
+      ...license.toJSON(),
+      proofs: proofsWithoutAttestation,
+    });
+
+    expect(documentWithoutAttestation.isPending).toBe(true);
+    const result = await createVerifier().verifyDetailed(documentWithoutAttestation, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(result.valid).toBe(false);
+    expect(result.finalized).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("LICENSE_PENDING");
+  });
+
+  it("rejects removed, duplicated, and altered issuer signature records", async () => {
+    const license = await issue("license-verifier-issuer-record-tampering");
+    const { provider } = trustProvider();
+    const verifier = createVerifier(provider);
+    const envelope = license.document.proofs.signatureEnvelope;
+    const records = asJsonArray(envelope["signatures"], "signatureEnvelope.signatures");
+    const issuerRecord = records.find((record) =>
+      asJsonObject(record, "signature record")["signerId"] === issuerKey.fingerprint,
+    );
+    if (!issuerRecord) throw new Error("Expected an issuer signature record");
+    const issuerRecordObject = asJsonObject(issuerRecord, "issuer signature record");
+
+    const variants: Array<{
+      readonly name: string;
+      readonly envelope: MajikSignatureEnvelopeV2Data;
+    }> = [
+      {
+        name: "removed issuer record",
+        envelope: {
+          ...envelope,
+          signatures: records.filter((record) =>
+            asJsonObject(record, "signature record")["signerId"] !== issuerKey.fingerprint,
+          ),
+        },
+      },
+      {
+        name: "duplicated issuer record",
+        envelope: { ...envelope, signatures: [...records, issuerRecord] },
+      },
+      {
+        name: "altered issuer record timestamp",
+        envelope: updateSignatureRecords(envelope, (record) =>
+          record["signerId"] === issuerKey.fingerprint
+            ? { ...record, timestamp: "2020-01-01T00:00:00.000Z" }
+            : record,
+        ),
+      },
+    ];
+
+    for (const variant of variants) {
+      const tampered = withEnvelope(license, () => variant.envelope);
+      const result = await verifier.verifyDetailed(tampered, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: new Date().toISOString(),
+      });
+      expect(result.valid, variant.name).toBe(false);
+      expect(result.usable, variant.name).toBe(false);
+      expect(result.issues.length, variant.name).toBeGreaterThan(0);
+    }
+    expect(issuerRecordObject["signerId"]).toBe(issuerKey.fingerprint);
   });
 
   it("verifies every recipient acceptance statement before honoring the signed all policy", async () => {
