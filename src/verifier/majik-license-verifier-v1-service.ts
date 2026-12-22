@@ -59,6 +59,17 @@ import type { LicenseVerificationInput, MajikLicenseVerifierPort } from "./types
 
 type CheckMap = Record<VerificationCheck, boolean | "not-applicable">;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readEnvelopeSealSignerId(envelope: MajikSignatureEnvelopeV2Data): string | undefined {
+  const seal = envelope["seal"];
+  if (!isRecord(seal)) return undefined;
+  const signerId = seal["sealedBy"];
+  return typeof signerId === "string" ? signerId : undefined;
+}
+
 const INITIAL_CHECKS: CheckMap = {
   structure: true,
   version: true,
@@ -448,7 +459,13 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     try {
       envelope = MajikSignatureEnvelopeV2.fromJSON(license.document.proofs.signatureEnvelope);
     } catch {
-      addIssue("algorithm-policy", "SIGNATURE_ENVELOPE_INVALID", "Majik Signature V2 envelope is malformed.");
+      // V2 parsing rejects sealer/issuer mismatches before the dedicated seal check can run.
+      const recordedSealer = readEnvelopeSealSignerId(license.document.proofs.signatureEnvelope);
+      if (recordedSealer !== undefined && recordedSealer !== trusted.signerId) {
+        addIssue("seal", "ENVELOPE_SEAL_INVALID", "Finalized license seal is not attributed to the independently trusted issuer.");
+      } else {
+        addIssue("algorithm-policy", "SIGNATURE_ENVELOPE_INVALID", "Majik Signature V2 envelope is malformed.");
+      }
       return finish(true, activationRequired ? "required" : "not-required");
     }
     const envelopeData = envelope.toJSON() as unknown as MajikSignatureEnvelopeV2Data;

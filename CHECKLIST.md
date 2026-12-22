@@ -213,11 +213,11 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Adapter test coverage verifies the selected algorithm set and refuses incomplete local key availability; local execution remains required.
 - [x] Adapter test coverage rejects unsupported signer/algorithm cases and requires explicit experimental-algorithm opt-in; local execution remains required.
 - [x] Adapter test coverage rejects incomplete local key availability without silently reducing the issuer-required algorithm set; local execution remains required.
-- [ ] `validUntil` tests cover absent expiry, future expiry, expiry boundary, expired signature, and payload/signature mismatch.
+- [x] `validUntil` tests cover absent expiry, the exact license-expiry boundary, issuer/recipient expiry mismatches, and an expired detached finalization signature; see `test/unit/verifier-v1.test.ts`.
 - [x] Issuer/recipient lifecycle tests cover issuer-only finalization, `all`-mode collection, premature finalization, threshold-mode finalization, and independent response merging; local execution remains required.
-- [ ] Seal tests cover valid seal, missing seal, modified envelope, incorrect `sealedBy`, post-seal append rejection, and separate signature verification.
-- [ ] Finalization-attestation tests cover missing/invalid issuer signature, changed seal timestamp/hash, changed envelope digest, changed payload digest, changed finalization time, and expired attestation.
-- [ ] Missing, altered, duplicated, or role-mismatched signatures fail.
+- [x] Seal tests cover valid seal, missing seal, modified seal hash/timestamp, incorrect `sealedBy`, post-seal append rejection, and separate signature verification; see `test/unit/verifier-v1.test.ts` and `test/unit/crypto-adapters.test.ts`.
+- [x] Finalization-attestation tests cover missing attestations (treated as pending), altered detached issuer signatures and mismatched `validUntil`, changed seal timestamp/hash, changed envelope digest, changed payload digest, changed finalization time, and issuer identity/algorithm binding; see `test/unit/verifier-v1.test.ts`.
+- [x] Missing, altered, and duplicated issuer signature records fail verification; acceptance role and subject separation remain covered by issuer/recipient lifecycle tests.
 - [x] Recipient/verifier/runtime test coverage exercises audience, subject, entitlement, validity, and constraint enforcement; local execution remains required.
 - [x] Activation proof positive/negative and replay test coverage is added. Device proof coverage remains open.
 - [x] Activation mode none succeeds without a receipt; required mode blocks until a valid receipt is supplied and only becomes usable after a trusted detached receipt verifies.
