@@ -1,6 +1,5 @@
 import type {
   RevocationCheckContext,
-  RevocationProvider,
   RevocationReference,
   RevocationStatus,
 } from "../core/types/revocation.js";
