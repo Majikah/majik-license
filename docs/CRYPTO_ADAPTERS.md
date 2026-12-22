@@ -1,6 +1,6 @@
 # First-party cryptographic adapters
 
-**Status:** Concrete Majik Key and Majik Signature V2 adapters are implemented in Phase 3. Issuer-trust resolution and higher-level issue/accept/collect/finalize services remain separate work. Local typecheck, test, and build validation remain merge gates.
+**Status:** Concrete Majik Key and Majik Signature V2 adapters and the issuer/recipient V1 issue/accept/collect/finalize services are implemented. The provider-neutral CLI delegates to those services through host-supplied key and independent trust-store resolvers. Concrete application key/trust storage, authenticated enrollment, and generated-key provider/delivery remain host/application work.
 
 ## MajikKeyProviderAdapter
 
@@ -112,4 +112,4 @@ Verify recipient acceptance separately using its exact canonical statement bytes
 
 ## Remaining Phase 3 work
 
-Trusted issuer/descriptor resolution, full issue/accept/collect/finalize orchestration, authenticated enrollment/proof-of-possession, CLI command execution, and generated-recipient-key provisioning remain. Phase 4 covers the complete independent verifier, activation receipts, revocation, and entitlement enforcement.
+The SDK defines `IssuerDescriptor`, `TrustedIssuerKey`, and `IssuerTrustProvider`; the recipient lifecycle service resolves trust independently for each acceptance. The CLI lifecycle handler factory connects issue/accept/collect/finalize to the existing facades and delegates key unlocking and trust-store loading to a trusted host provider module. Remaining Phase 3 work includes authenticated subject enrollment/proof-of-possession and concrete secure generated-recipient-key provisioning and delivery. Phase 4 covers the complete independent verifier, activation receipts, revocation, and entitlement enforcement.
