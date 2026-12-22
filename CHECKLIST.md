@@ -216,8 +216,9 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Missing, altered, duplicated, or role-mismatched signatures fail.
 - [ ] Audience, subject, entitlement, validity, and constraint tests pass.
 - [ ] Device proof and activation tests cover valid and invalid cases.
-- [ ] Activation mode none succeeds without a receipt; required mode blocks until a valid receipt is supplied.
-- [ ] Activation receipt tests cover wrong license digest, subject, key fingerprint, activation authority, expiry, replay, revocation, and multi-subject isolation.
+- [x] Activation mode none succeeds without a receipt; required mode blocks until a valid receipt is supplied and only becomes usable after a trusted detached receipt verifies.
+- [x] Add real-key V1 activation receipt tests for independent authority trust, exact license digest, subject/key binding, issuer scoping, key retirement, expiry, and signature tampering.
+- [ ] Activation receipt tests cover stateful replay, revocation, activation-seat and multi-subject isolation.
 - [x] Runtime tests prove that a cryptographically valid but activation-pending license is not usable and cannot pass `hasEntitlement()`, `assertEntitlement()`, or `protect()`.
 - [ ] Issuer-generated provisioning tests verify the dedicated response contains a finalized license and separate mnemonic, with no secret in license bytes or generic results.
 - [ ] Secure-delivery tests verify one-time claim/reveal authorization and ensure email, URLs, logs, analytics, CLI output, and serialization never contain the mnemonic.
