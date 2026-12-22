@@ -65,6 +65,7 @@ import {
   MajikLicenseFactory,
   MajikLicenseVerifier,
   MajikLicenseVerifierV1Service,
+  MajikLicenseActivationReceiptVerifierV1,
   MajikSignatureV2Adapter,
   StrictJsonCodecV1,
 } from "@majikah/majik-license";
@@ -73,6 +74,7 @@ import {
   resolveLocalIssuer,
   resolveLocalRecipient,
   loadIssuerTrustProvider,
+  loadActivationAuthorityTrustProvider,
 } from "./secure-local-key-runtime.js";
 
 const cbor = new CborXDeterministicCodec();
@@ -106,7 +108,11 @@ export function createMajikLicenseCliHandlers() {
         cbor,
         signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
         issuerTrustProvider: await loadIssuerTrustProvider(trustStorePath),
-        // Supply activationReceiptVerifier when the host supports trusted activation authorities.
+        activationReceiptVerifier: new MajikLicenseActivationReceiptVerifierV1({
+          cbor,
+          signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+          authorityTrustProvider: await loadActivationAuthorityTrustProvider(),
+        }),
       })),
   });
 }
@@ -140,7 +146,9 @@ mjklic verify ./final.mjklic --trust-store ./publisher-trust.json --audience com
 - `inspect` is **operational**. It parses the single-item deterministic-CBOR `.mjklic` document through `MajikLicenseFactory` and displays a bounded structural summary. The result explicitly says `verificationStatus: "unverified"`; inspection does not authenticate the issuer or verify signatures.
 - `verify` is **implemented** when the host provider supplies `resolveVerifier`. It checks the issuer against independently configured trust, verifies each purpose-specific signature, the seal, and the detached finalization attestation, and reports `valid` separately from `usable`.
 - `entitlements` is **implemented** through `MajikLicenseRuntime`. It displays effective grants only when the document is finalized, valid, and usable under activation, revocation, device, and constraint policy.
-- Both commands support `--activation-receipt <path>` for a detached activation-receipt JSON file. The host verifier must be configured with an `ActivationReceiptVerifier`; a receipt is never trusted merely because it parses.
+- Both commands support `--activation-receipt <path>` for a detached activation-receipt JSON file. The concrete `MajikLicenseActivationReceiptVerifierV1` verifies directly trusted activation authorities; the host must load those public keys from a separate trusted source. A receipt is never trusted merely because it parses.
+- The concrete verifier currently requires a pre-enrolled subject key binding in the finalized license. A receipt carrying `deviceKeyFingerprint` also requires a trusted device fingerprint in programmatic `VerificationOptions`; the current CLI does not collect that device context.
+- Issuer-delegated activation-authority chains, one-time challenge consumption, activation-seat limits, and replay/status state remain application/service responsibilities.
 
 ## Output and exit behavior
 
