@@ -2,6 +2,20 @@
 
 This roadmap is intentionally phase-gated. The project begins with design and specification, not implementation. Dates are not committed; each phase advances when its exit criteria are met.
 
+## Cross-cutting engineering workstreams
+
+### Repository-wide TypeScript type-safety audit — planned
+
+Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issues/23). This audit spans the complete SDK source tree and public contracts rather than being folded into a single feature phase.
+
+- Inventory explicit and implicit `any`, unnecessary `unknown`, broad index signatures, unsafe assertions, and weakly typed inputs across `src/`.
+- Strengthen exported API inputs, options, provider/adapter contracts, callbacks, and return types with named interfaces, generics, and discriminated unions.
+- Keep runtime validation at untrusted JSON, CBOR, CLI, filesystem, and provider boundaries. Use `unknown` only where appropriate for data that must be narrowed before entering domain logic.
+- Remove avoidable `any`, double assertions, and unchecked casts; isolate and document unavoidable third-party boundary assertions.
+- Add compile-time type-contract regression tests and record justified exceptions in a type-safety report.
+- Deliver the audit in small, manually validated PRs. This workstream does not add CI or GitHub Actions.
+
+
 ## Phase 0 — Repository and design baseline
 
 **Goal:** establish and record the provider-neutral product scope, terminology, architecture, threat model, protocol direction, and contributor workflow.
