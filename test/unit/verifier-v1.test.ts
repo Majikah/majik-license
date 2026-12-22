@@ -778,6 +778,26 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(spoofedFingerprint.issues.map((issue) => issue.code)).toContain("DEVICE_PROOF_REQUIRED");
   });
 
+  it("rejects a payload expiry change when the signed signature validUntil remains unchanged", async () => {
+    const license = await issue("license-verifier-expiry-payload-tampering");
+    const tampered = withPayload(license, {
+      ...license.payload,
+      validity: {
+        ...license.payload.validity,
+        expiresAt: new Date(Date.parse(license.payload.validity.expiresAt!) - 60 * 60_000).toISOString(),
+      },
+    });
+    const { provider } = trustProvider();
+    const result = await createVerifier(provider).verifyDetailed(tampered, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_ALGORITHM_POLICY");
+  });
+
   it("rejects an issuer signature whose validUntil differs from the signed payload expiry", async () => {
     const license = await issue("license-verifier-valid-until-mismatch");
     const wrongValidUntil = new Date(Date.now() + 48 * 60 * 60_000).toISOString();
