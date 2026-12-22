@@ -206,6 +206,7 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 - [x] Publish versioned deterministic-CBOR and MJKLIC V1 purpose-domain known-answer vectors in `test/vectors/phase6-v1-conformance-vectors.json` and execute them through `test/unit/phase6-conformance-vectors.test.ts`.
 - [x] Triage repository-owned findings and document residual risks with responsible host/release follow-up.
 
+- [ ] Validate the published byte vectors against a distinct independently implemented MJKLIC/protocol implementation and extend them to full canonical V1 payload, statement, and signature vectors.
 - [ ] Run a sustained coverage-guided fuzzing campaign and obtain an independent cryptographic/security review before stable release.
 
 ## Phase 7 — Documentation, packaging, and release readiness
