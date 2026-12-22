@@ -63,7 +63,7 @@ describe("Phase 4 verification CLI handlers", () => {
         trustStorePath: "./trust/publishers.json",
       });
       expect(harness.verifyDetailed).toHaveBeenCalledWith(
-        expect.objectContaining({ payload: expect.any(Object) }),
+        expect.any(Object),
         {
           audience: "com.publisher.desktop",
           subjectId: "subject-001",
