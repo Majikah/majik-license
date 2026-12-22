@@ -17,7 +17,7 @@ import { encodeActivationReceiptStatementV1 } from "../../src/protocol/v1/activa
 import { MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN } from "../../src/protocol/v1/canonical.js";
 import type { ActivationReceiptV1, ActivationReceiptStatementV1 } from "../../src/core/types/activation.js";
 import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
-import type { SignerDescriptor } from "../../src/core/types/key.js";
+import type { SignerDescriptor, SubjectKeyBinding } from "../../src/core/types/key.js";
 import type { JsonObject } from "../../src/core/types/common.js";
 
 const PASSPHRASE = "majik-license-activation-integration-test";
@@ -33,7 +33,7 @@ let authorityKey: MajikKey;
 let recipientKey: MajikKey;
 let cbor: CborXDeterministicCodec;
 let factory: MajikLicenseFactory;
-let recipientBinding: Awaited<ReturnType<MajikKeyProviderAdapter["getSubjectKeyBindings"]>>[number];
+let recipientBinding: SubjectKeyBinding;
 
 async function createKey(label: string): Promise<MajikKey> {
   const mnemonic = await MajikKey.generateMnemonic(128, "en");
@@ -227,6 +227,18 @@ describe("V1 activation receipt integration", () => {
       signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
       issuerTrustProvider: issuerTrustProvider(),
       activationReceiptVerifier: activationVerifier,
+    });
+
+    const beforeActivation = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+    expect(beforeActivation).toMatchObject({
+      valid: true,
+      finalized: true,
+      activationStatus: "required",
+      usable: false,
     });
 
     const result = await verifier.verifyDetailed(license, {
