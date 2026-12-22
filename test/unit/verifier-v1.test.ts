@@ -552,7 +552,9 @@ describe("MajikLicenseVerifierV1Service", () => {
       keyProvider,
     });
     const wrongValidUntil = new Date(Date.now() + 48 * 60 * 60_000).toISOString();
-    const tampered = withEnvelope(accepted, (envelope) =>
+    const collected = await issuer.collectAcceptance(pending, accepted);
+    const finalized = await issuer.finalize(collected);
+    const tampered = withEnvelope(finalized, (envelope) =>
       updateSignatureRecords(envelope, (record) =>
         record["signerId"] === recipientKey.fingerprint
           ? { ...record, validUntil: wrongValidUntil }
@@ -605,7 +607,7 @@ describe("MajikLicenseVerifierV1Service", () => {
         name: "changed seal timestamp",
         envelope: updateSeal(originalEnvelope, (seal) => ({
           ...seal,
-          timestamp: new Date(Date.parse(originalTimestamp) + 1_000).toISOString(),
+          timestamp: new Date(Date.parse(originalTimestamp) - 1).toISOString(),
         })),
         expectedCode: "ENVELOPE_SEAL_INVALID",
       },
