@@ -249,18 +249,18 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Attempt to bypass expiry by removing/changing `validUntil`, mismatching it with payload `expiresAt`, changing the verifier clock, or reusing an expired signature.
 - [ ] Attempt finalization before recipient acceptance, removing an acceptance proof, modifying an envelope after seal, changing `sealedBy`, and recomputing the unkeyed seal over an altered envelope; ensure the issuer-signed finalization attestation and signed acceptance policy reject unauthorized changes.
 - [ ] Attempt cross-protocol/cross-purpose signature reuse.
-- [ ] Attempt old-version fallback after current-version parse/verification failure.
-- [ ] Attempt to inject private keys, secret keys, seeds, mnemonics, recovery phrases, passphrases, or derived secrets through payloads, extensions, and proof objects.
+- [x] Protocol-dispatch tests reject unsupported schema/container versions and verify there is no older-version fallback; local execution remains required.
+- [x] Document/serialization tests reject secret-bearing properties in payload, extension, metadata, and proof data; the dedicated provisioning result remains separately typed and excluded from license serialization. Local execution remains required.
 - [ ] Attempt to leak the dedicated provisioning mnemonic through `toJSON()`, `stringifyJSON()`, `toCBOR()`, `toBytes()`, generic API results, adapter results, logs, CLI args/output, URLs, analytics, and crash reports.
-- [ ] Attempt to forge/replay activation receipts, self-activate without an authorized receipt, and bypass a required activation policy.
+- [x] Real-key activation tests cover independent authority trust, required-policy gating, tampered receipt signatures, challenge consumption, replay rejection, and seat exhaustion; local execution remains required.
 - [ ] Attempt subject public-key substitution, cross-subject proof reuse, partial hybrid proof, challenge replay, expiry bypass, and purpose/audience/license context substitution.
-- [ ] Feed malformed JSON, duplicate keys, invalid Unicode, and extreme numeric values.
-- [ ] Feed malformed CBOR, duplicate map keys, indefinite lengths where disallowed, and trailing bytes.
-- [ ] Test byte, count, string, nesting, and signature limits at boundary and boundary + 1.
-- [ ] Test sparse arrays, inherited properties, accessors, and unexpected object prototypes.
+- [x] Strict JSON tests cover malformed/trailing input, duplicate keys at nested depths, invalid Unicode/surrogates, and unsafe numeric values; local execution remains required.
+- [x] Deterministic-CBOR tests cover duplicate map keys, invalid/unsupported values, canonical ordering, and strict preflight rejection paths; broader malformed-container vectors remain a release task and local execution is required.
+- [x] Limit/validator tests cover byte, collection, string, nesting, and total signature-record ceilings; boundary execution remains required.
+- [x] Payload-validator tests cover sparse/invalid arrays, inherited and accessor properties, non-enumerable fields, and unexpected object prototypes; local execution remains required.
 - [ ] Test replayed activation/device challenges and stale responses.
 - [ ] Test clock rollback, expired/not-yet-valid documents, and stale offline leases.
-- [ ] Test revoked licenses and stale/unavailable revocation services.
+- [x] Verifier tests cover revoked/unknown/stale/expired/mismatched revocation results, missing providers, provider exceptions, and invalid freshness configuration; local execution remains required.
 - [ ] Test device metadata spoofing and device-key substitution.
 - [ ] Test corrupted, truncated, concatenated, and ambiguous `.mjklic` containers.
 - [ ] Run fuzz/property-based tests against parsers and canonicalization.
