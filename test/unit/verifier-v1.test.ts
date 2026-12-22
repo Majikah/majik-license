@@ -274,6 +274,194 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.checks["recipient-acceptance"]).toBe(true);
   });
 
+  it("accepts a fresh revocation status bound to the exact reference, license, and issuer", async () => {
+    const revocation = { revocationId: "revocation-verifier-001" };
+    const license = await issue("license-revocation-fresh", "none", revocation);
+    const now = new Date();
+    const checkedAt = new Date(now.getTime() - 30_000).toISOString();
+    const expiresAt = new Date(now.getTime() + 60_000).toISOString();
+    const provider = {
+      check: async (reference: typeof revocation, context: {
+        licenseId: string;
+        issuerId: string;
+        now: string;
+        maximumStatusAgeSeconds: number;
+      }) => {
+        expect(reference).toEqual(revocation);
+        expect(context.licenseId).toBe("license-revocation-fresh");
+        expect(context.issuerId).toBe(ISSUER_ID);
+        expect(context.maximumStatusAgeSeconds).toBe(300);
+        return {
+          revocationId: revocation.revocationId,
+          licenseId: context.licenseId,
+          issuerId: context.issuerId,
+          status: "good" as const,
+          checkedAt,
+          expiresAt,
+        };
+      },
+    };
+
+    const result = await createVerifier(undefined, { revocationProvider: provider }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: now.toISOString(),
+    });
+
+    expect(result).toMatchObject({
+      valid: true,
+      finalized: true,
+      usable: true,
+      checks: { revocation: true },
+    });
+    expect(result.issues).toEqual([]);
+  });
+
+  it("rejects revocation status older than the configured maximum age", async () => {
+    const revocation = { revocationId: "revocation-verifier-stale" };
+    const license = await issue("license-revocation-stale", "none", revocation);
+    const now = new Date();
+    const provider = {
+      check: async (_reference: typeof revocation, context: { licenseId: string; issuerId: string }) => ({
+        revocationId: revocation.revocationId,
+        licenseId: context.licenseId,
+        issuerId: context.issuerId,
+        status: "good" as const,
+        checkedAt: new Date(now.getTime() - 301_000).toISOString(),
+        expiresAt: new Date(now.getTime() + 60_000).toISOString(),
+      }),
+    };
+
+    const result = await createVerifier(undefined, { revocationProvider: provider }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: now.toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("REVOCATION_STATUS_STALE_OR_INVALID");
+  });
+
+  it("allows an explicitly configured but protocol-bounded revocation age", async () => {
+    const revocation = { revocationId: "revocation-verifier-override" };
+    const license = await issue("license-revocation-override", "none", revocation);
+    const now = new Date();
+    const provider = {
+      check: async (_reference: typeof revocation, context: { licenseId: string; issuerId: string }) => ({
+        revocationId: revocation.revocationId,
+        licenseId: context.licenseId,
+        issuerId: context.issuerId,
+        status: "good" as const,
+        checkedAt: new Date(now.getTime() - 400_000).toISOString(),
+        expiresAt: new Date(now.getTime() + 60_000).toISOString(),
+      }),
+    };
+
+    const result = await createVerifier(undefined, { revocationProvider: provider }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: now.toISOString(),
+      maximumRevocationStatusAgeSeconds: 600,
+    });
+
+    expect(result.valid).toBe(true);
+    expect(result.usable).toBe(true);
+    expect(result.checks.revocation).toBe(true);
+  });
+
+  it("rejects revoked, unknown, mismatched, future-dated, and expired revocation evidence", async () => {
+    const cases = [
+      {
+        name: "revoked",
+        status: "revoked" as const,
+        checkedAt: 30_000,
+        expiresAt: 60_000,
+        revocationId: "revocation-verifier-cases",
+        expected: "LICENSE_REVOKED",
+      },
+      {
+        name: "unknown",
+        status: "unknown" as const,
+        checkedAt: 30_000,
+        expiresAt: 60_000,
+        revocationId: "revocation-verifier-cases",
+        expected: "REVOCATION_STATUS_UNKNOWN",
+      },
+      {
+        name: "reference mismatch",
+        status: "good" as const,
+        checkedAt: 30_000,
+        expiresAt: 60_000,
+        revocationId: "another-revocation",
+        expected: "REVOCATION_STATUS_CONTEXT_MISMATCH",
+      },
+      {
+        name: "future-dated",
+        status: "good" as const,
+        checkedAt: -30_000,
+        expiresAt: 60_000,
+        revocationId: "revocation-verifier-cases",
+        expected: "REVOCATION_STATUS_STALE_OR_INVALID",
+      },
+      {
+        name: "expired",
+        status: "good" as const,
+        checkedAt: 30_000,
+        expiresAt: -1_000,
+        revocationId: "revocation-verifier-cases",
+        expected: "REVOCATION_STATUS_STALE_OR_INVALID",
+      },
+    ];
+
+    for (const entry of cases) {
+      const revocation = { revocationId: "revocation-verifier-cases" };
+      const license = await issue(`license-revocation-${entry.name.replace(/[^a-z]+/g, "-")}`, "none", revocation);
+      const now = new Date();
+      const provider = {
+        check: async (_reference: typeof revocation, context: { licenseId: string; issuerId: string }) => ({
+          revocationId: entry.revocationId,
+          licenseId: context.licenseId,
+          issuerId: context.issuerId,
+          status: entry.status,
+          checkedAt: new Date(now.getTime() - entry.checkedAt).toISOString(),
+          expiresAt: new Date(now.getTime() + entry.expiresAt).toISOString(),
+        }),
+      };
+
+      const result = await createVerifier(undefined, { revocationProvider: provider }).verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: now.toISOString(),
+      });
+
+      expect(result.valid, entry.name).toBe(false);
+      expect(result.usable, entry.name).toBe(false);
+      expect(result.issues.map((issue) => issue.code), entry.name).toContain(entry.expected);
+    }
+  });
+
+  it("rejects invalid revocation age configuration and caps it at 24 hours", async () => {
+    const revocation = { revocationId: "revocation-verifier-invalid-age" };
+    const license = await issue("license-revocation-invalid-age", "none", revocation);
+    const provider = {
+      check: async () => {
+        throw new Error("Provider must not be called for invalid policy");
+      },
+    };
+
+    for (const maximumRevocationStatusAgeSeconds of [0, -1, 1.5, Number.MAX_SAFE_INTEGER, 86_401]) {
+      const result = await createVerifier(undefined, { revocationProvider: provider }).verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        now: new Date().toISOString(),
+        maximumRevocationStatusAgeSeconds,
+      });
+      expect(result.valid).toBe(false);
+      expect(result.issues.map((issue) => issue.code)).toContain("REVOCATION_MAX_AGE_INVALID");
+    }
+  });
+
   it("reports cryptographic validity separately from required activation", async () => {
     const license = await issue("license-verifier-activation-required", "required");
     const { provider } = trustProvider();
