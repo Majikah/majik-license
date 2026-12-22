@@ -209,6 +209,28 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
     expect(result).toMatchObject({ valid: false, reasonCode: "ACTIVATION_DEVICE_KEY_MISMATCH" });
   });
 
+  it("accepts a device-bound receipt only when the host supplies the matching local key fingerprint", async () => {
+    const receipt = await createReceipt({ deviceKeyFingerprint: "device-key-001" });
+    const { provider } = authorityTrust();
+    await expect(createVerifier(provider.resolve).verify(receipt, {
+      ...currentContext(),
+      deviceKeyFingerprint: "device-key-001",
+    })).resolves.toEqual({ valid: true });
+  });
+
+  it("rejects activation when the finalized license itself is outside its validity window", async () => {
+    const receipt = await createReceipt();
+    const { provider } = authorityTrust();
+    const context = currentContext();
+    await expect(createVerifier(provider.resolve).verify(receipt, {
+      ...context,
+      licenseExpiresAt: new Date(Date.parse(context.now) - 1_000).toISOString(),
+    })).resolves.toMatchObject({
+      valid: false,
+      reasonCode: "ACTIVATION_LICENSE_NOT_CURRENTLY_VALID",
+    });
+  });
+
   it("enforces license and receipt time windows", async () => {
     const context = currentContext();
     const expiredReceipt = await createReceipt({
