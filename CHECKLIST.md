@@ -250,7 +250,8 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [ ] Attempt algorithm downgrade, algorithm-set subset substitution, unsupported-algorithm fallback, mixed signer algorithm sets, and partial hybrid signatures.
 - [ ] Attempt to bypass expiry by removing/changing `validUntil`, mismatching it with payload `expiresAt`, changing the verifier clock, or reusing an expired signature.
 - [ ] Attempt finalization before recipient acceptance, removing an acceptance proof, modifying an envelope after seal, changing `sealedBy`, and recomputing the unkeyed seal over an altered envelope; ensure the issuer-signed finalization attestation and signed acceptance policy reject unauthorized changes.
-- [ ] Attempt cross-protocol/cross-purpose signature reuse.
+- [ ] Attempt cross-protocol signature reuse across distinct protocol implementations.
+- [x] Verify MJKLIC V1 issuer payload, recipient acceptance, finalization-attestation, and activation-receipt signatures cannot be reused across purpose domains; see `test/unit/crypto-adapters.test.ts` (manual execution required).
 - [x] Protocol-dispatch tests reject unsupported schema/container versions and verify there is no older-version fallback; local execution remains required.
 - [x] Document/serialization tests reject secret-bearing properties in payload, extension, metadata, and proof data; the dedicated provisioning result remains separately typed and excluded from license serialization. Local execution remains required.
 - [ ] Attempt to leak the dedicated provisioning mnemonic through `toJSON()`, `stringifyJSON()`, `toCBOR()`, `toBytes()`, generic API results, adapter results, logs, CLI args/output, URLs, analytics, and crash reports.
