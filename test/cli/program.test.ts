@@ -116,12 +116,15 @@ describe("MajikLicense Commander program", () => {
       handlers.accept({
         pendingPath: "pending.mjklic",
         subjectId: "subject-1",
+        audience: "com.publisher.desktop",
         keyPath: "recipient-key-ref",
+        trustStorePath: "trusted-issuers.json",
         outputPath: "accepted.mjklic",
       }),
       handlers.collect({
         currentPendingPath: "pending.mjklic",
         recipientResponsePath: "accepted.mjklic",
+        issuerKeyPath: "issuer-key-ref",
         outputPath: "collected.mjklic",
       }),
       handlers.finalize({
