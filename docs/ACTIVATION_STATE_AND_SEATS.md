@@ -31,7 +31,7 @@ The public types are exported from the package root:
 
 The `issueChallenge()` request carries the activation authority, exact finalized-license digest, issuer, authenticated subject, recipient key fingerprint, optional device-key fingerprint, license validity window, and optional service-defined scope selector. The provider must validate that scope against trusted service configuration.
 
-The `consumeChallenge()` request is built by the SDK from the verified receipt and verifier-derived context. It includes the authority/key IDs, challenge/activation IDs, license digest, issuer, subject, recipient fingerprint, optional device fingerprint, activation timestamp/expiry, and optional seat/scope references. It intentionally does not ask the provider to trust a seat limit supplied by the receipt.
+The `consumeChallenge()` request is built by the SDK from the verified receipt and verifier-derived context. It includes the authority/key IDs, challenge/activation IDs, license digest, issuer, subject, recipient fingerprint, exact signature algorithm set, optional device fingerprint, activation timestamp/expiry, and optional seat/scope references. It intentionally does not ask the provider to trust a seat limit supplied by the receipt.
 
 ### Required storage invariants
 
@@ -44,7 +44,7 @@ A production implementation should enforce at least these invariants:
 - Issuing a challenge reserves capacity atomically. Concurrent requests cannot overbook a seat pool.
 - Consuming a challenge commits its reservation and active activation in the same transaction.
 - An expired, unconsumed reservation is reclaimable. An active seat remains allocated until its receipt/license expiry or an authenticated host-side deactivation operation.
-- `already-active` is returned only when every activation binding matches the existing still-active record. It must not be a blanket response for any duplicate challenge ID.
+- `already-active` is returned only when every activation binding matches the existing still-active record, including the exact algorithm set. It remains valid after the one-time challenge's issue window closes, provided the activation and license themselves are still current. It must not be a blanket response for any duplicate challenge ID.
 - Provider infrastructure errors are surfaced by throwing; the concrete verifier translates them to `ACTIVATION_STATE_UNAVAILABLE` and fails closed.
 
 Suggested database constraints include unique keys for `(authorityId, challengeId)` and `(authorityId, activationId)`, plus a transactionally locked seat-pool counter or unique seat-slot allocation. Implementations must also account for expiry cleanup without creating a race between seat release and challenge consumption.
