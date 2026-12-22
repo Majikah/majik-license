@@ -47,7 +47,12 @@ export function activationReceiptStatementToCborWire(
       !Array.isArray(statement.recipientKeyBinding.keys)) {
     throw new MajikLicenseInputError("Activation receipt statement requires a recipient public-key binding");
   }
-  assertDenseArray(statement.recipientKeyBinding.keys, "activationReceipt.recipientKeyBinding.keys", 32, 1);
+  assertDenseArray<ActivationReceiptStatementV1["recipientKeyBinding"]["keys"][number]>(
+    statement.recipientKeyBinding.keys,
+    "activationReceipt.recipientKeyBinding.keys",
+    32,
+    1,
+  );
   for (const [index, key] of statement.recipientKeyBinding.keys.entries()) {
     assertString(key.publicKey, "activationReceipt.recipientKeyBinding.keys[" + index + "].publicKey", 8192);
   }
