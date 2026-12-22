@@ -4,14 +4,10 @@ import { CborXDeterministicCodec } from "../core/cbor/cbor-x-codec.js";
 import { StrictJsonCodecV1 } from "../serialization/json/strict-json-codec.js";
 import { readBinaryFile, readUtf8File } from "./io.js";
 import type {
-  AcceptCliOptions,
   CliResult,
-  CollectCliOptions,
   DraftValidateCliOptions,
   EntitlementsCliOptions,
-  FinalizeCliOptions,
   InspectCliOptions,
-  IssueCliOptions,
   MajikLicenseCliHandlers,
   VerifyCliOptions,
   DraftValidationSummary,
