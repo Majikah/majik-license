@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { MjklicContainerCodec } from "../../src/format/mjklic/container.js";
+import { CborXDeterministicCodec } from "../../src/core/cbor/index.js";
+import { DEFAULT_LICENSE_LIMITS } from "../../src/core/limits.js";
 import type { DeterministicCborCodec } from "../../src/core/cbor/types.js";
 import type { MjklicDocumentV1 } from "../../src/core/types/document.js";
 import { createPendingDocument, createPendingWireDocument } from "../fixtures/license.js";
@@ -35,13 +37,51 @@ describe("MjklicContainerCodec", () => {
   });
 
   it("rejects empty and oversized input before CBOR decoding", () => {
-    const decode = vi.fn(() => validDocument);
+    const decode = vi.fn(() => validWireDocument);
     const codec: DeterministicCborCodec = {
       encode: () => new Uint8Array([1]),
       decode,
     };
-    const container = new MjklicContainerCodec(codec);
+    const limits = { ...DEFAULT_LICENSE_LIMITS, maxDocumentBytes: 64 };
+    const container = new MjklicContainerCodec(codec, limits);
+
     expect(() => container.decode(new Uint8Array())).toThrow();
+    expect(() => container.decode(new Uint8Array(65))).toThrow(/size limit/i);
     expect(decode).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["truncated map header", [0xa1]],
+    ["truncated uint64 argument", [0x1b, 0x00, 0x01]],
+    ["truncated text string", [0x63, 0x61]],
+    ["truncated array item", [0x81]],
+    ["indefinite-length array", [0x9f, 0xff]],
+    ["reserved additional information", [0x1c]],
+    ["CBOR tag", [0xc0, 0x00]],
+    ["invalid UTF-8 text", [0x61, 0xff]],
+    ["duplicate map key", [0xa2, 0x61, 0x61, 0x01, 0x61, 0x61, 0x02]],
+    ["second top-level data item", [0x01, 0x02]],
+    ["valid CBOR with an invalid document root", [0x80]],
+  ])("rejects malformed .mjklic container input: %s", (_name, values) => {
+    const container = new MjklicContainerCodec(new CborXDeterministicCodec());
+    expect(() => container.decode(new Uint8Array(values))).toThrow();
+  });
+
+  it("rejects every truncated prefix and concatenated documents at the container boundary", () => {
+    const container = new MjklicContainerCodec(new CborXDeterministicCodec());
+    const encoded = container.encode(validDocument);
+
+    expect(encoded.byteLength).toBeGreaterThan(1);
+    for (let length = 0; length < encoded.byteLength; length += 1) {
+      expect(
+        () => container.decode(encoded.slice(0, length)),
+        `truncated prefix length ${length}`,
+      ).toThrow();
+    }
+
+    const concatenated = new Uint8Array(encoded.byteLength * 2);
+    concatenated.set(encoded);
+    concatenated.set(encoded, encoded.byteLength);
+    expect(() => container.decode(concatenated)).toThrow(/exactly one|trailing/i);
   });
 });

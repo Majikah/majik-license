@@ -193,6 +193,7 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 **Goal:** challenge the protocol and parsers before release.
 
 - [ ] Complete malformed JSON/CBOR and duplicate-key test suites.
+- [x] Add real-container tests for truncated/corrupted `.mjklic` inputs, duplicate keys, invalid UTF-8, tags, indefinite items, trailing data, and concatenated documents; manual execution remains required.
 - [ ] Complete resource-boundary and deep-nesting tests.
 - [ ] Run property-based/fuzz tests on parsers and canonicalization.
 - [ ] Run signature stripping, substitution, replay, and downgrade tests.
