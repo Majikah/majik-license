@@ -93,6 +93,8 @@ function createPayload(options: {
   binding?: Awaited<ReturnType<MajikKeyProviderAdapter["getSubjectKeyBindings"]>>[number];
   revocation?: { readonly revocationId: string; readonly statusUrl?: string };
   extensions?: LicensePayloadV1["extensions"];
+  deviceBindingPolicy?: LicensePayloadV1["deviceBindingPolicy"];
+  subjectMetadata?: LicensePayloadV1["subjects"][number]["metadata"];
 }): LicensePayloadV1 {
   const issuedAt = new Date(Date.now() - 1_000).toISOString();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString();
@@ -115,6 +117,7 @@ function createPayload(options: {
             keyBindings: [options.binding],
           }
         : {}),
+      ...(options.subjectMetadata !== undefined ? { metadata: options.subjectMetadata } : {}),
     }],
     entitlements: [{
       name: "feature.premium",
@@ -124,6 +127,7 @@ function createPayload(options: {
     validity: { issuedAt, expiresAt },
     acceptancePolicy: acceptance === "none" ? { mode: "none" } : { mode: "all" },
     activationPolicy: { mode: options.activation ?? "none" },
+    ...(options.deviceBindingPolicy !== undefined ? { deviceBindingPolicy: options.deviceBindingPolicy } : {}),
     ...(options.revocation !== undefined ? { revocation: options.revocation } : {}),
     ...(options.extensions !== undefined ? { extensions: options.extensions } : {}),
   };
@@ -168,6 +172,36 @@ function asJsonObject(value: JsonValue | undefined, field: string): JsonObject {
 function asJsonArray(value: JsonValue | undefined, field: string): readonly JsonValue[] {
   if (!Array.isArray(value)) throw new Error(field + " must be a JSON array");
   return value;
+}
+
+function withPayload(
+  license: MajikLicense,
+  payload: LicensePayloadV1,
+): MajikLicense {
+  return factory.fromJSON({ ...license.toJSON(), payload });
+}
+
+function corruptSignatureComponent(
+  envelope: MajikSignatureEnvelopeV2Data,
+  signerId: string,
+): MajikSignatureEnvelopeV2Data {
+  let changed = false;
+  const signatures = asJsonArray(envelope["signatures"], "signatureEnvelope.signatures");
+  const updated = signatures.map((value) => {
+    const record = asJsonObject(value, "signature record");
+    if (record["signerId"] !== signerId) return record;
+    const components = asJsonArray(record["signatures"], "signature record signatures");
+    const first = asJsonObject(components[0], "signature component");
+    const signature = first["signature"];
+    if (typeof signature !== "string" || signature.length < 2) {
+      throw new Error("Expected a non-empty encoded signature component");
+    }
+    changed = true;
+    const replacement = (signature[0] === "A" ? "B" : "A") + signature.slice(1);
+    return { ...record, signatures: [{ ...first, signature: replacement }, ...components.slice(1)] };
+  });
+  if (!changed) throw new Error("Expected the requested signer record");
+  return { ...envelope, signatures: updated };
 }
 
 function withEnvelope(
