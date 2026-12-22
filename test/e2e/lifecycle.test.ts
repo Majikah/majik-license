@@ -257,6 +257,126 @@ describe("MajikLicense V1 end-to-end lifecycle", () => {
     await expect(protectedCall("request-001")).resolves.toBe("licensed:request-001");
   }, TEST_TIMEOUT_MS);
 
+  it("enforces only the feature entitlements explicitly granted by the publisher", async () => {
+    const basePayload = makePayload({
+      licenseId: "license-e2e-feature-scoped-entitlements",
+      acceptanceMode: "none",
+    });
+    const featureScopedPayload: LicensePayloadV1 = {
+      ...basePayload,
+      entitlements: [
+        {
+          name: "feature.export",
+          scope: { kind: "license" },
+          value: true,
+        },
+        {
+          name: "feature.reporting",
+          scope: { kind: "license" },
+          quantity: 2,
+          unit: "seats",
+        },
+      ],
+    };
+    const license = await issuer.issue(MajikLicenseFactory.createDraft(featureScopedPayload));
+    const verifier = createVerifier();
+    const verificationOptions = {
+      audience: AUDIENCE,
+      subjectId: SUBJECT_ID,
+      now: new Date(Date.now() + 60_000).toISOString(),
+    };
+    const runtime = MajikLicenseRuntime.create({
+      license,
+      verifier,
+      verification: verificationOptions,
+    });
+
+    expect(await runtime.hasEntitlement({
+      name: "feature.export",
+      subjectId: SUBJECT_ID,
+    })).toBe(true);
+    expect(await runtime.hasEntitlement({
+      name: "feature.reporting",
+      subjectId: SUBJECT_ID,
+      minimumQuantity: 2,
+    })).toBe(true);
+    expect(await runtime.hasEntitlement({
+      name: "feature.reporting",
+      subjectId: SUBJECT_ID,
+      minimumQuantity: 3,
+    })).toBe(false);
+    expect(await runtime.hasEntitlement({
+      name: "feature.admin",
+      subjectId: SUBJECT_ID,
+    })).toBe(false);
+    expect(await runtime.hasEntitlement({
+      name: "feature.premium",
+      subjectId: SUBJECT_ID,
+    })).toBe(false);
+
+    let ungrantedFeatureExecuted = false;
+    const protectedAdminFeature = runtime.protect(
+      () => {
+        ungrantedFeatureExecuted = true;
+        return "must-not-run";
+      },
+      { name: "feature.admin", subjectId: SUBJECT_ID },
+    );
+    await expect(protectedAdminFeature()).rejects.toThrow(
+      "Required license entitlement is not granted",
+    );
+    expect(ungrantedFeatureExecuted).toBe(false);
+  }, TEST_TIMEOUT_MS);
+
+  it("enforces publisher-signed application-version and device-count constraints", async () => {
+    const basePayload = makePayload({
+      licenseId: "license-e2e-publisher-strict-constraints",
+      acceptanceMode: "none",
+    });
+    const strictPayload: LicensePayloadV1 = {
+      ...basePayload,
+      constraints: [
+        { type: "minimum-version", version: "2.5.0" },
+        { type: "max-devices", maximum: 1 },
+      ],
+    };
+    const license = await issuer.issue(MajikLicenseFactory.createDraft(strictPayload));
+    const verifier = createVerifier();
+    const verificationNow = new Date(Date.now() + 60_000).toISOString();
+
+    const unsupportedVersion = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: SUBJECT_ID,
+      applicationVersion: "2.4.9",
+      deviceCount: 1,
+      now: verificationNow,
+    });
+    expect(unsupportedVersion.valid).toBe(false);
+    expect(unsupportedVersion.usable).toBe(false);
+    expect(unsupportedVersion.issues.map((issue) => issue.code)).toContain("MINIMUM_VERSION_NOT_MET");
+
+    const excessDevices = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: SUBJECT_ID,
+      applicationVersion: "2.5.0",
+      deviceCount: 2,
+      now: verificationNow,
+    });
+    expect(excessDevices.valid).toBe(false);
+    expect(excessDevices.usable).toBe(false);
+    expect(excessDevices.issues.map((issue) => issue.code)).toContain("MAX_DEVICES_EXCEEDED");
+
+    const missingHostContext = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: SUBJECT_ID,
+      now: verificationNow,
+    });
+    expect(missingHostContext.valid).toBe(false);
+    expect(missingHostContext.usable).toBe(false);
+    expect(missingHostContext.issues.map((issue) => issue.code)).toContain("APPLICATION_VERSION_REQUIRED");
+    expect(missingHostContext.issues.map((issue) => issue.code)).toContain("DEVICE_COUNT_REQUIRED");
+  }, TEST_TIMEOUT_MS);
+
   it("automatically finalizes an issuer-only license and keeps its JSON/CBOR identity", async () => {
     const finalized = await createFinalizedIssuerOnlyLicense("license-e2e-issuer-only");
     expect(finalized.isFinalized).toBe(true);
