@@ -110,7 +110,7 @@ export function createMajikLicenseCliHandlers() {
         cbor,
         signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
         issuerTrustProvider: await loadIssuerTrustProvider(trustStorePath),
-        revocationProvider: await loadRevocationProvider(),
+        revocationProvider: await loadRevocationProvider(trustStorePath),
         activationReceiptVerifier: new MajikLicenseActivationReceiptVerifierV1({
           cbor,
           signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
