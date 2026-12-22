@@ -459,6 +459,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     try {
       envelope = MajikSignatureEnvelopeV2.fromJSON(license.document.proofs.signatureEnvelope);
     } catch {
+      // V2 parsing rejects sealer/issuer mismatches before the dedicated seal check can run.
       const recordedSealer = readEnvelopeSealSignerId(license.document.proofs.signatureEnvelope);
       if (recordedSealer !== undefined && recordedSealer !== trusted.signerId) {
         addIssue("seal", "ENVELOPE_SEAL_INVALID", "Finalized license seal is not attributed to the independently trusted issuer.");
