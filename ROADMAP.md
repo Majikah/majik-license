@@ -1,4 +1,4 @@
-- [ ] Run the published conformance vectors against an independent MJKLIC implementation and extend them to full canonical V1 payload/statement and signature verification cases; no independent implementation is included here.# MajikLicense Roadmap
+# MajikLicense Roadmap
 
 This roadmap is intentionally phase-gated. The project begins with design and specification, not implementation. Dates are not committed; each phase advances when its exit criteria are met.
 
