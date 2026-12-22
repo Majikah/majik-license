@@ -37,7 +37,11 @@ function base64Url(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-function authorityTrust(overrides: Partial<TrustedActivationAuthority> = {}) {
+function authorityTrust(overrides: {
+  readonly status?: TrustedActivationAuthority["status"];
+  readonly retiredAt?: string;
+  readonly allowedIssuerIds?: readonly string[];
+} = {}) {
   const descriptor: TrustedActivationAuthority = {
     authorityId: AUTHORITY_ID,
     keyId: AUTHORITY_KEY_ID,
@@ -252,9 +256,14 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
     await expect(createVerifier(provider.resolve).verify(expiredReceipt, context))
       .resolves.toMatchObject({ valid: false, reasonCode: "ACTIVATION_RECEIPT_VALIDITY_INVALID" });
 
-    const futureReceipt = await createReceipt({
-      activatedAt: new Date(Date.parse(context.now) + 60_000).toISOString(),
-    });
+    const validReceipt = await createReceipt();
+    const futureReceipt = {
+      ...validReceipt,
+      statement: {
+        ...validReceipt.statement,
+        activatedAt: new Date(Date.parse(context.now) + 60_000).toISOString(),
+      },
+    } as ActivationReceiptV1;
     await expect(createVerifier(provider.resolve).verify(futureReceipt, context))
       .resolves.toMatchObject({ valid: false, reasonCode: "ACTIVATION_RECEIPT_VALIDITY_INVALID" });
   });
