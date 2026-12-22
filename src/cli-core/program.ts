@@ -138,7 +138,9 @@ trust-store resolution. Passphrases and secret key bytes are never CLI arguments
         trustStorePath: commandOptions.trustStore,
         audience: commandOptions.audience,
         subjectId: commandOptions.subject,
-        activationReceiptPath: commandOptions.activationReceipt,
+        ...(commandOptions.activationReceipt !== undefined
+          ? { activationReceiptPath: commandOptions.activationReceipt }
+          : {}),
       }), Boolean(commandOptions.json));
     });
 
