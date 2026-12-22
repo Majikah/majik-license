@@ -238,9 +238,10 @@ function invalid(reasonCode: string): ActivationReceiptVerificationResult {
 /**
  * Concrete activation receipt verifier for V1 detached Majik Signature records.
  *
- * This version supports directly trusted activation authorities. Trust chains,
- * issuer delegation, one-time challenge consumption, and activation-seat state
- * remain application/service responsibilities.
+ * This version supports directly trusted activation authorities and requires a
+ * durable host state provider to consume the challenge and commit its seat.
+ * Trust chains, issuer delegation, and the provider's database implementation
+ * remain host/service responsibilities.
  */
 export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceiptVerifier {
   readonly #cbor: DeterministicCborCodec;
