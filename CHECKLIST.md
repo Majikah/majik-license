@@ -249,6 +249,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [ ] Add duplicate or unexpected signer records.
 - [ ] Attempt signer-role confusion and threshold-count manipulation.
 - [ ] Attempt algorithm downgrade, algorithm-set subset substitution, unsupported-algorithm fallback, mixed signer algorithm sets, and partial hybrid signatures.
+- [x] Adapter-level real-key tests reject a hybrid issuer or recipient record after one required algorithm component is stripped; see `test/unit/crypto-adapters.test.ts`. The broader downgrade/algorithm-profile checklist remains open.
 - [ ] Attempt to bypass expiry by removing/changing `validUntil`, mismatching it with payload `expiresAt`, changing the verifier clock, or reusing an expired signature.
 - [ ] Attempt finalization before recipient acceptance, removing an acceptance proof, modifying an envelope after seal, changing `sealedBy`, and recomputing the unkeyed seal over an altered envelope; ensure the issuer-signed finalization attestation and signed acceptance policy reject unauthorized changes.
 - [ ] Attempt cross-protocol signature reuse across distinct protocol implementations.
