@@ -78,6 +78,10 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Issuer collection/finalization counts recipient signatures by distinct subject identity and designated acceptance role, not raw signature count.
 - [ ] Each acceptance-enabled subject has one issuer-authenticated acceptance key binding; selected fingerprints are unique across subjects.
 - [x] Issuer-side acceptance verification reconstructs the separate `MJKLIC:RECIPIENT-ACCEPTANCE:V1` statement bound to license ID, payload digest, issuer, audience, subject, and exact algorithm set.
+- [x] Recipient acceptance resolves issuer trust independently and requires the trusted issuer identity/key to match the signed payload and envelope policy.
+- [x] Recipient acceptance checks its required application audience and authenticated subject's designated local key binding before signing.
+- [x] Recipient acceptance verifies existing recipient proofs, then appends exactly one purpose-specific signature and verifies the returned signature, timestamp, expiry, and complete algorithm set.
+- [x] Recipient acceptance preserves all existing envelope signatures and rejects duplicate subject acceptance.
 - [x] Acceptance verification requires `acceptedAt` to match the signature record timestamp and every required record to match payload `expiresAt` / `validUntil`.
 - [ ] Signatures use explicit license-specific domain separation.
 - [x] Required algorithms are enforced by the concrete signing adapter; no silent downgrade/fallback is permitted.

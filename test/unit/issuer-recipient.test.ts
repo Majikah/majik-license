@@ -423,6 +423,7 @@ describe("MajikLicenseRecipient facade", () => {
     const recipient = new MajikLicenseRecipient({ accept });
     expect(() => recipient.accept(createPendingLicense("none"), {
       subjectId: "subject-001",
+      audience: "com.publisher.desktop",
       keyProvider,
     })).toThrow(MajikLicenseAuthorizationError);
     expect(accept).not.toHaveBeenCalled();
@@ -433,6 +434,7 @@ describe("MajikLicenseRecipient facade", () => {
     const recipient = new MajikLicenseRecipient({ accept });
     expect(() => recipient.accept(createPendingLicense("all"), {
       subjectId: "unknown-subject",
+      audience: "com.publisher.desktop",
       keyProvider,
     })).toThrow(MajikLicenseAuthorizationError);
     expect(accept).not.toHaveBeenCalled();
@@ -444,6 +446,7 @@ describe("MajikLicenseRecipient facade", () => {
     const recipient = new MajikLicenseRecipient({ accept });
     const result = await recipient.accept(createPendingLicense("all"), {
       subjectId: "subject-001",
+      audience: "com.publisher.desktop",
       keyProvider,
     });
     expect(result).toBe(accepted);
@@ -455,6 +458,7 @@ describe("MajikLicenseRecipient facade", () => {
     const recipient = new MajikLicenseRecipient({ accept });
     expect(() => recipient.accept(createFinalizedLicense(), {
       subjectId: "subject-001",
+      audience: "com.publisher.desktop",
       keyProvider,
     })).toThrow(MajikLicenseAuthorizationError);
     expect(accept).not.toHaveBeenCalled();

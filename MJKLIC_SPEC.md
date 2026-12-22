@@ -6,7 +6,7 @@
 **Proposed current protocol:** MJKLIC V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 2 strict serialization and V1 root/factory/model/container integration are implemented. Phase 3 includes concrete Majik Key/Majik Signature V2 adapters and issuer-side V1 `issue`, `collectAcceptance`, `finalize`, and restricted generated-recipient-key orchestration. Recipient-side `accept()`, independent issuer-trust resolution, concrete provisioning provider/delivery, CLI lifecycle handlers, and full verification remain open; local validation is required and the specification is still under development.
+**Status:** Phase 2 strict serialization and V1 root/factory/model/container integration are implemented. Phase 3 includes concrete Majik Key/Majik Signature V2 adapters and issuer/recipient-side V1 `issue`, `accept`, `collectAcceptance`, `finalize`, and restricted generated-recipient-key orchestration. Recipient acceptance consumes an injected IssuerTrustProvider; a concrete application trust store, provisioning provider/delivery, CLI lifecycle handlers, and full verification remain open; local validation is required and the specification is still under development.
 
 ## 1. Purpose and scope
 
@@ -672,6 +672,6 @@ The following questions were reviewed during Phase 0 and assigned to later roadm
 | Stable media type registration and ownership process | Phase 7 | Proposed media type remains provisional. |
 | Initial CLI/runtime baseline | Phase 1 | Resolved: package requires Node.js `>=22.12.0`; broader multi-runtime compatibility and dependency support matrix remain a Phase 7 release decision. |
 
-The pending/ready/finalized lifecycle, issuer-only finalization, and post-issuance recipient-response collection are specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md). The issuer-side V1 TypeScript implementation now covers signing, pending response collection, and independent finalization revalidation. Recipient-side acceptance, independent trust resolution, and lifecycle CLI handlers remain Phase 3 work.
+The pending/ready/finalized lifecycle, issuer-only finalization, and post-issuance recipient-response collection are specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md). The issuer-side V1 TypeScript implementation covers signing, pending response collection, and independent finalization revalidation. Recipient-side acceptance now resolves an independently configured issuer key, verifies the pending envelope and prior acceptance proofs, and signs the purpose-specific acceptance statement; trust-store implementation and lifecycle CLI handlers remain Phase 3 work.
 
 These deferred decisions must be resolved before the corresponding implementation/release gate. They do not change the Phase 0 trust boundaries or permit weaker fallback behavior.

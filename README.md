@@ -6,7 +6,7 @@ MajikLicense is intended for software publishers that need to create, issue, dis
 
 The canonical license-file extension is **`.mjklic`**.
 
-> **Project status: Phase 2 serialization is integrated; Phase 3 adapters and issuer-side lifecycle are implemented, with local validation pending.** The SDK includes strict deterministic-CBOR/JSON serialization, V1 root/factory/model/container wire integration, structural-only CLI `inspect`, first-party Majik Key / Majik Signature V2 adapters, and a concrete issuer service for signing, pending acceptance collection, finalization, and the restricted generated-recipient-key flow. Recipient-side `accept()`, independent issuer-trust resolution, lifecycle CLI commands, and complete verification remain outstanding. Run typecheck, test, and build commands before merging; MJKLIC V1 remains a draft.
+> **Project status: Phase 2 serialization is integrated; Phase 3 issuer and recipient acceptance services are implemented, with local validation pending.** The SDK includes strict deterministic-CBOR/JSON serialization, V1 root/factory/model/container wire integration, structural-only CLI `inspect`, first-party Majik Key / Majik Signature V2 adapters, and concrete V1 services for issuing, recipient acceptance against an injected independent IssuerTrustProvider, acceptance collection, finalization, and the restricted generated-recipient-key flow. A concrete application trust store, lifecycle CLI commands, and complete verification remain outstanding. Run typecheck, test, and build commands before merging; MJKLIC V1 remains a draft.
 
 ## Goals
 
@@ -106,6 +106,6 @@ npx mjklic --help
 npx mjklic draft validate ./license-draft.json
 ```
 
-Draft validation and structural `inspect` are operational. `inspect` reads an existing deterministic-CBOR `.mjklic` file and prints untrusted claims with an explicit unverified status. The TypeScript issuer API now implements `issue`, `collectAcceptance`, and `finalize`; the recipient `accept` facade and CLI `issue`, `accept`, `collect`, and `finalize` command handlers remain Phase 3 work. `verify` and `entitlements` remain Phase 4 work. See the [CLI guide](docs/CLI.md).
+Draft validation and structural `inspect` are operational. `inspect` reads an existing deterministic-CBOR `.mjklic` file and prints untrusted claims with an explicit unverified status. The TypeScript issuer API implements `issue`, `collectAcceptance`, and `finalize`; the recipient API implements `accept` using an independently configured IssuerTrustProvider and local Majik Signature adapter. CLI `issue`, `accept`, `collect`, and `finalize` command handlers remain Phase 3 work. `verify` and `entitlements` remain Phase 4 work. See the [CLI guide](docs/CLI.md).
 
 No CI workflow is added by this phase.

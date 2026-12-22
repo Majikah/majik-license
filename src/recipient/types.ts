@@ -4,6 +4,8 @@ import type { MajikKeyProvider } from "../adapters/majik-key/types.js";
 
 export interface RecipientAcceptOptions {
   readonly subjectId: SubjectId;
+  /** Application identifier; the issuer-signed audience must include this exact value. */
+  readonly audience: string;
   readonly keyProvider: MajikKeyProvider;
   readonly acceptedAt?: string;
 }

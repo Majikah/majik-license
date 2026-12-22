@@ -16,8 +16,13 @@ export class MajikLicenseRecipient {
     if (pending.payload.acceptancePolicy.mode === "none") {
       throw new MajikLicenseAuthorizationError("This license does not request recipient acceptance");
     }
-    if (!options?.subjectId || !options.keyProvider) {
+    if (!options?.subjectId || !options.keyProvider ||
+        typeof options.audience !== "string" || options.audience.length === 0 ||
+        options.audience.trim() !== options.audience) {
       throw new MajikLicenseAuthorizationError("Recipient acceptance requires an authenticated subject context and local key provider");
+    }
+    if (!pending.payload.audience.includes(options.audience)) {
+      throw new MajikLicenseAuthorizationError("The license is not issued for the requested application audience");
     }
     const subject = pending.payload.subjects.find((candidate) => candidate.subjectId === options.subjectId);
     if (!subject || !subject.acceptanceKeyBindingFingerprint) {

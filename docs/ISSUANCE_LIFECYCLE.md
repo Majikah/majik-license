@@ -1,6 +1,6 @@
 # MajikLicense Issuance and Recipient-Acceptance Lifecycle
 
-This document defines the expected end-to-end usage and lifecycle for issuing a .mjklic document, collecting recipient acceptance, provisioning a recipient key where explicitly requested, and returning a finalized license. The Phase 3 implementation includes concrete issuer-side V1 `issue()`, `collectAcceptance()`, `finalize()`, and restricted generated-recipient-key orchestration. Recipient-side `accept()`, independent issuer-trust resolution, concrete key-generation provider/delivery, activation receipt verification, and lifecycle CLI handlers remain separate work; examples below distinguish implemented issuer APIs from intended recipient integration.
+This document defines the expected end-to-end usage and lifecycle for issuing a .mjklic document, collecting recipient acceptance, provisioning a recipient key where explicitly requested, and returning a finalized license. The Phase 3 implementation includes concrete issuer-side V1 `issue()`, `collectAcceptance()`, `finalize()`, restricted generated-recipient-key orchestration, and recipient-side `accept()` through an injected independent IssuerTrustProvider. A concrete application trust store, key-generation provider/delivery, activation receipt verification, and lifecycle CLI handlers remain separate work.
 
 ## 1. Lifecycle at a glance
 
@@ -122,7 +122,7 @@ Recipient acceptance is an agreement proof. It is distinct from enrollment proof
 
 ## 6. SDK API and implementation status
 
-The lifecycle requirements below are normative. The issuer-side TypeScript methods described in §6.1 and §6.3 are implemented by `MajikLicenseIssuerV1Service`; the recipient `accept()` facade and trust resolution shown in §6.2 remain a follow-up integration slice.
+The lifecycle requirements below are normative. The issuer-side TypeScript methods are implemented by MajikLicenseIssuerV1Service; recipient-side acceptance is implemented by MajikLicenseRecipientV1Service using an application-supplied independent trust provider.
 
 ### 6.1 Publisher / issuer
 
@@ -192,16 +192,28 @@ The issuer key and its private material remain on trusted publisher infrastructu
 
 ### 6.2 Recipient application
 
-~~~typescript
-const pending = MajikLicenseFactory.parse(pendingBytes, { format: "mjklic" });
+The recipient application authenticates its user through its own identity system, confirms the application identifier it is running, and resolves the user's locally held Majik Key. The same local key must be available to the key-binding provider and the recipient-bound Majik Signature adapter.
 
-const recipient = new MajikLicenseRecipient({
-  trustedIssuers: [publisherTrustedIssuer],
-  audience: "com.publisher.desktop",
+~~~typescript
+const recipientCrypto = new MajikSignatureV2Adapter({
+  signingKey: recipientMajikKey,
+  cbor,
 });
 
+// The trust provider reads an application-managed trust store. It must not
+// derive trusted keys from the untrusted license document.
+const recipientService = new MajikLicenseRecipientV1Service({
+  factory,
+  cbor,
+  signatureAdapter: recipientCrypto,
+  issuerTrustProvider,
+});
+const recipient = new MajikLicenseRecipient(recipientService);
+
+const pending = factory.parseCBOR(pendingBytes);
 const acceptedPending = await recipient.accept(pending, {
-  subjectId: "account_123",
+  subjectId: authenticatedSubjectId,
+  audience: "com.publisher.desktop",
   keyProvider: localMajikKeyProvider,
 });
 
@@ -209,7 +221,15 @@ const responseBytes = acceptedPending.toBytes();
 // Return responseBytes to the publisher. Never send a private key or seed.
 ~~~
 
-Before signing, accept() verifies the issuer authorization against independently configured trust, checks the audience and subject derived from the recipient application's authenticated account context, checks the selected acceptance binding and complete algorithm key set, and refuses sealed, expired, malformed, or unauthorized pending documents. Supplying a subject ID does not itself authenticate a real-world identity; the publisher's account system remains responsible for that association. It requests signing through a local key handle/provider and returns a new immutable document.
+The audience option is required and must exactly match one audience in the issuer-signed payload. The subjectId must come from the application's authenticated account context; it is not proof of legal identity by itself. keyProvider must resolve exactly one public binding for the subject's issuer-designated acceptance fingerprint. signatureAdapter must be backed by the same local Majik Key identity; the service verifies the appended signer ID and cryptographic record, so a mismatched adapter fails closed.
+
+Before signing, the service resolves the issuer's (issuerId, keyId) through the independently configured IssuerTrustProvider. The returned trusted descriptor must match the payload identity, be active, and be valid at issuance and acceptance time. The service verifies the issuer's canonical-payload signature, exact signer allowlist and selected algorithms, plus every earlier recipient acceptance statement in the pending envelope. It refuses a changed payload, wrong application audience, unknown/retired/revoked issuer key, expired or not-yet-valid license, sealed envelope, duplicate subject acceptance, or mismatched local key binding. It then signs the purpose-specific acceptance statement using the local Majik Signature adapter and returns a new immutable pending document.
+
+This service consumes the IssuerTrustProvider contract; the application owns the actual trust store, trust distribution, issuer key rotation/delegation and account authentication. The current recipient service requires status: active for new acceptances. Parsing a pending file alone never establishes authenticity or trust.
+
+acceptedAt defaults to the current UTC time. A caller-supplied value must be canonical, not in the future, and inside the license validity window; it is signed into the acceptance statement and is therefore an assertion by the recipient application, not an independent trusted timestamp.
+
+accept() checks the expected audience and subject binding but does not replace the complete Phase 4 verifier. It does not establish finalization, activation, revocation, or entitlement usability.
 
 ### 6.3 Issuer collects the response and finalizes
 
