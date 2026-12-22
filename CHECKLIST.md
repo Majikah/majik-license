@@ -2,6 +2,21 @@
 
 Use this checklist to track work across the design, implementation, hardening, and release phases. Checked items record reviewed baseline decisions; unchecked items remain open or are gated by a later roadmap phase.
 
+## Cross-cutting — Repository-wide SDK TypeScript type-safety audit
+
+Tracked in [Issue #23](https://github.com/Majikah/majik-license/issues/23). This is a separate, manually validated workstream; keep runtime validation at every untrusted-data boundary.
+
+- [x] Enumerate the 103 current TypeScript source files under `src/`.
+- [x] Record the initial lexical findings and remediation order in `docs/TYPE_SAFETY_AUDIT.md`.
+- [ ] Complete an AST/compiler-backed inventory, including inferred `any`, assertions, index signatures, and non-null assertions.
+- [ ] Strengthen validation-to-domain conversion without removing runtime validation or replacing `unknown` with `any`.
+- [ ] Tighten protocol/serialization and third-party cryptographic adapter boundaries.
+- [ ] Tighten issuer, recipient, activation, verifier, CLI, and public provider contracts.
+- [ ] Add/extend type-contract tests and document justified residual exceptions.
+- [ ] Record manual typecheck, test, and build results when the audit is complete.
+
+**Baseline boundary:** the initial inventory is not a remediation pass or a claim that the entire SDK is already fully type-safe. Do not add CI or GitHub Actions as part of this workstream.
+
 ## Phase 0 — Repository and design foundation
 
 - [x] Confirm provider-neutral scope and public terminology.

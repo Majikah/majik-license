@@ -1,0 +1,99 @@
+# MajikLicense TypeScript Type-Safety Audit — Baseline
+
+**Status:** Initial repository inventory only. No production source types were changed in this baseline batch.  
+**Tracking:** [Issue #23](https://github.com/Majikah/majik-license/issues/23).  
+**Baseline:** `main` at `9eab77b898a65331996f0476fbfebed63929ba5a132183c5c54e1dd8e3c97388` (after Phase 6 PR #29 was merged).
+
+## 1. Scope and method
+
+The initial inventory enumerated **103 TypeScript source files** under `src/`, across the activation, adapter, CLI, core, device, factory, format, issuer, protocol, provisioning, recipient, revocation, runtime, serialization, and verifier modules.
+
+The first pass was a source-text scan for:
+
+- Explicit `any` and `unknown` type markers.
+- Broad `Record<string, unknown>` / `Record<string, any>` usage.
+- `as unknown as` double assertions.
+- Other `as Type` assertions.
+- Non-null assertions.
+- Obvious source-level suppression directives.
+
+Representative high-risk sites were then read in context to distinguish conversion shortcuts from intentional trust-boundary validation.
+
+**Limitations:** this is a lexical baseline, not a TypeScript compiler-API/AST report. It does not prove the absence of inferred `any`, evaluate all generic instantiations, or establish whether each assertion is actually unsafe. Counts below are pattern hits from the initial scan and are starting points for manual review, not defects by definition. A later batch should add a compiler/AST-backed inventory where it materially improves precision.
+
+## 2. Baseline findings
+
+### Compiler configuration
+
+- `strict: true` is enabled in `tsconfig.json`; build and test configurations extend it.
+- `skipLibCheck: true` is enabled.
+- No dedicated type-lint or compiler-API audit command is currently part of the package scripts.
+- `test/type-contracts.test.ts` already provides eight public API/type-contract test cases covering root exports, lifecycle method returns, activation policy separation, generated-key provisioning, CLI validation summaries, activation receipts, callback preservation, and acceptance-policy discrimination.
+
+The initial source scan did not identify a direct `any` annotation. Because the scan is not AST-backed, this is a preliminary finding rather than a final acceptance claim. The existing strict compiler mode should continue to guard implicit-any regressions.
+
+### `unknown` usage
+
+`unknown` is present in several important and generally appropriate boundaries:
+
+- Untrusted JSON/CBOR and document inputs: `src/serialization/json/strict-json-codec.ts`, `src/core/cbor/cbor-x-codec.ts`, `src/core/model/majik-license-draft.ts`, and `src/factory/majik-license-factory.ts`.
+- Runtime validators and wire parsers: `src/core/validation/guards.ts`, `src/core/validation/payload-validator.ts`, `src/core/validation/document-validator.ts`, and `src/protocol/v1/*`.
+- Dynamic host/provider loading: `src/cli.ts` and `src/cli-core/lifecycle.ts`.
+- Error causes and catch boundaries: `src/core/errors/base.ts` and CLI error normalization.
+- Generic callback preservation: `src/runtime/types.ts` and `src/runtime/majik-license-runtime.ts`.
+
+These usages must not be mechanically replaced with `any` or prematurely narrowed types. The target is a deliberate conversion from untrusted `unknown` to a validated domain type, with runtime checks retained.
+
+### Double assertions
+
+The initial scan identified **38 source lines containing `as unknown as` across 11 modules**. The main clusters are:
+
+| Area | Representative locations | Audit focus |
+|---|---|---|
+| Majik Signature V2 adapter | `src/adapters/majik-signature/majik-signature-v2-adapter.ts:393,475,630,647,693` | Model the external SDK's `toJSON()` result and the MJKLIC envelope/Cbor conversion as explicit adapter boundaries. |
+| Signature CBOR wire codec | `src/adapters/majik-signature/v2-cbor-wire-codec.ts:75,93,106` | Validate and map external CBOR objects into precise local wire types. |
+| V1 document and payload wire mapping | `src/protocol/v1/wire.ts:35,50,88,105`; `src/protocol/v1/payload-wire.ts:68,102` | Construct `CborValue` and document/payload types through typed recursive mappers rather than asserting compatibility. |
+| Payload/document validation | `src/core/validation/payload-validator.ts:37,102`; `src/core/validation/document-validator.ts:131,172` | Preserve shape checks while returning explicitly constructed validated domain values. |
+| Lifecycle services | `src/issuer/majik-license-issuer-v1-service.ts`, `src/recipient/majik-license-recipient-v1-service.ts`, `src/verifier/majik-license-verifier-v1-service.ts` | Separate third-party envelope conversion from local domain and canonical-statement representations. |
+| Activation receipt parsing | `src/protocol/v1/activation-receipt.ts:68`; related verifier parsing in `src/activation/activation-receipt-verifier-v1.ts` | Give receipt statements and CBOR conversion an explicit, validated mapping. |
+
+The exact line references may move as the audit proceeds. A double assertion is a review signal, not proof of a bug: a justified third-party boundary may retain a narrow, documented assertion after its input and output contracts are verified.
+
+### Other assertion and narrowing hotspots
+
+- `src/core/validation/payload-validator.ts:18-155` validates untrusted records and then uses direct assertions for entitlement, subject, acceptance, activation, proof-policy, and timestamp fields. Prefer typed parser helpers or assertion functions that narrow the specific validated shape.
+- `src/activation/activation-receipt-verifier-v1.ts:120-231` validates receipt fields and then repeats many string assertions while constructing the final statement. A typed field parser can make the validation-to-domain transition clearer.
+- `src/cli.ts:27-81` dynamically imports a host module, reads its exports as records, and narrows command handlers. Keep this as an untrusted plugin boundary, but strengthen the function-signature checks and isolate any unavoidable module-shape assertion.
+- `src/core/limits.ts:44-53` uses casts around number and key narrowing after runtime checks. Review whether a generic key/value helper can preserve the relation without repeated assertions.
+- Non-null assertions occur in array/index paths such as `src/core/cbor/strict-preflight.ts`, issuer/recipient services, and the verifier. Some follow preceding cardinality checks; review each for a local invariant or replace it with an explicit guard so the proof is visible to the type checker.
+- Dynamic `Record<string, unknown>` values are used in parsing, normalization, and comparison helpers. Keep them at dynamic object boundaries and avoid allowing them to leak into domain services.
+
+## 3. Priority map for remediation PRs
+
+1. **Validated domain construction:** strengthen shared guards and the payload/document/activation validators. This is the foundation because later services depend on the domain values produced here.
+2. **Serialization and protocol wire types:** replace avoidable casts in JSON/CBOR codecs and V1 wire mappers with typed recursive conversion helpers. Runtime rejection of malformed or unsupported values must remain unchanged.
+3. **Cryptographic adapter boundaries:** define narrow, explicit local representations for Majik Signature V2 `toJSON()`, signatures, signer descriptors, and envelope wire data. Any third-party assertion that remains must be localized and documented.
+4. **Issuer, recipient, activation, and verifier services:** consume the stronger types from the previous batches and remove repeated casts/non-null assertions where the invariant can be represented directly.
+5. **CLI/provider and public contracts:** tighten dynamic handler loading, provider input/output types, public facade generics, and CLI results. Extend compile-time type-contract tests for supported and rejected API combinations.
+6. **Audit closure:** rerun the full source inventory, document justified residual `unknown`/assertions, and record maintainer-run typecheck, test, and build results.
+
+## 4. Non-goals and security constraints
+
+- Do not replace `unknown` with `any` to make code compile.
+- Do not remove runtime validation for JSON, CBOR, filesystem, CLI, network, or provider data.
+- Do not cast untrusted input directly into domain types.
+- Do not change protocol bytes, serialization behavior, cryptographic policy, or public runtime semantics as a side effect of type cleanup.
+- Keep any unavoidable third-party casts isolated in a small adapter and explain why their types cannot be expressed directly.
+- Do not add CI/GitHub Actions as part of Issue #23. Validation remains manual as requested.
+- Do not describe an inventory pass as completion of the repository-wide audit.
+
+## 5. Baseline exit criteria
+
+- [x] Enumerate the complete current `src/**/*.ts` source-file set (103 files).
+- [x] Record the initial lexical findings and high-priority module clusters.
+- [x] Separate legitimate untrusted-boundary `unknown` usage from candidate narrowing/conversion improvements.
+- [ ] Complete AST/compiler-backed inventory of explicit and inferred `any`, assertions, index signatures, and non-null assertions.
+- [ ] Complete the remediation batches and add targeted type-contract/runtime regression coverage.
+- [ ] Document justified residual exceptions and maintainer-run validation results.
+
+This document records the starting point for the audit. It is not a claim that the SDK is already fully type-safe or that every pattern listed should be removed.
