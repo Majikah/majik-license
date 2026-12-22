@@ -43,12 +43,29 @@ export interface MajikSignatureSealResult {
   readonly sealedBy: string;
 }
 
+
+/** Verify a detached V2 record, such as the issuer's finalization attestation. */
+export interface MajikSignatureDetachedVerifyRequest {
+  readonly record: JsonObject;
+  readonly payload: Uint8Array;
+  readonly domain: string;
+  readonly requiredAlgorithms: readonly string[];
+  readonly expectedSigner: SignerDescriptor;
+  readonly allowExperimental?: boolean;
+  readonly expectedTimestamp: string;
+  /** Compared exactly, including undefined, with the record's validUntil. */
+  readonly expectedValidUntil?: string;
+  readonly now?: string;
+}
+
 export interface MajikSignatureAdapter {
   resolveAlgorithms(request: ResolveSignatureAlgorithmsRequest): ResolvedSignatureAlgorithms;
   sign(request: MajikSignatureSignRequest): Promise<MajikSignatureEnvelopeV2Data>;
   appendSignature(envelope: MajikSignatureEnvelopeV2Data, request: MajikSignatureSignRequest): Promise<MajikSignatureEnvelopeV2Data>;
   /** Verify one role-specific record; issuer and recipient records use distinct canonical inputs. */
   verify(request: MajikSignatureVerifyRequest): Promise<boolean>;
+  /** Verify a separate signed record that is not embedded in the envelope. */
+  verifyDetached?(request: MajikSignatureDetachedVerifyRequest): Promise<boolean>;
   seal(envelope: MajikSignatureEnvelopeV2Data, signerId: string): Promise<MajikSignatureSealResult>;
   verifySeal(envelope: MajikSignatureEnvelopeV2Data): Promise<boolean>;
   signFinalization(
