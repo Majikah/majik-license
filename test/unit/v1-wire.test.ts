@@ -60,15 +60,10 @@ function createSignatureRecord() {
 }
 
 function createDocumentWithFinalization() {
-  const record = createSignatureRecord();
   const signerId = bytesToBase64(new Uint8Array(32).fill(9));
   const publicKey = bytesToBase64(new Uint8Array(32).fill(7));
-  const envelope = MajikSignatureEnvelopeV2.fromJSON({
-    version: 2,
-    alg: ["classic:ed25519"],
-    policy: {
-      version: 1,
-      issuerSignerId: signerId,
+  const unsignedEnvelope = MajikSignatureEnvelopeV2.empty().withPolicy(
+    {
       signers: {
         mode: "allowlist",
         allowedSigners: [{
@@ -81,6 +76,16 @@ function createDocumentWithFinalization() {
         allowedAlgorithms: ["classic:ed25519"],
       },
     },
+    signerId,
+  );
+  const policyHash = unsignedEnvelope.createPolicyHash(["classic:ed25519"]).toJSON();
+  const record = MajikSignatureRecordV2.fromJSON({
+    ...createSignatureRecord(),
+    policyHash,
+  }).toJSON();
+  const envelope = MajikSignatureEnvelopeV2.fromJSON({
+    ...unsignedEnvelope.toJSON(),
+    alg: ["classic:ed25519"],
     signatures: [record],
     seal: {
       hash: { alg: "hash:sha-256", hash: repeatedHex(6, 32) },

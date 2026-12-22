@@ -72,7 +72,7 @@ export class MajikSignatureV2CborWireCodec {
     // record representation it expects after MJKLIC has validated the raw map.
     try {
       const bytes = encodeMajikSignatureCBOR(input);
-      return MajikSignatureEnvelopeV2.fromCBOR(bytes).toJSON() as MajikSignatureEnvelopeV2Data;
+      return MajikSignatureEnvelopeV2.fromCBOR(bytes).toJSON() as unknown as MajikSignatureEnvelopeV2Data;
     } catch (error) {
       throw new MajikLicenseParseError("Invalid Majik Signature V2 envelope in MJKLIC CBOR data", { cause: error });
     }

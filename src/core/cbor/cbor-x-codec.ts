@@ -35,6 +35,9 @@ const encoderOptions = {
 
 const decoderOptions = {
   useRecords: false,
+  // Strict preflight bounds int64 values to JS safe integers.
+  // Decode validated int64 values as numbers to preserve the public data model.
+  int64AsNumber: true,
   mapsAsObjects: false,
   useTag259ForMaps: false,
   structuredClone: false,
@@ -44,7 +47,7 @@ const decoderOptions = {
 } as const;
 
 function effectiveLimits(configured: LicenseLimits, requested: LicenseLimits): LicenseLimits {
-  const result: Partial<LicenseLimits> = {};
+  const result: { -readonly [K in keyof LicenseLimits]?: LicenseLimits[K] } = {};
   for (const key of Object.keys(configured) as Array<keyof LicenseLimits>) {
     result[key] = Math.min(configured[key], requested[key]);
   }
@@ -106,6 +109,16 @@ function ownDataEntries(value: object, field: string): Array<[string, unknown]> 
   return entries;
 }
 
+type CborEncoderValue =
+  | null
+  | boolean
+  | number
+  | bigint
+  | string
+  | Uint8Array
+  | CborEncoderValue[]
+  | Map<string, CborEncoderValue>;
+
 function normalizeForEncoding(
   value: unknown,
   limits: LicenseLimits,
@@ -113,7 +126,7 @@ function normalizeForEncoding(
   ancestors = new WeakSet<object>(),
   depth = 0,
   budget = { nodes: 0 },
-): CborValue {
+): CborEncoderValue {
   if (depth > limits.maxNestingDepth) {
     throw new MajikLicenseLimitError(`${path} exceeds the maximum nesting depth`);
   }
@@ -134,7 +147,13 @@ function normalizeForEncoding(
     if (!Number.isSafeInteger(value)) {
       throw new MajikLicenseInputError(`${path} must be a finite safe integer; floating-point values are not supported`);
     }
-    return Object.is(value, -0) ? 0 : value;
+    const normalized = Object.is(value, -0) ? 0 : value;
+    // cbor-x encodes Number integers outside its 32-bit fast path as float64.
+    // Convert those safe integers to BigInt so it emits native CBOR uint64/int64
+    // items (without bignum tags); the decoder converts validated int64 back.
+    return normalized > 0xffff_ffff || normalized < -0x1_0000_0000
+      ? BigInt(normalized)
+      : normalized;
   }
   if (typeof value !== "object" || value === null) {
     throw new MajikLicenseInputError(`${path} contains a value not supported by MJKLIC CBOR`);
@@ -166,7 +185,7 @@ function normalizeForEncoding(
           throw new MajikLicenseInputError(`${path} must contain enumerable data entries only`);
         }
       }
-      const result: CborValue[] = [];
+      const result: CborEncoderValue[] = [];
       for (let index = 0; index < value.length; index += 1) {
         if (!Object.hasOwn(value, index)) {
           throw new MajikLicenseInputError(`${path} must not be a sparse array`);
@@ -189,7 +208,7 @@ function normalizeForEncoding(
       throw new MajikLicenseLimitError(`${path} has too many map entries`);
     }
     entries.sort((left, right) => compareDeterministicTextKeys(left[0], right[0]));
-    const result = new Map<string, CborValue>();
+    const result = new Map<string, CborEncoderValue>();
     for (const [key, item] of entries) {
       assertWellFormedUnicode(key, `${path} map key`);
       if (new TextEncoder().encode(key).byteLength > limits.maxMetadataStringBytes) {
@@ -306,7 +325,9 @@ export class CborXDeterministicCodec implements DeterministicCborCodec {
     }
     // Validate the actual bytes emitted by cbor-x; never trust encoder defaults.
     assertDeterministicCbor(bytes, this.#limits);
-    return bytes.slice();
+    // cbor-x returns a Node Buffer in Node.js. Normalize to a plain Uint8Array
+    // so callers receive the same byte-array contract in every runtime.
+    return Uint8Array.from(bytes);
   }
 
   decode(bytes: Uint8Array, options: CborDecodeOptions): unknown {

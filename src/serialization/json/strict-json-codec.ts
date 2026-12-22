@@ -20,7 +20,7 @@ function assertWellFormedUnicode(value: string, field: string): void {
 }
 
 function effectiveLimits(configured: LicenseLimits, requested: LicenseLimits): LicenseLimits {
-  const result: Partial<LicenseLimits> = {};
+  const result: { -readonly [K in keyof LicenseLimits]?: LicenseLimits[K] } = {};
   for (const key of Object.keys(configured) as Array<keyof LicenseLimits>) {
     result[key] = Math.min(configured[key], requested[key]);
   }
@@ -37,9 +37,10 @@ function assertNormalizedJsonUnicode(value: JsonValue, field = "value"): void {
     value.forEach((item, index) => assertNormalizedJsonUnicode(item, `${field}[${index}]`));
     return;
   }
-  for (const key of Object.keys(value)) {
+  const objectValue = value as { readonly [key: string]: JsonValue };
+  for (const key of Object.keys(objectValue)) {
     assertWellFormedUnicode(key, `${field} key`);
-    assertNormalizedJsonUnicode(value[key]!, `${field}.${key}`);
+    assertNormalizedJsonUnicode(objectValue[key]!, `${field}.${key}`);
   }
 }
 
@@ -163,7 +164,7 @@ class StrictJsonParser {
     assertWellFormedUnicode(decoded, field);
     const byteLength = new TextEncoder().encode(decoded).byteLength;
     if (byteLength > this.#limits.maxMetadataStringBytes) {
-      throw new MajikLicenseLimitError(`${field} exceeds the configured UTF-8 byte limit`, {
+      throw new MajikLicenseLimitError(`${field} exceeds the configured string byte limit (UTF-8)`, {
         context: { byteLength, maximum: this.#limits.maxMetadataStringBytes },
       });
     }

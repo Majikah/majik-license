@@ -85,6 +85,9 @@ describe("CborXDeterministicCodec", () => {
   it("accepts safe-integer endpoints and rejects out-of-range negative CBOR integers", () => {
     const maxPositive = codec.encode(Number.MAX_SAFE_INTEGER, MJKLIC_V1_CBOR_OPTIONS);
     const minNegative = codec.encode(Number.MIN_SAFE_INTEGER, MJKLIC_V1_CBOR_OPTIONS);
+    // These values require CBOR uint64/int64; they must not fall back to floats.
+    expect(maxPositive[0]).toBe(0x1b);
+    expect(minNegative[0]).toBe(0x3b);
     expect(codec.decode(maxPositive, decodeOptions)).toBe(Number.MAX_SAFE_INTEGER);
     expect(codec.decode(minNegative, decodeOptions)).toBe(Number.MIN_SAFE_INTEGER);
 
