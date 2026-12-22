@@ -15,6 +15,7 @@ import { MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN } from "../protocol/v1/canonical.js
 import type {
   ActivationAuthorityTrustProvider,
   ActivationStateProvider,
+  ActivationStateConsumptionResult,
   ActivationReceiptVerificationContext,
   ActivationReceiptVerificationResult,
   ActivationReceiptVerifier,
@@ -427,7 +428,7 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
       });
       if (!signatureValid) return invalid("ACTIVATION_RECEIPT_SIGNATURE_INVALID");
 
-      let stateResult;
+      let stateResult: ActivationStateConsumptionResult;
       try {
         stateResult = await this.#state.consumeChallenge({
           activationAuthority: statement.activationAuthority,
