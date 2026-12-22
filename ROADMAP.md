@@ -84,12 +84,12 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Implement CLI `issue`, `accept`, `collect`, and `finalize` by calling the same issuer/recipient facades and local Majik Key providers.
 
 - [x] Implement issuer-side `MajikLicenseIssuer.issue()`, including pending output for `all`/`threshold` and immediate finalization for `none`.
-- [ ] Implement recipient-side `MajikLicenseRecipient.accept()` with issuer-trust verification and purpose-specific acceptance statements.
+- [x] Implement recipient-side `MajikLicenseRecipient.accept()` with independent issuer-trust-provider resolution, application-audience/subject checks, full pending-envelope revalidation, and purpose-specific acceptance statements.
 - [x] Implement `MajikLicenseIssuer.collectAcceptance()` to verify and merge one new proof without replacing the current pending state.
 
 **Goal:** create issuer-authenticated license grants using Majik cryptographic adapters.
 
-**Implementation status:** First-party crypto adapters and the concrete issuer-side V1 `issue`, `collectAcceptance`, `finalize`, and restricted `issueWithGeneratedRecipientKey` orchestration are implemented. Recipient-side `accept()`, independent issuer-trust resolution, concrete key-provisioning provider/delivery, and CLI lifecycle handlers remain open. Local validation is still required. See [first-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md) and [issuance lifecycle](docs/ISSUANCE_LIFECYCLE.md).
+**Implementation status:** First-party crypto adapters and the concrete issuer/recipient V1 `issue`, `accept`, `collectAcceptance`, `finalize`, and restricted `issueWithGeneratedRecipientKey` orchestration are implemented. Recipient acceptance uses an injected IssuerTrustProvider; a concrete application trust store, key-provisioning provider/delivery, and CLI lifecycle handlers remain open. Local validation is still required. See [first-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md) and [issuance lifecycle](docs/ISSUANCE_LIFECYCLE.md).
 
 - [x] Implement the concrete Majik Signature V2 adapter, including issuer policy creation, role-specific record append/verify, envelope sealing, and finalization-statement signing.
 - [x] Implement the concrete Majik Key provider adapter for public subject key bindings and local raw proof signatures.
