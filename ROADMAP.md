@@ -4,11 +4,12 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 ## Cross-cutting engineering workstreams
 
-### Repository-wide TypeScript type-safety audit — planned
+### Repository-wide TypeScript type-safety audit — active
 
 Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issues/23). This audit spans the complete SDK source tree and public contracts rather than being folded into a single feature phase.
 
-- Inventory explicit and implicit `any`, unnecessary `unknown`, broad index signatures, unsafe assertions, and weakly typed inputs across `src/`.
+- [x] Enumerate the 103 current TypeScript source files under `src/` and record the initial lexical baseline in [docs/TYPE_SAFETY_AUDIT.md](docs/TYPE_SAFETY_AUDIT.md). This first pass is not AST-backed and does not close the audit.
+- [ ] Complete the AST/compiler-backed inventory of explicit/inferred `any`, unnecessary `unknown`, broad index signatures, unsafe assertions, and weakly typed inputs across `src/`.
 - Strengthen exported API inputs, options, provider/adapter contracts, callbacks, and return types with named interfaces, generics, and discriminated unions.
 - Keep runtime validation at untrusted JSON, CBOR, CLI, filesystem, and provider boundaries. Use `unknown` only where appropriate for data that must be narrowed before entering domain logic.
 - Remove avoidable `any`, double assertions, and unchecked casts; isolate and document unavoidable third-party boundary assertions.
