@@ -7,6 +7,7 @@ export * from "./entitlement.js";
 export * from "./constraints.js";
 export * from "./validity.js";
 export * from "./acceptance.js";
+export * from "./activation.js";
 export * from "./device.js";
 export * from "./revocation.js";
 export * from "./extensions.js";

@@ -31,7 +31,7 @@ The document's authenticity is established by cryptographic proofs over a canoni
 - **Audience:** product/application/service identifier for which the grant is intended.
 - **Entitlement:** a right, feature, tier, quantity, seat, or capability granted by the issuer.
 - **Constraint:** a limit or condition on use, such as time, device count, version, geography, or deployment context.
-- **Recipient acceptance:** optional, purpose-specific subject proof that accepts the exact issuer-authorized grant according to the signed policy. It is distinct from enrollment proof of possession and activation/session proof.
+- **Recipient acceptance:** optional, purpose-specific subject proof that accepts the exact issuer-authorized grant according to the signed policy. It is distinct from enrollment, activation, and ongoing session proof of possession.
 - **Trust anchor:** issuer public key or delegation root obtained independently of the untrusted license document.
 - **Canonical payload:** deterministic byte representation authenticated by license signatures.
 
@@ -199,7 +199,7 @@ Audience values identify the software product(s) or services that may consume th
 
 `subjects` must contain at least one subject and have unique, canonical `subjectId` values. The format supports one subject and multiple subjects without requiring an SDK-specific account system. Identity descriptors are provider-defined and should prefer opaque IDs or public-key fingerprints over unnecessary personal data.
 
-The spec must define whether common entitlements apply to every subject and how subject-specific overrides combine with common entitlements. Ambiguous merging is forbidden; the initial implementation should define one deterministic precedence rule or reject overlapping grants.
+License-scoped entitlements apply to every subject in the license. Subject-scoped entitlements apply only to the subject identified by the grant's scope. A subject's effective entitlement set is the additive union of all license-scoped grants and that subject's own grants. Entitlement grants are atomic values: MJKLIC V1 defines no object merge, last-write-wins, override, intersection, or quantity-combination behavior. An entitlement name MUST be unique within the license-scoped collection and within each subject-scoped collection, and MUST NOT appear in both the license scope and any subject scope. Ambiguous duplicates are rejected during draft validation. A query without a subject context returns only license-scoped grants; a query for a subject returns the license-scoped grants plus that subject's grants.
 
 
 ### 4.4 Recipient acceptance
@@ -233,16 +233,17 @@ The recipient signs with the private key corresponding to the exact issuer-autho
 
 Acceptance proofs MUST bind the license ID, payload digest, subject ID/key binding, audience, issuer context, purpose, and algorithm set. The verifier counts only valid proofs from distinct expected subjects. It MUST NOT count raw envelope signature count, an issuer record, a record with the wrong purpose, a record from an unlisted signer, or multiple records for one subject as acceptance.
 
-Acceptance establishes the subject's cryptographic agreement to the specific issuer-authenticated license grant. It does not create, expand, or authorize entitlements. Subject acceptance is distinct from enrollment proof of possession and from activation/session proof of possession.
+Acceptance establishes the subject's cryptographic agreement to the specific issuer-authenticated license grant. It does not create, expand, or authorize entitlements. Subject acceptance is distinct from enrollment proof of possession, activation proof, and ongoing session proof.
 
 ### 4.5 Subject key binding and proof of possession
 
 Subject key binding answers a different question from issuer authorization and recipient acceptance:
 
 - The issuer signature proves that an authorized issuer granted the license and authenticated the subject/key-binding claims.
-- Enrollment proof of possession establishes that the enrolling client could use the private signing key corresponding to the submitted public key at issuance time.
-- An activation/session proof establishes that the subject can currently use the corresponding private key.
-- Recipient acceptance establishes agreement/acceptance when that separate policy is enabled.
+- **Enrollment proof of possession** establishes that the enrolling client could use the private signing key corresponding to the submitted public key before the issuer binds it into the payload.
+- **Activation proof of possession** is a fresh challenge response required only when `activationPolicy.mode === "required"`; the trusted activation authority records the accepted public binding in a detached activation receipt.
+- **Session proof of possession** is a separate, repeatable challenge response controlled by `subjectProofPolicy.mode === "session"` and its `maxAgeSeconds` freshness window.
+- **Recipient acceptance** establishes agreement/acceptance when that separate `acceptancePolicy` is enabled; it is not a key-enrollment, activation, or session proof.
 
 When a publisher binds a Majik Key to a subject, the issuer MUST verify an enrollment proof before issuing a license containing that binding. The issuer (or its trusted enrollment service) MUST first authenticate the account/subject using the publisher's identity system. It then issues a fresh, cryptographically random, single-use challenge scoped to the subject/account, requested key fingerprint and key IDs, license audience, proof purpose, challenge ID, and expiry. The unlocked Majik Key signs the canonical, domain-separated challenge using the required signing-key profile. The issuer verifies every required signature component against the proposed public keys and checks the claimed Majik Key fingerprint/key-set relationship through the Majik Key adapter. Only then may it sign the subject/key association into the license payload.
 
@@ -261,7 +262,9 @@ For ongoing sessions, the runtime MAY require a new signature over a fresh chall
 
 A successful proof establishes control of the corresponding private signing key at the time of proof. It does NOT, by itself, prove a person's legal identity, exclusive ownership, account entitlement, or freedom from key-sharing/relay. The issuer's account-authentication and enrollment process supplies the identity association; the challenge proves key control.
 
-The public-key bytes MAY be embedded in the license to support offline proof verification. If they are omitted, a trusted resolver must supply them and prove that the returned key set matches the issuer-signed fingerprint/binding. Embedded public keys are public values, but their association with a subject is trusted only because the issuer signed that association.
+MJKLIC V1 MUST embed the complete public-key byte set for every subject key binding in the issuer-signed payload. A key binding with missing public-key bytes or a partial algorithm set is invalid; a trusted resolver MUST NOT be used as a substitute for omitted public bytes. The public descriptors and their fingerprint are issuer-authenticated together. At signing time the application MAY use a local key-handle/provider or a trusted key resolver to locate the corresponding private signing capability, and MAY cross-check it against the embedded fingerprint, but this external capability does not replace the public material in the document. Public key bytes are not secret and do not establish trust by themselves.
+
+Whenever `subjectProofPolicy.mode` is `enrollment` or `session`, every subject MUST contain exactly one embedded public-key binding. That binding contains the complete hybrid/classical public-key set used for the proof; multiple independent bindings are ambiguous in V1 and MUST be rejected. `none` permits zero or more subject key bindings. The special issuer-generated recipient-key issuance API is restricted to `subjectProofPolicy` omitted or `none`; it cannot imply a prior enrollment/session proof. A required activation challenge may later prove possession of that generated key and record its binding in the detached activation receipt. Acceptance-enabled licenses have the additional, stricter designated acceptance-key requirements in §4.4. When activation is required and a key is first enrolled during activation, the activation receipt may bind that activation-time public-key fingerprint without modifying the finalized license.
 
 **Majik Envelope is not required for the default proof.** A Majik Signature challenge-response is the simplest proof that the subject can access the required signing key. A separate MJKMSG encrypted challenge MAY be added by a future policy if a publisher specifically needs proof that the subject can also access ML-KEM/X25519 decryption private keys. Encrypting a nonce alone does not prove decryption to the issuer; the recipient must return a fresh authenticated response bound to that challenge, and the verifier must enforce single-use/expiry. Such a feature should remain optional and should not make MJKLIC depend on Majik Envelope by default.
 
@@ -271,7 +274,40 @@ MJKLIC V1 MUST include an explicit, issuer-signed activationPolicy in the payloa
 
 Activation policy is independent of recipient acceptance, subject key binding, session proof, and device binding. In particular, acceptancePolicy: { mode: "none" } permits issuer-only finalization without recipient co-signature, but it does not override activationPolicy: { mode: "required" }. Conversely, disabling activation does not disable a separately configured session proof or device requirement.
 
-An activation receipt MUST be a separate issuer- or delegated-activation-authority-signed artifact. It MUST bind the exact finalized license digest, license ID, issuer, subject, activation authority, recipient key fingerprint, unique activation/challenge IDs, and activation time; it MAY additionally bind a device key and an explicit receipt expiry. The verifier MUST resolve the receipt signer from independent trust or an issuer-authorized delegation. The receipt MUST NOT mutate the finalized license or be inserted into the .mjklic proof bundle.
+An activation receipt MUST be a separate issuer- or delegated-activation-authority-signed artifact. It MUST bind the exact finalized license digest, license ID, issuer, subject, activation authority, the full public SubjectKeyBinding attested during activation, its key fingerprint, exact required signature-algorithm set, unique activation/challenge IDs, and activation time; it MAY additionally bind a device key, explicit receipt expiry, seat reference, and activation scope. If the license already embeds a subject binding, the receipt binding MUST exactly match it. If no binding exists in the immutable license, the signed receipt carries the activation-time public key bytes and attests publisher-authenticated enrollment without modifying the license. The verifier MUST resolve the receipt signer from independent trust or an issuer-authorized delegation. The receipt MUST NOT mutate the finalized license or be inserted into the .mjklic proof bundle.
+
+The Phase 1 normalized receipt data model is:
+
+~~~typescript
+interface ActivationReceiptV1 {
+  format: "MJKLIC-ACTIVATION-RECEIPT";
+  version: 1;
+  statement: {
+    protocolVersion: 1;
+    payloadSchemaVersion: 1;
+    containerVersion: 1;
+    purpose: "activate-license";
+    licenseId: string;
+    finalizedLicenseDigest: LicenseDigest;
+    issuerId: string;
+    activationAuthority: { authorityId: string; keyId: string };
+    subjectId: string;
+    recipientKeyBinding: SubjectKeyBinding;
+    recipientKeyFingerprint: string;
+    requiredAlgorithms: readonly AlgorithmId[];
+    deviceKeyFingerprint?: string;
+    activationId: string;
+    challengeId: string;
+    activatedAt: string;
+    expiresAt?: string;
+    seatReference?: string;
+    activationScope?: string;
+  };
+  authoritySignature: JsonObject;
+}
+~~~
+
+The receipt type and verifier port are Phase 1 contracts. Canonical signing bytes/domain separation, the exact Majik Signature record mapping, trust/delegation resolution, replay persistence, and activation-service behavior remain Phase 4/5 implementation gates.
 
 A required activation MUST be verified before the runtime grants entitlements. A locally toggled status, an unsigned receipt, or a recipient self-signature without issuer-authorized activation is not sufficient. When activation mode is none and the issuer also configures no subject/session/device proof, the license has bearer semantics: possession of a copy may be sufficient for use. A public-key descriptor alone does not prevent copying or transfer. Online activation authorities MUST enforce replay, seat, device-count, transfer, and reactivation rules with server-side state. Offline activation can use a pre-issued signed artifact, but cannot promise global one-time use or current seat/revocation status without trusted online state.
 
@@ -517,6 +553,7 @@ Verification should produce a structured result with separate outcomes for:
 - Entitlement and constraint evaluation.
 - Time validity.
 - Device proof, when required.
+- Activation policy and detached activation receipt verification, when activation is required.
 - Revocation evidence and freshness, when configured.
 
 Proposed convenience methods:
@@ -525,7 +562,18 @@ Proposed convenience methods:
     const valid = await verifier.verify(input); // Promise<boolean>
     await verifier.verifyOrThrow(input);         // Promise<void>
 
-Ordinary invalidity should be represented by a result in the detailed API. verifyOrThrow should throw a typed MajikLicenseVerificationError with a stable code. Unexpected programmer/runtime errors should not be silently converted into false. The application-side MajikLicenseRuntime should expose the same verification naming and delegate to this verifier rather than duplicating its logic.
+Ordinary invalidity should be represented by a result in the detailed API. The Phase 1 result contract separates document verification from activation and entitlement usability:
+
+~~~typescript
+interface VerificationResult {
+  valid: boolean;
+  finalized: boolean;
+  activationStatus: "not-required" | "required" | "activated" | "invalid";
+  usable: boolean;
+}
+~~~
+
+A finalized license with activation mode required but no receipt may be cryptographically valid while its activationStatus is required and usable is false. A supplied invalid receipt produces activationStatus invalid and usable false. With activation mode none, activationStatus is not-required. verify() returns the document-validity boolean, not entitlement usability. Runtime entitlement helpers and protect() MUST require usable === true. verifyOrThrow MUST throw a typed MajikLicenseVerificationError when document verification is invalid; activation-pending is a separate authorization/usability outcome, not a malformed or unauthenticated license. Unexpected programmer/runtime errors should not be silently converted into false. The application-side MajikLicenseRuntime should expose the same verification naming and delegate to this verifier rather than duplicating its logic.
 
 ## 11. Bounded input and parser hardening
 
@@ -589,7 +637,7 @@ Before the specification is stable, publish vectors for:
 - Minimal one-subject license.
 - Version dispatch for every supported protocol/schema/container combination, including unknown-version and no-fallback failures.
 - License-file scans proving that no private/secret key material or secret-bearing fields are serialized.
-- Subject key enrollment proof, activation/session proof, wrong-key, partial-hybrid-proof, expiry, context mismatch, and replay cases.
+- Subject-key enrollment proof, activation receipt, ongoing session proof, wrong-key, partial-hybrid-proof, expiry, context mismatch, and replay cases.
 - Multi-subject license.
 - Recipient acceptance `none`, `all`, and threshold policies.
 - Activation policy `none` and `required`, including receipt-required gating and activation-bypass attempts.
@@ -610,19 +658,19 @@ The following questions were reviewed during Phase 0 and assigned to later roadm
 | Open decision | Roadmap gate | Phase 0 disposition |
 |---|---|---|
 | Concrete V1 CBOR codec configuration, signature-envelope byte-string mapping, strict JSON duplicate-key parser implementation, and independent conformance vectors | Phase 2 | The profile is selected in §8: RFC 8949 core deterministic, one top-level item, no external framing, text map keys, no tags/indefinite lengths, and strict duplicate/trailing-data rejection. Implementation proof is deferred. |
-| Final issuer algorithm-selection option, experimental opt-in API, and dependency capability snapshot/pin | Phase 1, implemented in Phase 3 | The exact algorithm policy is agreed; public option and dependency pin are deferred. |
+| Dynamic issuer algorithm-resolution registry integration, experimental opt-in enforcement, and dependency capability snapshot/pin | Phase 3 | Phase 1 defines `IssueOptions.signaturePolicy` with optional `algorithms` and `allowExperimental`; registry resolution, experimental-marker enforcement, and dependency pinning are implemented with the cryptographic adapter. |
 | Exact MJKLIC dispatch fields and wire representation | Phase 2 | Independent version dimensions and fail-closed behavior are agreed; bytes/layout are deferred. |
-| Final subject-key binding fields, embedded-key versus resolver policy, and enrollment attestation | Phase 1 and Phase 2 | Trust boundary is agreed; schema and wire mapping are deferred. |
-| Required enrollment/activation proof frequency and any optional ML-KEM/X25519 decryption-key proof | Phase 1 and Phase 5 | Signing-key proof model is agreed; deployment-specific frequency and optional KEM flow are deferred. |
+| Exact CBOR public-key byte-string mapping and enrollment-attestation cryptographic profile | Phase 2 and Phase 4 | Phase 1 fixes the normalized V1 public-key binding fields: every declared binding embeds complete public-key bytes, and enrollment/session proof modes require exactly one binding per subject. Resolver-only substitution is not permitted. Wire mapping and cryptographic enrollment proof are deferred. |
+| Subject enrollment/session proof challenge canonicalization, runtime verification and any optional ML-KEM/X25519 decryption-key proof | Phase 4 and Phase 5 | Phase 1 fixes `none` / `enrollment` / `session` policy modes and requires exactly one embedded public binding for enrollment/session; challenge canonical bytes, live proof verification/frequency, and optional KEM proof remain deferred. |
 | Mapping of the proof bundle and finalization attestation to Majik Signature V2 JSON/CBOR types | Phase 2 | Proof semantics are agreed; serialization mapping is deferred. |
 | Issuer key delegation and rotation format | Phase 3 | Independent issuer trust and key identifiers are agreed; delegation format is deferred. |
-| Subject entitlement inheritance, overrides, and conflict-resolution rules | Phase 1 | Common-versus-subject scope is identified; deterministic resolver is deferred. |
-| Activation receipt schema, trusted activation-authority delegation, and strict activation enforcement | Phase 4 and Phase 5 | The none/required policy semantics are agreed in §4.6; receipt wire mapping and service integration remain deferred. |
+| Subject entitlement inheritance, overrides, and conflict-resolution rules | Phase 1 | Resolved: license grants apply to all subjects; subject grants apply only to their subject; effective grants are additive; duplicate names across scopes are rejected; no overrides or deep merges. |
+| Activation receipt canonical signing input/profile, trusted activation-authority delegation, and strict activation enforcement | Phase 4 and Phase 5 | The detached receipt data model, verifier port, and result lifecycle states are scaffolded in Phase 1; canonical bytes, signature/trust verification, replay state, and service integration remain deferred. |
 | Device registration, device proof, and activation challenge format | Phase 5 | Device binding remains optional and separate; protocol is deferred. |
 | Revocation status/list format and freshness semantics | Phase 4 | Revocation is a verifier policy input; wire/service format is deferred. |
 | Optional external anchoring of finalization evidence | Phase 8 or deployment-specific | Not required by the core V1 baseline. |
 | Stable media type registration and ownership process | Phase 7 | Proposed media type remains provisional. |
-| Supported runtime matrix and dependency compatibility targets | Phase 1 | Requires dependency/runtime capability review; not guessed in Phase 0. |
+| Initial CLI/runtime baseline | Phase 1 | Resolved: package requires Node.js `>=22.12.0`; broader multi-runtime compatibility and dependency support matrix remain a Phase 7 release decision. |
 
 The pending/ready/finalized lifecycle, issuer-only finalization, and post-issuance recipient-response collection are specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md). Their public TypeScript facades and dependency-injected ports are scaffolded in Phase 1; concrete cryptographic orchestration remains Phase 3.
 

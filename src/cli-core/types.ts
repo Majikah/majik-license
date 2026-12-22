@@ -67,4 +67,5 @@ export interface DraftValidationSummary {
   readonly audienceCount: number;
   readonly subjectCount: number;
   readonly acceptanceMode: MajikLicenseDraft["payload"]["acceptancePolicy"]["mode"];
+  readonly activationMode: MajikLicenseDraft["payload"]["activationPolicy"]["mode"];
 }

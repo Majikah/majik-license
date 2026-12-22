@@ -1,6 +1,6 @@
 # Activation and Recipient Key Provisioning
 
-**Status:** Architecture decision for the MJKLIC V1 design draft. Policy semantics are agreed; public types, activation receipts, provider operations, and runtime enforcement remain implementation work.
+**Status:** Phase 1 scaffolds the required activation-policy payload/type/validator; detached `ActivationReceiptV1` and `ActivationReceiptVerifier` contracts; `ActivationStatus` and verified-versus-usable result fields; runtime entitlement gating; and the dedicated recipient-key provisioning provider/issuer/result contracts. Concrete receipt signature/trust verification, activation service integration, concrete key generation, cryptographic issuance orchestration, and end-to-end activation remain later-phase implementation work.
 
 This document supplements the [MJKLIC specification](../MJKLIC_SPEC.md), [issuance lifecycle](ISSUANCE_LIFECYCLE.md), and [threat model](THREAT_MODEL.md).
 
@@ -62,13 +62,13 @@ The activation requirement is not represented by a mutable boolean or status fie
 
 When activation is required, the activation authority issues a separate, signed activation receipt after authenticating the subject and verifying the required proof of possession.
 
-The receipt is not embedded in the .mjklic document and does not modify or reopen the finalized license. Its canonical statement should bind at least:
+The receipt is not embedded in the .mjklic document and does not modify or reopen the finalized license. It carries the complete public SubjectKeyBinding attested by the activation authority. If the license already contains an issuer-authenticated key binding, the receipt binding must match it exactly. If no key was bound at issuance, the signed receipt carries the newly enrolled public key bytes so verifiers can use that authenticated binding without changing the finalized document. Its canonical statement should bind at least:
 
 - MJKLIC activation-receipt format/version and a domain-separated purpose.
 - License ID and digest of the exact finalized license document.
 - Issuer ID and the activation authority ID/key ID.
 - Subject ID.
-- Recipient public-key fingerprint used for activation.
+- Complete recipient public SubjectKeyBinding (key IDs, algorithms, encodings, and public-key bytes), plus its fingerprint.
 - Optional device public-key fingerprint when device activation is required.
 - Unique activation ID and challenge ID.
 - Activation timestamp and optional receipt/lease expiry.
@@ -76,11 +76,76 @@ The receipt is not embedded in the .mjklic document and does not modify or reope
 
 The activation authority must authenticate its receipt. The verifier must resolve that authority from independently configured trust or a verified delegation from the issuer; an authority name or key embedded only in the receipt is not sufficient.
 
-If the license already contains an issuer-authenticated subject key binding, the activation authority verifies proof against that binding. If no recipient key was supplied when the draft was created, the activation authority may perform first-time key enrollment during activation: authenticate the publisher account/subject, receive the recipient's newly generated public-key descriptor, verify a fresh proof of possession, and bind that key fingerprint into the signed activation receipt. This does not rewrite the finalized license. The receipt becomes the trusted activation-time evidence associating that key with the license subject.
+If the license already contains an issuer-authenticated subject key binding, the activation authority verifies proof against that binding and repeats the exact public SubjectKeyBinding in the receipt. If no recipient key was supplied when the draft was created, the activation authority may perform first-time key enrollment during activation: authenticate the publisher account/subject, receive the recipient's complete public-key descriptor set, verify a fresh proof of possession, and include that complete public binding in the signed activation receipt. This does not rewrite the finalized license. The receipt becomes the trusted activation-time evidence associating that key set with the license subject and supplies its public bytes for later verification.
 
 The activation service must enforce any global single-use, seat, device-count, transfer, and reactivation limits using trusted server-side state. Challenges must be random, short-lived, purpose- and context-bound, and single-use. Replayed, expired, mismatched, or revoked activation receipts fail closed.
 
 A receipt may be stored beside the .mjklic file or in application-managed local state. It remains a separate artifact and is evaluated only when the signed policy requires activation.
+
+### Phase 1 receipt and verification contracts
+
+The normalized detached receipt shape is represented by these public types:
+
+~~~typescript
+interface ActivationReceiptStatementV1 {
+  readonly protocolVersion: 1;
+  readonly payloadSchemaVersion: 1;
+  readonly containerVersion: 1;
+  readonly purpose: "activate-license";
+  readonly licenseId: LicenseId;
+  readonly finalizedLicenseDigest: LicenseDigest;
+  readonly issuerId: IssuerId;
+  readonly activationAuthority: {
+    readonly authorityId: string;
+    readonly keyId: string;
+  };
+  readonly subjectId: SubjectId;
+  readonly recipientKeyBinding: SubjectKeyBinding;
+  readonly recipientKeyFingerprint: KeyFingerprint;
+  readonly requiredAlgorithms: readonly AlgorithmId[];
+  readonly deviceKeyFingerprint?: KeyFingerprint;
+  readonly activationId: string;
+  readonly challengeId: string;
+  readonly activatedAt: IsoDateTime;
+  readonly expiresAt?: IsoDateTime;
+  readonly seatReference?: string;
+  readonly activationScope?: string;
+}
+
+interface ActivationReceiptV1 {
+  readonly format: "MJKLIC-ACTIVATION-RECEIPT";
+  readonly version: 1;
+  readonly statement: ActivationReceiptStatementV1;
+  readonly authoritySignature: JsonObject;
+}
+~~~
+
+The verifier boundary is a separate provider port. Its verification context is reconstructed from the exact finalized license, selected subject, optional existing issuer-signed subject key binding, caller's expected recipient key fingerprint, optional device context, and trusted current time. If the license has an existing binding, the verifier requires exact equality with the receipt's binding; if it has none, the verifier accepts only the activation authority's signed first-time enrollment evidence. It returns a minimal `{ valid, reasonCode? }` result; the licensing verifier derives the overall `ActivationStatus`. Its implementation must use independently configured activation-authority trust or a verified issuer delegation; the receipt cannot establish its own trust.
+
+The detailed result contract exposes four lifecycle concepts without collapsing them into one boolean:
+
+~~~typescript
+type ActivationStatus =
+  | "not-required"
+  | "required"
+  | "activated"
+  | "invalid";
+
+interface VerificationResult {
+  readonly valid: boolean;
+  readonly finalized: boolean;
+  readonly activationStatus: ActivationStatus;
+  readonly usable: boolean;
+  // Per-check results also include an activation check.
+}
+~~~
+
+- `valid` means the finalized document passed its cryptographic/trust/claim verification; it does not imply activation.
+- `finalized` reports the structural finalization state after verification.
+- `activationStatus` is `not-required` for activation mode none, `required` when a valid activation receipt is still outstanding, `activated` after receipt verification, or `invalid` when supplied activation evidence fails.
+- `usable` is true only when document verification and all applicable gates—including required activation, subject/device/runtime, validity and revocation policy—pass.
+
+The runtime's `hasEntitlement()`, `assertEntitlement()`, and `protect()` operations must require `usable === true`. A cryptographically valid but unactivated required license can therefore report `valid: true`, `activationStatus: "required"`, and `usable: false`, and must not grant a feature. The synchronous meaning of `MajikLicense.hasEntitlement()` remains claim-presence only; it is not an authorization decision.
 
 ## 5. Key provisioning modes
 
@@ -96,7 +161,8 @@ For publishers that need a zero-setup issuance experience, MajikLicense may prov
 
 ~~~typescript
 const result = await issuer.issueWithGeneratedRecipientKey(draft, {
-  recipientKeyProvisioner: recipientKeyProvisioner,
+  subjectId: "account_123",
+  recipientKeyProvisioner,
 });
 
 const licenseBytes = result.license.toBytes();
@@ -110,32 +176,44 @@ The proposed method accepts a separate RecipientKeyProvisioningProvider, not the
 The proposed response is a dedicated sensitive result, not the ordinary issue() result:
 
 ~~~typescript
+interface RecipientKeyProvisioningRequest {
+  readonly licenseId: string;
+  readonly subjectId: string;
+  readonly requiredAlgorithms: readonly string[];
+}
+
+interface RecipientKeyProvisioningOutput {
+  readonly publicKeyBinding: SubjectKeyBinding;
+  readonly recoveryMaterial: OneTimeRecipientProvisioningMaterial;
+}
+
 interface RecipientKeyProvisioningProvider {
-  generateRecipientKey(options: RecipientKeyProvisioningOptions): Promise<{
-    publicKeyBinding: SubjectPublicKeyBindingV1;
-    recoveryMaterial: OneTimeRecipientProvisioningMaterial;
-  }>;
+  generateRecipientKey(
+    request: RecipientKeyProvisioningRequest,
+  ): Promise<RecipientKeyProvisioningOutput>;
 }
 
 interface GeneratedRecipientKeyIssueResult {
   readonly license: MajikLicense;
+  readonly publicKeyBinding: SubjectKeyBinding;
   readonly recipientProvisioning: OneTimeRecipientProvisioningMaterial;
 }
 
 interface OneTimeRecipientProvisioningMaterial {
   readonly keyFingerprint: string;
   readonly recoveryProfileId: string;
-  takeMnemonic(): string;
+  takeMnemonic(): string; // Must succeed at most once.
+  dispose(): void; // Invalidates unrevealed recovery material.
 }
 ~~~
 
-The response contains both the finalized .mjklic model and the recipient's recovery material, but the mnemonic is **not part of the license document, its payload, proofs, metadata, extensions, or serialized bytes**. The public key/fingerprint may be included in the issuer-signed license; the private key and mnemonic may not.
+The response contains the finalized .mjklic model, the exact public key binding included in the selected subject, and the recipient's separate recovery-material handle. The mnemonic is **not part of the license document, its payload, proofs, metadata, extensions, or serialized bytes**. The public key/fingerprint may be included in the issuer-signed license; the private key and mnemonic may not.
 
-For the initial API contract, this convenience operation should require acceptancePolicy: { mode: "none" } so it can return a finalized license in one issuance operation. It must not silently treat key provisioning as recipient acceptance or bypass an all/threshold acceptance requirement. Acceptance-enabled workflows continue through the normal pending/accept/collect/finalize lifecycle.
+For the initial Phase 1 API contract, this convenience operation requires a single-subject draft, acceptancePolicy: { mode: "none" }, and subjectProofPolicy omitted or { mode: "none" } so it can return a finalized license in one issuance operation. It does not claim enrollment/session proof for a key the recipient has not yet received and controlled. When activationPolicy is required, the separate activation challenge can prove possession of the newly generated key. The facade checks both conditions and validates that the result is finalized and contains the generated subject public-key binding. The method and provider are typed, but the concrete key generation/sign/finalize implementation remains Phase 3 work. It must not silently treat key provisioning as recipient acceptance or bypass an all/threshold acceptance requirement. Acceptance-enabled workflows continue through the normal pending/accept/collect/finalize lifecycle.
 
-This is a **publisher-custodial provisioning mode**: the publisher's trusted provisioning process temporarily has access to the recipient's recovery secret. It is not equivalent to recipient-side generation and does not prove exclusive recipient custody. It must be opt-in, clearly documented, and never the default for high-assurance deployments. The provisioning provider must use cryptographically secure randomness and a versioned Majik Key-compatible recovery profile. It must return only the public-key binding and a dedicated recovery-material handle; it must not return an ordinary unlocked private-key export. Any transient private-key handle created during generation should be disposed as soon as the license has been signed and the recovery material prepared. This disposal does not erase the publisher's custody risk: anyone retaining the mnemonic can reconstruct the key.
+This is a **publisher-custodial provisioning mode**: the publisher's trusted provisioning process temporarily has access to the recipient's recovery secret. It is not equivalent to recipient-side generation and does not prove exclusive recipient custody. It must be opt-in, clearly documented, and never the default for high-assurance deployments. The provisioning provider must use cryptographically secure randomness and a versioned Majik Key-compatible recovery profile. It must return only the public-key binding and a dedicated recovery-material handle; it must not return an ordinary unlocked private-key export. Any transient private-key handle created during generation should be disposed as soon as the license has been signed and the recovery material prepared. If generation fails before a handle is returned, the provider must clean up its own temporary state. If signing, finalization, validation, or result construction fails after the handle is returned, the issuer port must dispose that handle before propagating the error. This disposal does not erase the publisher's custody risk: anyone retaining the mnemonic can reconstruct the key.
 
-The ordinary issue() method, MajikLicense model, codecs, standard MajikKeyProvider, adapters, and generic service results must never expose mnemonic material. The dedicated RecipientKeyProvisioningProvider is a separate, explicitly secret-bearing capability used only by issueWithGeneratedRecipientKey(); it must return a typed public-key binding plus a one-time recovery-material handle, not a generic unlocked key export. The dedicated result type is the sole, explicit API exception. The result should expose the recovery material through an explicit one-time accessor rather than a plain enumerable mnemonic property. It must not provide a generic toJSON() or serialize the sensitive material with the license. A one-time takeMnemonic() accessor can reduce accidental reuse, but JavaScript strings cannot be reliably zeroized; callers must still treat the process memory as sensitive.
+The ordinary issue() method, MajikLicense model, codecs, standard MajikKeyProvider, adapters, and generic service results must never expose mnemonic material. The dedicated RecipientKeyProvisioningProvider is a separate, explicitly secret-bearing capability used only by issueWithGeneratedRecipientKey(); it must return a typed public-key binding plus a one-time recovery-material handle, not a generic unlocked key export. The dedicated result type is the sole, explicit API exception. The issuer facade wraps the provider handle so takeMnemonic() succeeds at most once, dispose() is idempotent, and disposal prevents later reveal attempts. The handle does not provide a generic toJSON() or serialize the sensitive material with the license. JavaScript strings cannot be reliably zeroized; callers must still treat the process memory as sensitive.
 
 ## 6. Secure delivery requirements
 
@@ -177,14 +255,15 @@ A license with no activation requirement should not be forced to contact an acti
 
 ## 9. Implementation and test gates
 
-The documentation decision does not claim these APIs or protocols are implemented. Follow-up work must:
+Phase 1 scaffolds the signed activation policy and validator, the detached activation-receipt data/verification contracts, the activation lifecycle result fields and runtime gating, plus the generated-key issuer/provider/result contracts. The remaining implementation work is:
 
-- Add LicenseActivationPolicyV1 to the V1 normalized payload and validators.
-- Add activation-receipt types, canonical statement, signing/verification ports, and trust configuration.
-- Add an activation-aware verifier/runtime result so finalized-but-unactivated is distinct from invalid and usable.
-- Add the dedicated issueWithGeneratedRecipientKey() method and sensitive result interface without weakening the ordinary issue() or adapter boundaries.
-- Define the Majik Key recovery profile and provider capability contract before generating mnemonics.
-- Add tests proving secrets never enter .mjklic, generic API results, logs, CLI arguments, JSON/CBOR, or activation receipts.
-- Test both activation modes, missing/invalid/replayed/expired receipts, wrong license/subject/key binding, multi-subject isolation, activation limits, and offline limitations.
+- Implement canonical activation-receipt signing bytes and signature verification using Majik Signature, including authority trust/delegation.
+- Integrate the `ActivationReceiptVerifier` port with the concrete verifier so `activationStatus` and `usable` derive only from authenticated receipt/policy results.
+- Implement the `issueWithGeneratedRecipientKey()` port orchestration: request the exact required algorithms from the dedicated provisioning provider, sign the immutable draft plus public key binding, finalize, and return the sensitive one-time handle; dispose the handle on every failed post-generation path.
+- Select and implement the versioned Majik Key recovery profile/provider before producing a mnemonic; verify its key fingerprint and public binding match.
+- Complete positive/negative tests for activation receipts, publisher key-provisioning custody, secure delivery boundaries, and offline limitations.
+- Add tests proving secrets never enter `.mjklic`, generic API results, logs, CLI arguments, JSON/CBOR, telemetry, or activation receipts.
+
+Email/banner delivery remains publisher application responsibility; the SDK returns the typed sensitive result and does not send or display the mnemonic.
 
 Related implementation work belongs across issuance, verification, and activation phases in [ROADMAP.md](../ROADMAP.md).

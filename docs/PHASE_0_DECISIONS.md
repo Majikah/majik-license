@@ -42,7 +42,7 @@ A license contains one or more subjects. Subject identifiers are unique within t
 
 For acceptance-enabled licenses, each subject has exactly one issuer-authenticated acceptance-key binding. The selected acceptance fingerprints must be unique across subjects, so one key cannot satisfy multiple subject acceptances. The acceptance threshold counts distinct subject IDs, not raw signature records.
 
-License-level entitlements are intended to apply across the license's subjects. Subject-scoped entitlements may further specialize grants, but a generic object-merge or last-write-wins rule is expressly rejected. The exact per-entitlement inheritance, intersection, and conflict behavior remains a Phase 1 domain-model decision. Until those rules are specified, ambiguous overlapping grants must be rejected rather than silently combined.
+License-level entitlements apply to every subject. Subject-scoped entitlements apply only to their named subject. A subject's effective set is the additive union of license-level and that subject's grants; grants are atomic, with no object-merge, override, last-write-wins, intersection, or quantity-combination behavior. Entitlement names must be unique within each scope and may not overlap between license scope and any subject scope. Validation rejects all such duplicates. A query without a subject returns license-level grants only; a subject query returns the common grants plus that subject's grants. This closes the Phase 1 inheritance/conflict decision.
 
 ## 4. Proposed public API responsibilities
 
@@ -130,20 +130,20 @@ The following questions were reviewed and assigned to their appropriate phase. T
 |---|---|---|
 | Final .mjklic magic bytes, framing, and container wire layout | Phase 2 | Defer until bounded codec and interoperability design. |
 | Exact deterministic CBOR profile and JSON duplicate-key parser strategy | Phase 2 | Defer until canonicalization and parser design. |
-| Final issuer algorithm-selection option, experimental opt-in API, and dependency capability snapshot/pin | Phase 1, implemented in Phase 3 | Responsibilities and security rule agreed; exact API/dependency pin deferred. |
+| Dynamic issuer algorithm-resolution registry integration, experimental opt-in enforcement, and dependency capability snapshot/pin | Phase 3 | Phase 1 scaffolds `IssueOptions.signaturePolicy` with optional `algorithms` and `allowExperimental`; dependency registry resolution, enforcement, and pinning remain cryptographic adapter work. |
 | Exact MJKLIC dispatch fields and wire representation | Phase 2 | Version dimensions and fail-closed behavior agreed; bytes/layout deferred. |
-| Final subject-key binding fields, embedded-key versus resolver policy, and enrollment attestation | Phase 1 and Phase 2 | Trust boundary agreed; schema and wire mapping deferred. |
-| Required enrollment/session proof frequency and any optional ML-KEM/X25519 decryption-key proof | Phase 1 and Phase 5 | Key proof semantics are separate from activation gating; deployment-specific proof frequency/optional KEM flow deferred. |
-| Activation receipt schema, trusted activation-authority delegation, offline semantics, and activation-service enforcement | Phase 4 and Phase 5 | The issuer-selected none/required policy semantics are agreed; receipt format and service integration remain deferred. |
+| Final subject-key binding fields and embedded-key versus resolver policy | Phase 1 | Resolved for V1: public-key descriptors and bytes are embedded in the issuer-signed payload for every binding; enrollment/session proof requires exactly one binding per subject. A resolver may locate/cross-check local signing capability but cannot replace missing public bytes. CBOR byte-string mapping remains Phase 2. |
+| Subject enrollment/session proof challenges, runtime verification and any optional ML-KEM/X25519 decryption-key proof | Phase 4 and Phase 5 | Phase 1 fixes subjectProofPolicy modes and requires exactly one embedded binding for enrollment/session; canonical challenge bytes, live proof verification/frequency, optional KEM proof remain deferred. |
+| Activation receipt canonical signing input/profile, trusted activation-authority delegation, offline semantics, and activation-service enforcement | Phase 4 and Phase 5 | The detached receipt data model, verifier port, and result lifecycle statuses are scaffolded in Phase 1; canonical bytes, authority verification, replay state, and service integration remain deferred. |
 | Dedicated issuer-generated recipient-key issuance result and secure mnemonic delivery lifecycle | Phase 3 and Phase 5 | The typed result boundary and custody warning are agreed; exact Majik Key recovery-profile/provider contract remains deferred. |
 | Mapping of the proof bundle and finalization attestation to Majik Signature V2 JSON/CBOR types | Phase 2 | Semantic separation agreed; serialization mapping deferred. |
 | Issuer key delegation and rotation format | Phase 3 | Independent issuer trust and key IDs agreed; delegation format deferred. |
-| Subject entitlement inheritance, overrides, and conflict-resolution rules | Phase 1 | Common-versus-subject scope identified; deterministic resolver deferred. |
+| Subject entitlement inheritance, overrides, and conflict-resolution rules | Phase 1 | Resolved: common grants apply to all subjects, subject grants apply only to their subject, effective grants are additive, and duplicate names across scopes are rejected; no override/merge semantics. |
 | Device registration, device proof, and activation challenge format | Phase 5 | Device binding remains optional and separate; protocol deferred. |
 | Revocation status/list format and freshness semantics | Phase 4 | Revocation is a verifier policy input; wire/service format deferred. |
 | Optional external anchoring of finalization evidence | Phase 8 or deployment-specific | Not required by core V1 baseline. |
 | Stable media type registration and ownership process | Phase 7 | Proposed media type remains provisional. |
-| Supported runtime matrix and dependency compatibility targets | Phase 1 | Requires dependency/runtime capability review; not guessed in Phase 0. |
+| Initial CLI/runtime baseline and broader compatibility matrix | Phase 1 and Phase 7 | Resolved: package requires Node.js `>=22.12.0`; multi-runtime support and broader dependency compatibility matrix remain Phase 7 release work. |
 
 Two topics previously listed as open are now settled at the design-responsibility level: the pending/ready/finalized lifecycle and issuer-only finalization are specified in [ISSUANCE_LIFECYCLE.md](ISSUANCE_LIFECYCLE.md), and post-issuance recipient acceptance/response collection is specified in the same document. Their exact TypeScript contracts remain Phase 1 work.
 
@@ -151,4 +151,4 @@ Two topics previously listed as open are now settled at the design-responsibilit
 
 Phase 0 establishes the provider-neutral product scope, core vocabulary, trust-role separation, subject cardinality, proposed public API responsibilities, V1 protocol architecture, private-key exclusion, proof-of-possession boundaries, security limitations, versioning principles, contributor workflow, and explicit downstream gates for unresolved specification decisions.
 
-Phase 0 does **not** claim that MJKLIC V1 wire bytes, parser behavior, public TypeScript signatures, supported runtime matrix, or cryptographic implementation are stable. Those are intentionally assigned to later phases.
+Phase 0 did **not** claim that MJKLIC V1 wire bytes, parser behavior, public TypeScript signatures, supported runtime matrix, or cryptographic implementation were stable. Phase 1 has now scaffolded the public domain/API contracts and selected Node.js `>=22.12.0` as the initial CLI baseline. Stable API guarantees, wire/codec conformance, broader runtime compatibility, and cryptographic implementation remain later-phase release gates.

@@ -14,7 +14,9 @@ export * from "./recipient/index.js";
 export * from "./verifier/index.js";
 export * from "./runtime/index.js";
 export * from "./device/index.js";
+export * from "./activation/index.js";
 export * from "./revocation/index.js";
+export * from "./provisioning/index.js";
 
 export * from "./adapters/majik-key/index.js";
 export * from "./adapters/majik-signature/index.js";

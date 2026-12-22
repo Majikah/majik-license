@@ -1,4 +1,4 @@
-import { MajikLicenseInputError, MajikLicensePolicyError, MajikLicenseVerificationError } from "../core/errors/index.js";
+import { MajikLicenseAuthorizationError, MajikLicenseInputError, MajikLicensePolicyError, MajikLicenseVerificationError } from "../core/errors/index.js";
 import type { EntitlementRequirement } from "../core/types/entitlement.js";
 import type { VerificationResult } from "../core/types/result.js";
 import type { MajikLicenseRuntimeOptions, ProtectedCallback } from "./types.js";
@@ -35,14 +35,22 @@ export class MajikLicenseRuntime {
   async hasEntitlement(requirement: EntitlementRequirement): Promise<boolean> {
     this.assertRequirement(requirement);
     const result = await this.verifyDetailed();
-    if (!result.valid) return false;
+    if (!result.valid || !result.finalized || !result.usable) return false;
     return this.hasEntitlementAfterVerification(requirement);
   }
 
   async assertEntitlement(requirement: EntitlementRequirement): Promise<void> {
     this.assertRequirement(requirement);
     const result = await this.verifyDetailed();
-    if (!result.valid) throw new MajikLicenseVerificationError(result);
+    if (!result.valid || !result.finalized) throw new MajikLicenseVerificationError(result);
+    if (!result.usable) {
+      throw new MajikLicenseAuthorizationError(
+        result.activationStatus === "required"
+          ? "License is verified but requires activation before use"
+          : "License is not currently usable under the configured runtime policy",
+        { context: { activationStatus: result.activationStatus } },
+      );
+    }
     if (!this.hasEntitlementAfterVerification(requirement)) {
       throw new MajikLicensePolicyError("Required license entitlement is not granted", {
         context: { entitlement: requirement.name, subjectId: requirement.subjectId ?? "" },

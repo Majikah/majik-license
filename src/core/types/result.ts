@@ -1,3 +1,5 @@
+import type { ActivationStatus } from "./activation.js";
+
 export type VerificationCheck =
   | "structure"
   | "version"
@@ -11,6 +13,7 @@ export type VerificationCheck =
   | "constraints"
   | "seal"
   | "finalization-attestation"
+  | "activation"
   | "revocation"
   | "device";
 
@@ -24,6 +27,10 @@ export interface VerificationIssue {
 export interface VerificationResult {
   readonly valid: boolean;
   readonly finalized: boolean;
+  /** Signed activation-policy outcome, independent from document validity. */
+  readonly activationStatus: ActivationStatus;
+  /** True only when document verification and all applicable runtime gates pass. */
+  readonly usable: boolean;
   readonly checks: Readonly<Record<VerificationCheck, boolean | "not-applicable">>;
   readonly issues: readonly VerificationIssue[];
 }

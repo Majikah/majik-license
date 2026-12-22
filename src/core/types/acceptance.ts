@@ -6,5 +6,4 @@ export type RecipientAcceptancePolicy =
 export type SubjectProofPolicy =
   | { readonly mode: "none" }
   | { readonly mode: "enrollment" }
-  | { readonly mode: "activation" }
   | { readonly mode: "session"; readonly maxAgeSeconds: number };
