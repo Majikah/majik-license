@@ -9,6 +9,7 @@ import {
 import { CborXDeterministicCodec, MJKLIC_V1_CBOR_OPTIONS } from "../../src/core/cbor/index.js";
 import {
   MJKLIC_V1_ACCEPTANCE_DOMAIN,
+  MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
   MJKLIC_V1_FINALIZATION_DOMAIN,
   MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
 } from "../../src/protocol/v1/canonical.js";
@@ -289,6 +290,153 @@ describe("concrete Majik crypto adapters", () => {
     );
     expect(verification.valid).toBe(true);
     expect(record.toJSON().timestamp).toBe(statement.finalizedAt);
+  });
+
+  it("rejects cross-purpose reuse across issuer, acceptance, finalization, and activation domains", async () => {
+    const cbor = new CborXDeterministicCodec();
+    const issuer = new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor });
+    const recipient = new MajikSignatureV2Adapter({ signingKey: recipientKey, cbor });
+    const verifier = new MajikSignatureV2Adapter({ cbor });
+    const allowlist = [signerDescriptor(issuerKey), signerDescriptor(recipientKey)];
+    const sharedPayload = new TextEncoder().encode("identical bytes must remain purpose-bound");
+    const issuedAt = "2026-12-23T10:00:00.000Z";
+    const acceptedAt = "2026-12-23T10:01:00.000Z";
+    const activationAt = "2026-12-23T10:02:00.000Z";
+    const finalizedAt = "2026-12-23T10:03:00.000Z";
+    const domains = [
+      MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      MJKLIC_V1_ACCEPTANCE_DOMAIN,
+      MJKLIC_V1_FINALIZATION_DOMAIN,
+      MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
+    ] as const;
+
+    const issued = await issuer.sign({
+      payload: sharedPayload,
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      signerAllowlist: allowlist,
+      timestamp: issuedAt,
+    });
+    const accepted = await recipient.appendSignature(issued, {
+      payload: sharedPayload,
+      domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      signerAllowlist: allowlist,
+      timestamp: acceptedAt,
+    });
+
+    const embeddedRecords = [
+      {
+        name: "issuer payload signature",
+        signer: issuerKey,
+        timestamp: issuedAt,
+        domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      },
+      {
+        name: "recipient acceptance signature",
+        signer: recipientKey,
+        timestamp: acceptedAt,
+        domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
+      },
+    ] as const;
+
+    for (const candidate of embeddedRecords) {
+      await expect(verifier.verify({
+        envelope: accepted,
+        payload: sharedPayload,
+        domain: candidate.domain,
+        requiredAlgorithms: ALGORITHMS,
+        expectedSigner: signerDescriptor(candidate.signer),
+        expectedTimestamp: candidate.timestamp,
+      }), candidate.name).resolves.toBe(true);
+
+      for (const otherDomain of domains) {
+        if (otherDomain === candidate.domain) continue;
+        await expect(verifier.verify({
+          envelope: accepted,
+          payload: sharedPayload,
+          domain: otherDomain,
+          requiredAlgorithms: ALGORITHMS,
+          expectedSigner: signerDescriptor(candidate.signer),
+          expectedTimestamp: candidate.timestamp,
+        }), `${candidate.name} reused under ${otherDomain}`).resolves.toBe(false);
+      }
+    }
+
+    const finalizationStatement: MajikLicenseFinalizationStatementV1 = {
+      protocolVersion: 1,
+      payloadSchemaVersion: 1,
+      containerVersion: 1,
+      licenseId: "license-domain-isolation",
+      issuerId: "publisher.example",
+      payloadDigest: { algorithm: "sha-256", value: "1".repeat(64) },
+      sealedEnvelopeDigest: { algorithm: "sha-256", value: "2".repeat(64) },
+      sealHash: { algorithm: "sha-256", value: "3".repeat(64) },
+      sealTimestamp: finalizedAt,
+      sealedBy: issuerKey.fingerprint,
+      requiredAlgorithms: ALGORITHMS,
+      finalizedAt,
+    };
+    const finalizationRecord = await issuer.signFinalization(
+      finalizationStatement,
+      ALGORITHMS,
+    );
+    const finalizationPayload = cbor.encode(
+      finalizationStatement as never,
+      MJKLIC_V1_CBOR_OPTIONS,
+    );
+
+    const activationEnvelope = await issuer.sign({
+      payload: sharedPayload,
+      domain: MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
+      requiredAlgorithms: ALGORITHMS,
+      signerAllowlist: [signerDescriptor(issuerKey)],
+      timestamp: activationAt,
+    });
+    const activationRecord = MajikSignatureEnvelopeV2.fromJSON(activationEnvelope)
+      .signatures.find((record) => record.signerId === issuerKey.fingerprint)
+      ?.toJSON();
+    if (!activationRecord) throw new Error("Expected the activation-purpose issuer signature");
+
+    const detachedRecords = [
+      {
+        name: "finalization attestation signature",
+        record: finalizationRecord,
+        payload: finalizationPayload,
+        timestamp: finalizedAt,
+        domain: MJKLIC_V1_FINALIZATION_DOMAIN,
+      },
+      {
+        name: "activation receipt signature",
+        record: activationRecord,
+        payload: sharedPayload,
+        timestamp: activationAt,
+        domain: MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
+      },
+    ] as const;
+
+    for (const candidate of detachedRecords) {
+      await expect(verifier.verifyDetached({
+        record: candidate.record,
+        payload: candidate.payload,
+        domain: candidate.domain,
+        requiredAlgorithms: ALGORITHMS,
+        expectedSigner: signerDescriptor(issuerKey),
+        expectedTimestamp: candidate.timestamp,
+      }), candidate.name).resolves.toBe(true);
+
+      for (const otherDomain of domains) {
+        if (otherDomain === candidate.domain) continue;
+        await expect(verifier.verifyDetached({
+          record: candidate.record,
+          payload: candidate.payload,
+          domain: otherDomain,
+          requiredAlgorithms: ALGORITHMS,
+          expectedSigner: signerDescriptor(issuerKey),
+          expectedTimestamp: candidate.timestamp,
+        }), `${candidate.name} reused under ${otherDomain}`).resolves.toBe(false);
+      }
+    }
   });
 
   it("requires explicit experimental-algorithm opt-in and refuses an unlisted signer", async () => {
