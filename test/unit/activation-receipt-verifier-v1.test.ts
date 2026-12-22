@@ -232,21 +232,21 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
     expect(result).toEqual({ valid: true });
   });
 
-  const stateFailures = [
-    ["challenge-not-found", "ACTIVATION_CHALLENGE_NOT_FOUND"],
-    ["challenge-expired", "ACTIVATION_CHALLENGE_EXPIRED"],
-    ["challenge-binding-mismatch", "ACTIVATION_CHALLENGE_BINDING_MISMATCH"],
-    ["replay-detected", "ACTIVATION_REPLAY_DETECTED"],
-    ["activation-id-conflict", "ACTIVATION_ID_CONFLICT"],
-    ["seat-limit-exceeded", "ACTIVATION_SEAT_LIMIT_EXCEEDED"],
-    ["seat-reservation-invalid", "ACTIVATION_SEAT_RESERVATION_INVALID"],
-  ] as const;
+  const stateFailures: readonly [ActivationStateConsumptionResult, string][] = [
+    [{ status: "challenge-not-found" }, "ACTIVATION_CHALLENGE_NOT_FOUND"],
+    [{ status: "challenge-expired" }, "ACTIVATION_CHALLENGE_EXPIRED"],
+    [{ status: "challenge-binding-mismatch" }, "ACTIVATION_CHALLENGE_BINDING_MISMATCH"],
+    [{ status: "replay-detected" }, "ACTIVATION_REPLAY_DETECTED"],
+    [{ status: "activation-id-conflict" }, "ACTIVATION_ID_CONFLICT"],
+    [{ status: "seat-limit-exceeded" }, "ACTIVATION_SEAT_LIMIT_EXCEEDED"],
+    [{ status: "seat-reservation-invalid" }, "ACTIVATION_SEAT_RESERVATION_INVALID"],
+  ];
 
-  for (const [status, reasonCode] of stateFailures) {
-    it(`rejects activation when durable state reports ${status}`, async () => {
+  for (const [stateResult, reasonCode] of stateFailures) {
+    it(`rejects activation when durable state reports ${stateResult.status}`, async () => {
       const receipt = await createReceipt();
       const { provider } = authorityTrust();
-      const result = await createVerifier(provider.resolve, testStateProvider({ status } as ActivationStateConsumptionResult))
+      const result = await createVerifier(provider.resolve, testStateProvider(stateResult))
         .verify(receipt, currentContext());
       expect(result).toMatchObject({ valid: false, reasonCode });
     });
