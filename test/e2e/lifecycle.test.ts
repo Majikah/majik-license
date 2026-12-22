@@ -342,7 +342,7 @@ describe("MajikLicense V1 end-to-end lifecycle", () => {
   }, TEST_TIMEOUT_MS);
 
   it("enforces the expiration boundary at not-expired and exactly-expired times", async () => {
-    const expiresAt = new Date(Date.now() + 2 * 60 * 1_000).toISOString();
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString();
     const license = await createFinalizedIssuerOnlyLicense(
       "license-e2e-expiration-boundary",
       expiresAt,
