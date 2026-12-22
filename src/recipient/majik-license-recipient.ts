@@ -11,7 +11,7 @@ export class MajikLicenseRecipient {
     Object.freeze(this);
   }
 
-  async accept(pending: MajikLicense, options: RecipientAcceptOptions): Promise<MajikLicense> {
+  accept(pending: MajikLicense, options: RecipientAcceptOptions): Promise<MajikLicense> {
     if (pending.isFinalized) throw new MajikLicenseAuthorizationError("A finalized license cannot accept additional signatures");
     if (pending.payload.acceptancePolicy.mode === "none") {
       throw new MajikLicenseAuthorizationError("This license does not request recipient acceptance");
