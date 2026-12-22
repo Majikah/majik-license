@@ -15,6 +15,12 @@ import type {
 
 export { createProgram, runProgram } from "./cli-core/program.js";
 export { createLifecycleCliHandlers } from "./cli-core/lifecycle.js";
+export type {
+  CliIssuerResolverRequest,
+  CliRecipientResolverRequest,
+  CliRecipientContext,
+  LifecycleCliDependencies,
+} from "./cli-core/lifecycle.js";
 export type * from "./cli-core/types.js";
 
 function isCliHandlers(value: unknown): value is MajikLicenseCliHandlers {
