@@ -192,8 +192,8 @@ function compareVersions(left: string, right: string): number | undefined {
   if (!a || !b) return undefined;
   const length = Math.max(a.length, b.length);
   for (let index = 0; index < length; index += 1) {
-    const av = a[index] ?? 0;
-    const bv = b[index] ?? 0;
+    const av = a[index] ?? 0n;
+    const bv = b[index] ?? 0n;
     if (av < bv) return -1;
     if (av > bv) return 1;
   }
