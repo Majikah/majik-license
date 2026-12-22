@@ -65,10 +65,7 @@ The remaining items above stay release gates and are carried into the applicable
 ```bash
 npm run typecheck
 npm run typecheck:test
-npx vitest run test/unit/phase6-parser-hardening.test.ts test/unit/strict-json-codec.test.ts test/unit/cbor-x-codec.test.ts test/unit/cbor-container.test.ts
-npx vitest run test/unit/phase6-conformance-vectors.test.ts
-npx vitest run test/unit/verifier-v1.test.ts test/unit/activation-receipt-verifier-v1.test.ts test/unit/verifier-activation.integration.test.ts test/unit/crypto-adapters.test.ts
-npx vitest run test/unit/issuer-lifecycle-v1.test.ts test/unit/recipient-lifecycle-v1.test.ts test/unit/issuer-recipient.test.ts test/unit/verifier-runtime.test.ts
+npm run test:phase6
 npm test
 npm run build
 ```
