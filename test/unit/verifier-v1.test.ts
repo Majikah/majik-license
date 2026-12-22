@@ -615,7 +615,7 @@ describe("MajikLicenseVerifierV1Service", () => {
         name: "wrong sealing identity",
         envelope: updateSeal(originalEnvelope, (seal) => ({
           ...seal,
-          sealedBy: "attacker.example",
+          sealedBy: recipientKey.fingerprint,
         })),
         expectedCode: "ENVELOPE_SEAL_INVALID",
       },
