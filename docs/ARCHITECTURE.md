@@ -171,7 +171,7 @@ The issuer MUST treat every returned file/document as untrusted input, even if i
 
 A license with a signed revocation reference requires a configured `RevocationProvider`. The verifier checks that the returned status is for the exact revocation ID, license, and issuer; that `checkedAt` is not in the future or older than `maximumRevocationStatusAgeSeconds` (five-minute default, capped at 24 hours); and that `expiresAt` remains valid. Revoked, unknown, stale, mismatched, or unavailable status blocks usability. The host provider is the trust boundary for the status source; no built-in signed-list or offline-lease transport is claimed.
 
-Critical extensions require explicit host support via `VerificationOptions.supportedExtensionNamespaces`. Unknown non-critical extensions remain ignorable; unknown critical extensions and malformed support policy fail closed.
+Critical extensions require the trusted `CriticalExtensionEvaluator` injected into the concrete verifier. The evaluator must recognize the namespace and evaluate the exact signed extension value against verifier-derived context. Unknown non-critical extensions remain ignorable; missing evaluators, unsupported namespaces, exceptions, malformed results, and policy denials fail closed.
 
 ### Activation and recipient-key provisioning
 
