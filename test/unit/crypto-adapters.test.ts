@@ -523,7 +523,7 @@ describe("concrete Majik crypto adapters", () => {
     const verifier = new MajikSignatureV2Adapter({ cbor });
     const algorithms = ["classic:ed25519"];
     const payload = new TextEncoder().encode("same bytes, different protocol purpose");
-    const foreignProtocolDomain = "EXAMPLE-OTHER-PROTOCOL:MESSAGE:V1\\0";
+    const foreignProtocolDomain = "EXAMPLE-OTHER-PROTOCOL:MESSAGE:V1\0";
     const envelope = await issuer.sign({
       payload,
       domain: foreignProtocolDomain,
