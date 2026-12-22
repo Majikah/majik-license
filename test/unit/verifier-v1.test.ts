@@ -529,6 +529,51 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.checks.extensions).toBe(true);
   });
 
+  it("rejects a critical extension when the configured evaluator does not support its namespace", async () => {
+    const license = await issue("license-critical-extension-unsupported", "none", undefined, [{
+      namespace: "com.example.unknown-critical-policy",
+      critical: true,
+      value: { policyVersion: 1 },
+    }]);
+    const result = await createVerifier(undefined, {
+      criticalExtensionEvaluator: {
+        supports: () => false,
+        evaluate: async () => ({ valid: true }),
+      },
+    }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_UNSUPPORTED");
+  });
+
+  it("fails closed when critical extension support resolution throws", async () => {
+    const license = await issue("license-critical-extension-support-error", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: {},
+    }]);
+    const result = await createVerifier(undefined, {
+      criticalExtensionEvaluator: {
+        supports: () => {
+          throw new Error("registry unavailable");
+        },
+        evaluate: async () => ({ valid: true }),
+      },
+    }).verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_EVALUATION_FAILED");
+  });
+
   it("rejects a critical extension when its evaluator reports a policy failure", async () => {
     const license = await issue("license-critical-extension-policy-denied", "none", undefined, [{
       namespace: "com.example.critical-policy",
