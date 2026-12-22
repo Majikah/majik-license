@@ -71,6 +71,7 @@ const INITIAL_CHECKS: CheckMap = {
   activation: "not-applicable",
   revocation: "not-applicable",
   device: "not-applicable",
+  extensions: "not-applicable",
 };
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -725,6 +726,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     checks["finalization-attestation"] = true;
 
     this.#evaluateConstraints(payload, options, checks, addIssue);
+    this.#evaluateCriticalExtensions(payload, options, checks, addIssue);
 
     if (payload.revocation || options.requireRevocationCheck) {
       if (!payload.revocation) {
@@ -956,5 +958,47 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       }
     }
     if (checks.constraints !== false) checks.constraints = true;
+  }
+
+  #evaluateCriticalExtensions(
+    payload: LicensePayloadV1,
+    options: VerificationOptions,
+    checks: CheckMap,
+    addIssue: (check: VerificationCheck, code: string, message: string) => void,
+  ): void {
+    const extensions = payload.extensions ?? [];
+    if (extensions.length === 0) {
+      checks.extensions = "not-applicable";
+      return;
+    }
+
+    const supported = options.supportedExtensionNamespaces ?? [];
+    if (
+      !Array.isArray(supported) ||
+      supported.length > 256 ||
+      supported.some((namespace) =>
+        typeof namespace !== "string" || namespace.length === 0 || namespace.length > 256
+      ) ||
+      new Set(supported).size !== supported.length
+    ) {
+      addIssue(
+        "extensions",
+        "EXTENSION_SUPPORT_POLICY_INVALID",
+        "Supported extension namespaces must be a unique array of non-empty strings no longer than 256 characters.",
+      );
+      return;
+    }
+
+    for (const extension of extensions) {
+      if (extension.critical && !supported.includes(extension.namespace)) {
+        addIssue(
+          "extensions",
+          "CRITICAL_EXTENSION_UNSUPPORTED",
+          "The license contains a critical extension whose semantics are not supported by this verifier.",
+        );
+        return;
+      }
+    }
+    checks.extensions = true;
   }
 }
