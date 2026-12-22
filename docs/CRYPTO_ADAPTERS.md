@@ -1,6 +1,6 @@
 # First-party cryptographic adapters
 
-**Status:** Concrete Majik Key and Majik Signature V2 adapters, issuer/recipient V1 lifecycle services, and the concrete V1 verifier are implemented. The verifier uses independent issuer trust and verifies envelope and detached finalization records. The CLI delegates key/trust loading to host-supplied providers. Concrete activation-authority trust, application key/trust storage, authenticated enrollment, and generated-key delivery remain host/application work.
+**Status:** Concrete Majik Key and Majik Signature V2 adapters, issuer/recipient V1 lifecycle services, the V1 license verifier, and the direct-trust V1 activation-receipt verifier are implemented. License issuers and activation authorities are resolved through independent trust providers. The CLI delegates key/trust loading to host-supplied providers. Issuer-delegated activation authority, stateful replay/seat policy, application key/trust storage, authenticated enrollment, and generated-key delivery remain host/application work.
 
 ## MajikKeyProviderAdapter
 
@@ -110,6 +110,36 @@ Verify recipient acceptance separately using its exact canonical statement bytes
 - Verification uses externally expected public keys and fails closed on descriptor mismatch, malformed policy, wrong role/domain, incomplete algorithms, inconsistent expiry, or experimental algorithms not explicitly accepted by verifier policy.
 - JavaScript cannot guarantee perfect zeroization; the adapters avoid exporting or persisting secrets and delegate primitive-level key handling to Majik Key and Majik Signature.
 
+## V1 activation receipt verification
+
+An activation receipt is detached from the immutable license document. Its statement is encoded with the V1 deterministic-CBOR profile and signed under the separate `MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN`. Only the schema-defined `recipientKeyBinding.keys[].publicKey` fields are converted from Base64url text to CBOR byte strings by `encodeActivationReceiptStatementV1()`; the remaining fields and array order are preserved.
+
+A host configures the verifier with an independent activation-authority trust provider:
+
+```ts
+import {
+  CborXDeterministicCodec,
+  MajikLicenseActivationReceiptVerifierV1,
+  MajikSignatureV2Adapter,
+  encodeActivationReceiptStatementV1,
+} from "@majikah/majik-license";
+
+const cbor = new CborXDeterministicCodec();
+const activationReceiptVerifier = new MajikLicenseActivationReceiptVerifierV1({
+  cbor,
+  signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+  authorityTrustProvider: activationAuthorityTrustStore,
+});
+```
+
+The trust provider returns a `TrustedActivationAuthority` containing `authorityId`, `keyId`, `signerId`, and the public key descriptors for the signed algorithm set. It may restrict a key to `allowedIssuerIds`. Active keys are accepted for signatures created while the key was valid. Retired keys are accepted only when `retiredAt` is present and the receipt's `activatedAt` precedes retirement. Revoked or malformed keys fail closed. Trust entries and public keys must be provisioned independently; the receipt cannot establish its own authority trust.
+
+The verifier checks the exact finalized `.mjklic` digest, issuer, subject, pre-enrolled recipient binding, activation timestamp, optional receipt expiry, authority key validity, exact signature algorithm set, detached V2 signature, and domain. The recipient binding must match the binding already authenticated by the issuer-signed license. A first-time activation enrollment without a key binding is not supported in this slice.
+
+When a receipt is device-bound, pass `deviceKeyFingerprint` through `VerificationOptions` from the trusted local device-key provider. The verifier never takes that fingerprint from the receipt as its own expectation.
+
+This implementation supports independently trusted authorities, optionally scoped to issuer IDs. It does not implement issuer-delegated authority chains, stateful one-time challenge consumption, replay detection across requests, activation-seat limits, transfers, or revocation/status databases. Those require an online host/service policy and durable state; a valid detached signature alone does not prove a challenge has never been used.
+
 ## Remaining work
 
-The SDK defines `IssuerDescriptor`, `TrustedIssuerKey`, and `IssuerTrustProvider`; the recipient lifecycle service resolves trust independently for each acceptance. The CLI lifecycle handler factory connects issue/accept/collect/finalize to the existing facades and delegates key unlocking and trust-store loading to a trusted host provider module. Remaining Phase 3 work includes authenticated subject enrollment/proof-of-possession and concrete secure generated-recipient-key provisioning and delivery. Phase 4 now includes the independent V1 verifier and runtime-gated entitlement CLI. Remaining work includes concrete activation-authority verification, first-time enrollment, account-key binding, session/device proof-of-possession, online challenge replay controls, and broader clock/offline and revocation policy.
+The SDK defines `IssuerDescriptor`, `TrustedIssuerKey`, and `IssuerTrustProvider`; the recipient lifecycle service resolves trust independently for each acceptance. The CLI lifecycle handler factory connects issue/accept/collect/finalize to the existing facades and delegates key unlocking and trust-store loading to a trusted host provider module. Remaining Phase 3 work includes authenticated subject enrollment/proof-of-possession and concrete secure generated-recipient-key provisioning and delivery. Phase 4 now includes the independent V1 verifier and runtime-gated entitlement CLI. Remaining work includes issuer-delegated activation-authority chains, first-time enrollment, account-key binding, session/device proof-of-possession, online challenge replay and activation-seat controls, and broader clock/offline and revocation policy.

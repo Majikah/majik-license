@@ -816,8 +816,15 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
                 subjectId: options.subjectId,
                 recipientKeyFingerprint: matches[0]!.fingerprint,
                 expectedSubjectKeyBinding: matches[0]!,
-                ...(receiptStatement.deviceKeyFingerprint !== undefined
-                  ? { deviceKeyFingerprint: receiptStatement.deviceKeyFingerprint }
+                licenseIssuedAt: payload.validity.issuedAt,
+                ...(payload.validity.notBefore !== undefined
+                  ? { licenseNotBefore: payload.validity.notBefore }
+                  : {}),
+                ...(payload.validity.expiresAt !== undefined
+                  ? { licenseExpiresAt: payload.validity.expiresAt }
+                  : {}),
+                ...(options.deviceKeyFingerprint !== undefined
+                  ? { deviceKeyFingerprint: options.deviceKeyFingerprint }
                   : {}),
                 now,
               });
