@@ -1,6 +1,6 @@
 # MajikLicense API Surface
 
-**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and issuer/recipient V1 lifecycle services are implemented; Phase 4 now includes the concrete V1 verifier, provider-backed `verify` / `entitlements` CLI handlers, and a concrete detached activation-receipt verifier that requires an `ActivationStateProvider` for challenge consumption and seat-state enforcement. Local validation is pending. Issuer and activation-authority trust are resolved independently from license and receipt contents. The host supplies the durable transactional store and authoritative seat configuration; issuer delegation, first-time enrollment, online device/session proofs, and full revocation/clock policy remain open.
+**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and issuer/recipient V1 lifecycle services are implemented; Phase 4 now includes the concrete V1 verifier, provider-backed `verify` / `entitlements` CLI handlers, and a concrete detached activation-receipt verifier that requires an `ActivationStateProvider` for challenge consumption and seat-state enforcement. Local validation is pending. Issuer and activation-authority trust are resolved independently from license and receipt contents. The host supplies the durable transactional store and authoritative seat configuration. Revocation responses are bound to the signed reference and checked for freshness (five-minute default, configurable up to 24 hours); the host still owns the authenticated revocation source and any offline policy. Issuer delegation, first-time enrollment, and online device/session proofs remain open.
 
 ## Package entrypoints
 
@@ -27,7 +27,7 @@ Package executable aliases are `mjklic` and `majik-license`.
 | `MajikLicenseRecipient` | `accept` facade for recipient-side acceptance | Requires the authenticated subject, exact application audience, and local key capability |
 | `MajikLicenseRecipientV1Service` | Concrete V1 recipient lifecycle port | Resolves independent issuer trust, verifies issuer and prior recipient records, matches the local acceptance binding, and appends one purpose-specific acceptance signature |
 | `MajikLicenseVerifier` | Detailed, boolean and throwing verification facade | Pending `MajikLicenseDocumentV1` instances are rejected unconditionally |
-| `MajikLicenseVerifierV1Service` | Concrete V1 verification port | Resolves issuer trust independently; verifies issuer/recipient signatures, algorithm policy, seal, finalization attestation, validity, context, and injected activation/revocation checks; unsupported custom/device policies fail closed |
+| `MajikLicenseVerifierV1Service` | Concrete V1 verification port | Resolves issuer trust independently; verifies issuer/recipient signatures, algorithm policy, seal, finalization attestation, validity, context, stateful activation, freshness-bounded revocation status, and critical-extension support; unsupported device policies fail closed |
 | `MajikLicenseActivationReceiptVerifierV1` | Concrete detached activation receipt verifier | Resolves authority keys independently, verifies the canonical statement and exact bindings/signature, then requires atomic challenge consumption and seat activation through `ActivationStateProvider`; fails closed on replay or state-provider failure |
 | `MajikLicenseRuntime` | Verifier-backed entitlement checks and protected callback wrapper | Defense in depth only; not a DRM guarantee |
 | `MajikLicenseProtocolDispatcher` | Resolves one protocol/schema/container handler tuple | Unknown versions fail closed; no fallback |
@@ -142,6 +142,7 @@ The scaffold deliberately separates domain operations from concrete cryptographi
 | `ActivationAuthorityTrustProvider` | `activation` | Resolve independently trusted activation-authority public keys and optional issuer scoping |
 | `ActivationReceiptVerifier` | `activation` | Verify detached receipt signature, authority trust, exact license/subject/key binding, validity, and state-provider consumption result |
 | `ActivationStateProvider` | `activation` | Issue bound one-time challenges, reserve seats, atomically consume challenges, enforce configured seat limits, and return idempotent/replay outcomes; production persistence is host supplied |
+| `RevocationProvider` | `core/types/revocation` | Resolve a status for the signed revocation reference; verifier checks reference/license/issuer binding, status age (five-minute default, maximum 24 hours), and status expiry |
 | `MajikSignatureAdapter` | `adapters/majik-signature` | Resolve registered algorithms, sign/append/verify, seal, and sign finalization statements |
 | `MajikSignatureV2Adapter` | `adapters/majik-signature` | Concrete Majik Signature V2 implementation; verification-only instances need only trusted public descriptors and the CBOR codec |
 | `MajikLicenseIssuerPort` | `issuer` | Issue, provision recipient key for dedicated issuance, verify/merge recipient responses, and finalize |
@@ -197,6 +198,12 @@ src/
 ```
 
 The public root entry exports the classes, types, errors, validators, CBOR and protocol contracts, MJKLIC format, factory, service facades, runtime, activation/device/revocation ports, provisioning contracts, and Majik adapters. The CLI is exported through its dedicated subpath so importing the main SDK does not execute Commander.
+
+## Revocation freshness and critical extensions
+
+`VerificationOptions.maximumRevocationStatusAgeSeconds` defaults to five minutes and is capped at 24 hours. A returned status must match the signed `revocationId`, license ID, and issuer ID; its `checkedAt` must not be in the future or older than the configured maximum age; its `expiresAt` must be later than both `checkedAt` and the verifier's current time. Revoked, unknown, stale, mismatched, or unavailable status fails closed. The `RevocationProvider` is trusted host infrastructure; the SDK does not implement a signed revocation-list transport or an offline grace lease.
+
+Unknown non-critical extensions may be ignored. A critical extension is accepted only when the host supplies its namespace in `VerificationOptions.supportedExtensionNamespaces`; malformed support lists and unsupported critical namespaces fail closed. Declaring a namespace means the host understands its semantics; it is not a generic extension evaluator.
 
 ## Phase boundaries
 
