@@ -2,6 +2,7 @@ export * from "./protocol-handler.js";
 export * from "./dispatch.js";
 
 export { MajikLicenseV1Handler } from "./v1/handler.js";
+export { activationReceiptStatementToCborWire, encodeActivationReceiptStatementV1 } from "./v1/activation-receipt.js";
 export { DeterministicCborV1PayloadCanonicalizer } from "./v1/canonical.js";
 export type { V1PayloadCanonicalizer } from "./v1/canonical.js";
 export { MajikLicenseV1CborWireCodec } from "./v1/cbor-wire-codec.js";
@@ -12,6 +13,7 @@ export {
   MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
   MJKLIC_V1_ACCEPTANCE_DOMAIN,
   MJKLIC_V1_FINALIZATION_DOMAIN,
+  MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
 } from "./v1/canonical.js";
 export {
   RECIPIENT_ACCEPTANCE_PURPOSE,
