@@ -1,0 +1,75 @@
+import { MajikLicenseInputError } from "../../core/errors/index.js";
+import type { CborValue, DeterministicCborCodec } from "../../core/cbor/types.js";
+import { MJKLIC_V1_CBOR_OPTIONS } from "../../core/cbor/types.js";
+import type { ActivationReceiptStatementV1 } from "../../core/types/activation.js";
+
+/** Decode canonical unpadded Base64url public-key material for the CBOR wire form. */
+function publicKeyBase64UrlToBytes(value: string): Uint8Array {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    !/^[A-Za-z0-9_-]+$/.test(value) ||
+    value.length % 4 === 1
+  ) {
+    throw new MajikLicenseInputError("Activation recipient public key must be canonical unpadded Base64url");
+  }
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") +
+    "=".repeat((4 - (value.length % 4)) % 4);
+  let binary: string;
+  try {
+    binary = atob(padded);
+  } catch (error) {
+    throw new MajikLicenseInputError("Activation recipient public key is not valid Base64url", {
+      cause: error,
+    });
+  }
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  let canonical = "";
+  for (const byte of bytes) canonical += String.fromCharCode(byte);
+  const encoded = btoa(canonical).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  if (encoded !== value) {
+    throw new MajikLicenseInputError("Activation recipient public key must use canonical unpadded Base64url");
+  }
+  return bytes;
+}
+
+/**
+ * Convert only schema-defined public-key values to CBOR byte strings. The
+ * signed statement remains otherwise unchanged, including its array order.
+ */
+export function activationReceiptStatementToCborWire(
+  statement: ActivationReceiptStatementV1,
+): CborValue {
+  if (!statement || !statement.recipientKeyBinding ||
+      !Array.isArray(statement.recipientKeyBinding.keys)) {
+    throw new MajikLicenseInputError("Activation receipt statement requires a recipient public-key binding");
+  }
+  return Object.freeze({
+    ...statement,
+    recipientKeyBinding: Object.freeze({
+      ...statement.recipientKeyBinding,
+      keys: Object.freeze(statement.recipientKeyBinding.keys.map((key) => Object.freeze({
+        ...key,
+        publicKey: publicKeyBase64UrlToBytes(key.publicKey),
+      }))),
+    }),
+  }) as unknown as CborValue;
+}
+
+/** Encode the exact detached V1 activation statement using the normative deterministic-CBOR profile. */
+export function encodeActivationReceiptStatementV1(
+  cbor: DeterministicCborCodec,
+  statement: ActivationReceiptStatementV1,
+): Uint8Array {
+  if (!cbor || typeof cbor.encode !== "function") {
+    throw new MajikLicenseInputError("Activation receipt canonicalization requires a deterministic-CBOR codec");
+  }
+  const bytes = cbor.encode(
+    activationReceiptStatementToCborWire(statement),
+    MJKLIC_V1_CBOR_OPTIONS,
+  );
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
+    throw new MajikLicenseInputError("Activation receipt canonical encoder returned empty or invalid bytes");
+  }
+  return bytes.slice();
+}
