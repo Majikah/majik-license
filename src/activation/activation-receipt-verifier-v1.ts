@@ -52,7 +52,9 @@ function sameDigest(left: LicenseDigest, right: LicenseDigest): boolean {
 
 function sameStrings(left: readonly string[], right: readonly string[]): boolean {
   if (new Set(left).size !== left.length || new Set(right).size !== right.length) return false;
-  return left.length === right.length && left.every((value, index) => value === right[index]);
+  const a = [...left].sort();
+  const b = [...right].sort();
+  return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
 function stableBinding(binding: SubjectKeyBinding): string {
