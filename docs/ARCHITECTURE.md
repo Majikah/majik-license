@@ -453,10 +453,10 @@ The command surface is:
 | `collect <current-pending> <response> --output <file>` | Typed command handler, not implemented | Phase 3 |
 | `finalize <pending> --issuer-key <ref> --output <file>` | Typed command handler, not implemented | Phase 3 |
 | `inspect <file>` | Operational; parses a `.mjklic` file and displays bounded unverified claims | Phase 2 |
-| `verify <file> --trust-store <path>` | Typed command handler, not implemented | Phase 4 |
-| `entitlements <file> --trust-store <path>` | Typed command handler, not implemented | Phase 4 |
+| `verify <file> --trust-store <path>` | Operational with a host-resolved independent issuer trust/verifier provider; reports validity and usability separately | Phase 4 |
+| `entitlements <file> --trust-store <path>` | Operational with the verifier/runtime provider; lists grants only when the license is verified and usable | Phase 4 |
 
-`createProgram()` builds an injectable Commander tree for testing. `runProgram()` centralizes argument parsing and exit handling. The `inspect` handler reads the binary file and delegates parsing to `MajikLicenseFactory`; it marks its summary as unverified and does not perform signature/trust checks. Operations that belong to later phases return a typed `PHASE_NOT_IMPLEMENTED` result; they never print a success result before an operation exists.
+`createProgram()` builds an injectable Commander tree for testing. `runProgram()` centralizes argument parsing and exit handling. The `inspect` handler reads the binary file and delegates parsing to `MajikLicenseFactory`; it marks its summary as unverified and does not perform signature/trust checks. The `verify` and `entitlements` handlers resolve a verifier from the host provider's independent trust-store reference; entitlement output is gated by `MajikLicenseRuntime` and `VerificationResult.usable`. Without a configured verifier provider they fail with `CLI_VERIFIER_NOT_CONFIGURED`.
 
 CLI security requirements:
 
