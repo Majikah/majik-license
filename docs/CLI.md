@@ -99,7 +99,7 @@ export function createMajikLicenseCliHandlers() {
 }
 ```
 
-The `resolveLocalIssuer` host integration must return a configured `MajikLicenseIssuer` backed by the local issuer Majik Key and matching the supplied issuer descriptor. The `resolveLocalRecipient` integration must return a `MajikLicenseRecipient` configured with an independently sourced `IssuerTrustProvider`, plus a `MajikKeyProvider` bound to the authenticated local subject key. It must not build trust from key hints in the license document.
+The `resolveLocalIssuer` host integration must return a configured `MajikLicenseIssuer` backed by the local issuer Majik Key and matching the supplied issuer descriptor. The `resolveLocalRecipient` integration must authenticate the local caller, confirm that the requested `--subject` is the caller's authenticated subject, and return a `MajikLicenseRecipient` configured with an independently sourced `IssuerTrustProvider`, plus a `MajikKeyProvider` bound to that same local subject key. The `--subject` argument is only a caller-supplied identifier; it is not authentication by itself. The provider must not build trust from key hints in the license document.
 
 The CLI passes key and trust references to the provider module; it does not define how a host stores or unlocks keys. A provider should obtain authorization through a secure local mechanism such as an OS key store, an interactive secure prompt, or an application-managed vault. Passphrases, mnemonic phrases, private-key bytes, and unlocked key exports must never be command-line arguments or output.
 
@@ -107,7 +107,7 @@ The lifecycle handler factory is also available directly to applications. They m
 
 Required operation context:
 
-- `issue` resolves an issuer service against the issuer identity in the validated draft.
+- `issue` resolves an issuer service against the issuer identity in the validated draft. It does not perform subject enrollment or proof-of-possession on its own; the issuer/provider must only sign key bindings that have already passed the publisher's enrollment policy.
 - `accept` requires the authenticated `--subject`, exact `--audience`, local `--key` reference, and independent `--trust-store` reference.
 - `collect` requires `--issuer-key` so the host can resolve the issuer service that validates and merges the recipient response.
 - `finalize` requires `--issuer-key` and delegates full revalidation, envelope sealing, and finalization-attestation creation to the issuer service.
