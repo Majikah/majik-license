@@ -65,19 +65,19 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 **Goal:** implement the normative CBOR data model and interoperable, bounded `.mjklic` files. JSON remains secondary.
 
-- [ ] Implement the concrete RFC 8949 core-deterministic CBOR encoder and decoder.
-- [ ] Prove preferred serialization, definite lengths, bytewise lexicographic map-key ordering, text-only map keys, no tags, and rejection of indefinite-length items.
+- [x] Implement the concrete RFC 8949 core-deterministic CBOR encoder and decoder (`CborXDeterministicCodec`), wrapped by a strict preflight scanner.
+- [x] Implement enforcement and focused tests for preferred serialization, definite lengths, bytewise lexicographic map-key ordering, text-only map keys, no tags, and rejection of indefinite-length items (test execution still pending).
 - [ ] Reject duplicate map keys, trailing bytes, malformed encodings, unsupported CBOR values, and invalid document/version tuples before cryptographic work.
 - [ ] Implement V1 `.mjklic` as exactly one top-level CBOR document item; do not add ZIP, JSON wrapping, an external magic prefix, or unapproved framing.
-- [ ] Implement strict JSON parsing/serialization as a secondary interchange form, including duplicate-key detection and canonical Base64url normalization.
-- [ ] Implement the V1 proof-envelope mapping between Majik Signature V2 normalized records and CBOR map/byte-string fields.
+- [x] Implement the duplicate-aware strict JSON parser/serializer as a secondary interchange form, including prototype-key rejection, safe-integer-only numbers, and canonical Unicode handling.
+- [x] Implement V1 public-key byte-string mapping and Majik Signature V2 envelope/record/finalization digest wire conversion; root/factory/container integration remains in the next Phase 2 batch.
 - [ ] Ensure selected-version parse failures never fall back to another version.
 - [ ] Add serializer/parser secret-material exclusion tests for JSON, CBOR, and binary output.
 - [ ] Add JSON/CBOR round-trip and cross-representation equivalence tests.
 - [ ] Publish independent canonicalization, parser, and serialization vectors.
 - [ ] Implement CLI `inspect` using the same factory and CBOR parser as the library.
 
-**Exit:** equivalent JSON and CBOR documents resolve to identical canonical signed payload bytes; deterministic encoding and strict parser behavior pass independent conformance vectors.
+**Exit:** equivalent JSON and CBOR documents resolve to identical canonical signed payload bytes; deterministic encoding and strict parser behavior pass independent conformance vectors. The implementation items above are now in place on the Phase 2 serialization branch, but the exit criteria remain open until root/factory/container integration, independent vectors, full tests, secret-exclusion checks, and CLI inspection are complete.
 
 ## Phase 3 — Issuer signing and license creation
 

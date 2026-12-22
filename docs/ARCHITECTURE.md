@@ -1,6 +1,6 @@
 # MajikLicense Architecture and API Design
 
-**Status:** Phase 1 source/API scaffold implemented. Concrete deterministic-CBOR encoding and cryptographic issue/accept/finalize/verify operations remain in Phases 2–4.
+**Status:** Phase 1 source/API scaffold complete. Phase 2 now has concrete strict deterministic-CBOR and duplicate-aware JSON codecs, V1 byte-field wire mapping, and CBOR-native payload canonicalization. Root/factory/container integration and independent conformance completion remain in the next Phase 2 batch; cryptographic issue/accept/finalize/verify operations remain in Phases 3–4.
 
 ## 1. Layered architecture
 
@@ -74,8 +74,9 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `protocol/protocol-handler.ts` | Version-neutral typed handler contract and shared named-input interfaces | Version-specific payload/wire semantics |
 | `protocol/dispatch.ts` | Inspect declared versions and select exactly one supported handler | Parser retries or downgrade fallback |
 | `protocol/vN` | Version-owned payload types, handler, validator, canonicalization rules, proofs, and wire mapping | Rewriting historical protocol semantics in shared core |
-| `serialization/json` | Strict JSON codec port for secondary interchange/inspection | Duplicate-key-safe concrete parser implementation (Phase 2) |
-| `core/cbor` and `format/mjklic` | Explicit RFC 8949 core-deterministic CBOR codec port and V1 single-item document boundary | Concrete `cbor-x` codec and conformance (Phase 2); no trust decisions |
+| `serialization/json` | Strict JSON codec port plus concrete duplicate-key-aware JSON implementation for secondary interchange/inspection | Signed binary representation; JSON is never the canonical signed form |
+| `core/cbor` | RFC 8949 core-deterministic codec port, strict preflight scanner, and concrete cbor-x-backed implementation | Version-specific wire-field mapping or trust decisions |
+| `format/mjklic` | V1 single-item document boundary and container codec integration point | Root/factory wiring of the V1 byte-field mapper and complete container conformance (next Phase 2 batch) |
 | `format/mjklic` | File/container framing and version dispatch | Business entitlement policy |
 | `issuer` | Issuance workflow, issuer-first algorithm selection, recipient-signature workflow, finalization and sealing | Client-side license enforcement or private-key export |
 | `verifier` | Trust, exact algorithm-set/signature verification, signed expiry, envelope-seal integrity, policy and validity evaluation | Trusting embedded keys by default or treating a seal as a signer signature |

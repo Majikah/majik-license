@@ -1,6 +1,12 @@
 import { describe, expect, it, expectTypeOf } from "vitest";
 import { MajikLicenseFactory } from "../src/factory/majik-license-factory.js";
-import { MajikLicense as MajikLicenseRoot } from "../src/index.js";
+import {
+  MajikLicense as MajikLicenseRoot,
+  CborXDeterministicCodec,
+  StrictJsonCodecV1,
+  MajikLicenseV1CborWireCodec,
+  MajikSignatureV2CborWireCodec,
+} from "../src/index.js";
 import type { MajikLicenseOptions } from "../src/index.js";
 import type { MajikLicenseDocumentModel } from "../src/core/model/types.js";
 import type { ProtocolVersionDescriptor } from "../src/protocol/protocol-handler.js";
@@ -19,6 +25,18 @@ import type { ProtectedCallback } from "../src/runtime/types.js";
 import type { DraftValidationSummary } from "../src/cli-core/types.js";
 
 describe("public API type contracts", () => {
+  it("exports the concrete Phase 2 codecs from the package root", () => {
+    const cbor = new CborXDeterministicCodec();
+    const json = new StrictJsonCodecV1();
+    const signatureWire = new MajikSignatureV2CborWireCodec();
+    const v1Wire = new MajikLicenseV1CborWireCodec(cbor);
+
+    expect(cbor).toBeInstanceOf(CborXDeterministicCodec);
+    expect(json).toBeInstanceOf(StrictJsonCodecV1);
+    expect(signatureWire).toBeInstanceOf(MajikSignatureV2CborWireCodec);
+    expect(v1Wire).toBeInstanceOf(MajikLicenseV1CborWireCodec);
+  });
+
   it("exposes MajikLicense as the protocol-aware package root orchestrator", () => {
     expectTypeOf(MajikLicenseRoot.currentProtocolVersion).toEqualTypeOf<1>();
     expectTypeOf<InstanceType<typeof MajikLicenseRoot>["fromJSON"]>()

@@ -36,7 +36,7 @@ export const MJKLIC_V1_CBOR_OPTIONS: CborEncodeOptions = Object.freeze({
 
 /**
  * Port for an RFC 8949 core-deterministic CBOR implementation.
- * Phase 2 supplies the concrete cbor-x-backed codec and independent conformance vectors.
+ * The cbor-x-backed implementation is exported from core/cbor; independent external conformance vectors remain part of Phase 2 completion.
  * Encoder/decoder implementations MUST honor every option rather than silently
  * substituting a different canonical CBOR profile.
  */

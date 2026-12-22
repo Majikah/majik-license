@@ -6,7 +6,7 @@ MajikLicense is intended for software publishers that need to create, issue, dis
 
 The canonical license-file extension is **`.mjklic`**.
 
-> **Project status: Phase 1 API/domain scaffold complete.** The scaffold includes a required, validated V1 activation policy, detached activation-receipt/verifier contracts, and explicit verified-versus-usable result states, alongside a separate generated-recipient-key provisioning contract. Concrete activation receipt verification, recipient-key generation, cryptographic signing/finalization, and the deterministic-CBOR codec remain in later phases; MJKLIC V1 is still a draft.
+> **Project status: Phase 1 API/domain scaffold complete; Phase 2 serialization implementation in progress.** The SDK now includes a protocol-aware root orchestrator, a strict deterministic-CBOR codec with preflight validation, a duplicate-aware strict JSON codec, and V1 CBOR wire/canonical-payload mapping. The next Phase 2 integration batch will connect the V1 wire codec to the root/factory/container path and finish round-trip, secret-exclusion, independent-vector, and CLI inspection coverage. Activation receipt verification, recipient-key generation, and cryptographic signing/finalization remain later-phase work; MJKLIC V1 is still a draft.
 
 ## Goals
 
@@ -74,18 +74,25 @@ The package name is a distribution namespace only. The SDK's issuer, subject, au
 The package root exposes `MajikLicense` as the protocol-aware SDK orchestrator. It detects the declared protocol, payload-schema, and container versions, then delegates to exactly one registered version handler. V1 is the current protocol; explicit version-specific operations remain available through `sdk.v1`.
 
 ```ts
-import { MajikLicense } from "@majikah/majik-license";
+import {
+  MajikLicense,
+  CborXDeterministicCodec,
+  StrictJsonCodecV1,
+} from "@majikah/majik-license";
 
-// Provide the strict JSON and deterministic-CBOR codec implementations
-// configured by your application.
-const sdk = new MajikLicense({ codecs: applicationCodecs });
+const sdk = new MajikLicense({
+  codecs: {
+    cbor: new CborXDeterministicCodec(),
+    json: new StrictJsonCodecV1(),
+  },
+});
 
-const license = sdk.deserialize(licenseBytes); // Uint8Array -> CBOR dispatch
 const fromJson = sdk.parseJSON(licenseJson);
-const protocolVersion = MajikLicense.getProtocolVersion(license);
+const fromObject = sdk.fromJSON(licenseDocument);
+const protocolVersion = MajikLicense.getProtocolVersion(fromJson);
 ```
 
-The root requires codec injection because the concrete production codecs are separate adapters. A JSON object is dispatched from its declared `protocolVersion`, `payload.schemaVersion`, and `containerVersion`; strings are treated as JSON text and byte arrays as deterministic CBOR. Unknown, missing, or unsupported versions fail closed. Parsing never establishes issuer trust or cryptographic validity.
+The root requires codec injection; concrete implementations are available as `CborXDeterministicCodec` and `StrictJsonCodecV1`. JSON objects are dispatched from their declared `protocolVersion`, `payload.schemaVersion`, and `containerVersion`; JSON text is decoded strictly. Unknown, missing, or unsupported versions fail closed. Parsing never establishes issuer trust or cryptographic validity. The V1 CBOR byte-field mapper is available as `MajikLicenseV1CborWireCodec`; connecting it to the root/factory `.mjklic` parsing path is the next Phase 2 batch.
 
 The immutable V1 document model is exported as `MajikLicenseDocumentV1` / `MajikLicenseRecordV1`. The unqualified `MajikLicense` name is reserved for the root orchestrator, and future protocol handlers can return their own model types through the shared document-model contract.
 

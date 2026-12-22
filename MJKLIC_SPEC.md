@@ -6,7 +6,7 @@
 **Proposed current protocol:** MJKLIC V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 1 API/domain scaffold established; V1 selects RFC 8949 core-deterministic CBOR as its normative binary profile. Concrete codec mapping, parser conformance, and test vectors remain open; the specification is not stable.
+**Status:** Phase 1 API/domain scaffold established. Phase 2 has concrete strict deterministic-CBOR/strict JSON codec implementations, V1 public-key and Majik Signature V2/finalization wire mappers, and CBOR-native payload canonicalization. Root/factory/container integration, independent conformance vectors, and full parser/secret-exclusion coverage remain open; the specification is still under development.
 
 ## 1. Purpose and scope
 
@@ -452,7 +452,7 @@ It must:
 - Reject unsupported critical fields and invalid field combinations.
 - Normalize to the same typed document and canonical signed payload bytes as CBOR.
 
-Pretty-printing, whitespace, and JSON object property order are not signed. The canonical payload representation selected by the protocol handler is signed, not raw JSON text. The strict JSON decoder port requires duplicate-key and prototype-sensitive-key rejection; its concrete implementation is a Phase 2 task.
+Pretty-printing, whitespace, and JSON object property order are not signed. The canonical payload representation selected by the protocol handler is signed, not raw JSON text. The concrete strict JSON codec now rejects duplicate keys before object construction and rejects prototype-sensitive keys; root/factory integration and cross-format equivalence vectors remain Phase 2 work.
 
 ## 8. CBOR and `.mjklic` representation
 
@@ -493,7 +493,7 @@ Normative reference: [RFC 8949, Sections 4.2.1 and 5.6](https://www.rfc-editor.o
 
 The normalized TypeScript model uses canonical unpadded Base64url strings for public-key and signature bytes when exposed through JSON-oriented APIs. The Phase 2 CBOR wire mapper converts only schema-defined binary fields to CBOR byte strings and restores canonical normalized values when decoding. It MUST NOT recursively convert arbitrary application metadata strings to byte strings.
 
-The exact Majik Signature V2 envelope/policy/signature JSON-to-CBOR field mapping is a Phase 2 codec/conformance task. That mapping MUST preserve signer roles, algorithm policy, signature components, expiry, seal, and finalization-attestation semantics. No field may be dropped or inferred from array position.
+The V1 implementation delegates Majik Signature V2 envelope, signature-record, and hash byte-field mapping to the versioned Majik Signature V2 types. The MJKLIC output remains ordinary untagged deterministic CBOR maps; the adapter's temporary dependency-native CBOR representation is internal only. The mapping MUST preserve signer roles, algorithm policy, signature components, expiry, seal, and finalization-attestation semantics. No field may be dropped or inferred from array position. Full root/factory/container integration and independent vectors remain Phase 2 work.
 
 ### 8.4 Parsing and version dispatch
 
@@ -501,7 +501,7 @@ The exact Majik Signature V2 envelope/policy/signature JSON-to-CBOR field mappin
 
 All decoders MUST enforce input-size/depth/count limits before expensive cryptographic work. Unknown protocol, payload-schema, or container versions fail closed. A selected-version parser failure is final; it MUST NOT retry under another protocol or container version.
 
-The package uses `cbor-x` as the intended Phase 2 implementation dependency. Its defaults alone are not normative: the adapter MUST explicitly enforce this profile, including duplicate-map-key rejection and trailing-data rejection, and pass independent RFC 8949 vectors.
+The package uses `cbor-x` behind `CborXDeterministicCodec`. Its defaults alone are not normative: a strict RFC 8949 preflight scanner runs before decode and validates duplicate-map-key rejection, deterministic map ordering, UTF-8, preferred encodings, forbidden tags/indefinite forms, and trailing-data rejection. Independent RFC 8949 vectors and end-to-end `.mjklic` integration remain to be completed.
 
 ## 9. Factory, parsing, and serialization contract
 
@@ -657,12 +657,12 @@ The following questions were reviewed during Phase 0 and assigned to later roadm
 
 | Open decision | Roadmap gate | Phase 0 disposition |
 |---|---|---|
-| Concrete V1 CBOR codec configuration, signature-envelope byte-string mapping, strict JSON duplicate-key parser implementation, and independent conformance vectors | Phase 2 | The profile is selected in §8: RFC 8949 core deterministic, one top-level item, no external framing, text map keys, no tags/indefinite lengths, and strict duplicate/trailing-data rejection. Implementation proof is deferred. |
+| Concrete V1 CBOR and strict JSON codec implementations, public-key/V2-proof byte-string mappers, and independent conformance vectors | Phase 2 | The codecs and V1 mapping components are implemented; full factory/container integration and independent conformance evidence remain open. |
 | Dynamic issuer algorithm-resolution registry integration, experimental opt-in enforcement, and dependency capability snapshot/pin | Phase 3 | Phase 1 defines `IssueOptions.signaturePolicy` with optional `algorithms` and `allowExperimental`; registry resolution, experimental-marker enforcement, and dependency pinning are implemented with the cryptographic adapter. |
 | Exact MJKLIC dispatch fields and wire representation | Phase 2 | Independent version dimensions and fail-closed behavior are agreed; bytes/layout are deferred. |
 | Exact CBOR public-key byte-string mapping and enrollment-attestation cryptographic profile | Phase 2 and Phase 4 | Phase 1 fixes the normalized V1 public-key binding fields: every declared binding embeds complete public-key bytes, and enrollment/session proof modes require exactly one binding per subject. Resolver-only substitution is not permitted. Wire mapping and cryptographic enrollment proof are deferred. |
 | Subject enrollment/session proof challenge canonicalization, runtime verification and any optional ML-KEM/X25519 decryption-key proof | Phase 4 and Phase 5 | Phase 1 fixes `none` / `enrollment` / `session` policy modes and requires exactly one embedded public binding for enrollment/session; challenge canonical bytes, live proof verification/frequency, and optional KEM proof remain deferred. |
-| Mapping of the proof bundle and finalization attestation to Majik Signature V2 JSON/CBOR types | Phase 2 | Proof semantics are agreed; serialization mapping is deferred. |
+| Mapping of the proof bundle and finalization attestation to Majik Signature V2 JSON/CBOR types | Phase 2 | V1 adapters now map the V2 envelope/signature records and finalization hash/signature fields; complete end-to-end vectors and parser integration remain open. |
 | Issuer key delegation and rotation format | Phase 3 | Independent issuer trust and key identifiers are agreed; delegation format is deferred. |
 | Subject entitlement inheritance, overrides, and conflict-resolution rules | Phase 1 | Resolved: license grants apply to all subjects; subject grants apply only to their subject; effective grants are additive; duplicate names across scopes are rejected; no overrides or deep merges. |
 | Activation receipt canonical signing input/profile, trusted activation-authority delegation, and strict activation enforcement | Phase 4 and Phase 5 | The detached receipt data model, verifier port, and result lifecycle states are scaffolded in Phase 1; canonical bytes, signature/trust verification, replay state, and service integration remain deferred. |
