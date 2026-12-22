@@ -169,6 +169,7 @@ export function validVerificationResult(
       activation: activationStatus === "not-required" ? "not-applicable" : activationStatus === "activated",
       revocation: "not-applicable",
       device: "not-applicable",
+      extensions: "not-applicable",
     },
     issues: [],
   };
