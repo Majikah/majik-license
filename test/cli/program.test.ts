@@ -89,12 +89,12 @@ describe("MajikLicense Commander program", () => {
     const handlers = createHandlers();
     const program = createProgram({ handlers });
     await runProgram(program, ["node", "mjklic", "inspect", "license.mjklic"]);
-    await runProgram(program, ["node", "mjklic", "verify", "license.mjklic", "--trust-store", "./trusted-issuers.json", "--audience", "com.publisher.desktop"]);
+    await runProgram(program, ["node", "mjklic", "verify", "license.mjklic", "--trust-store", "./trusted-issuers.json", "--audience", "com.publisher.desktop", "--activation-receipt", "./receipt.json"]);
     await runProgram(program, ["node", "mjklic", "entitlements", "license.mjklic", "--trust-store", "./trusted-issuers.json", "--subject", "subject-1"]);
 
     expect(handlers.inspect).toHaveBeenCalledWith({ inputPath: "license.mjklic" });
     expect(handlers.verify).toHaveBeenCalledWith({
-      inputPath: "license.mjklic", trustStorePath: "./trusted-issuers.json", audience: "com.publisher.desktop", subjectId: undefined,
+      inputPath: "license.mjklic", trustStorePath: "./trusted-issuers.json", audience: "com.publisher.desktop", subjectId: undefined, activationReceiptPath: "./receipt.json",
     });
     expect(handlers.entitlements).toHaveBeenCalledWith({ inputPath: "license.mjklic", trustStorePath: "./trusted-issuers.json", audience: undefined, subjectId: "subject-1" });
   });
@@ -129,7 +129,7 @@ describe("MajikLicense Commander program", () => {
     }
   });
 
-  it("distinguishes unconfigured Phase 3 providers from the unimplemented Phase 4 commands", async () => {
+  it("distinguishes unconfigured lifecycle providers from unconfigured verifier providers", async () => {
     const handlers = createDefaultCliHandlers();
     const results = await Promise.all([
       handlers.issue({
@@ -176,7 +176,7 @@ describe("MajikLicense Commander program", () => {
     for (const result of results.slice(4)) {
       expect(result).toMatchObject({
         ok: false,
-        code: "PHASE_NOT_IMPLEMENTED",
+        code: "CLI_VERIFIER_NOT_CONFIGURED",
       });
     }
   });
