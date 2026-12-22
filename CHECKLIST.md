@@ -188,6 +188,8 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 
 ## Unit tests — Vitest is mandatory
 
+See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integration/provider-contract, end-to-end, and CLI coverage map. Coverage additions do not count as executed or passing tests.
+
 - [x] Vitest is already configured as the unit-test runner.
 - [x] Initial public API facade, validation, limit, error, document, protocol-dispatch, CBOR-port, CLI, and type-contract test files are added.
 - [x] Add real-key V1 verifier integration tests for issuer-only finalization, independent issuer trust, recipient acceptance, finalization tampering, and activation gating; execution remains pending.
@@ -199,7 +201,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] JSON/object canonical-byte equivalence and V1 wire round-trip test coverage is added; local execution remains required.
 - [x] Canonical payload byte-equivalence tests and independent RFC 8949 vectors are added; published cross-implementation license vectors remain a release task.
 - [ ] One-subject and multi-subject tests pass.
-- [ ] End-to-end issuer → recipient → issuer collection → finalization → recipient verification lifecycle tests pass.
+- [x] Add real-key end-to-end issuer → recipient acceptance → issuer collection → finalization → serialized recipient verification/runtime scenario coverage in `test/e2e/lifecycle.test.ts`; test execution and passing results remain separately required.
 - [ ] Acceptance `none` immediately produces a finalized license; `all` and `threshold` remain pending until their distinct-subject requirements are satisfied.
 - [ ] Parallel recipient responses from the same pending base merge without losing prior accepted proofs.
 - [ ] Stale, duplicated, conflicting, wrong-subject, wrong-purpose, wrong-payload, and unexpected signer responses are rejected.
@@ -278,4 +280,4 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Package exports use an explicit allowlist for the root API, CLI, protocol, V1 protocol, and CBOR entrypoints.
 - [ ] Runtime and dependency support matrix is documented.
 - [ ] Release and key-rotation procedures are documented.
-- [ ] CI workflows are designed and reviewed in a separate, explicit change; no CI workflow is part of the initial design PR.
+- [x] Add an explicit GitHub Actions CI workflow for source/test typechecking, unit, CLI, end-to-end, full-suite, and build validation; the first workflow run must still be reviewed for actual results.

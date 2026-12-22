@@ -46,6 +46,24 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 - [Roadmap](ROADMAP.md)
 - [Development and security checklist](CHECKLIST.md)
 
+## Testing and validation
+
+The test suite is split into focused unit tests, CLI tests, and end-to-end lifecycle scenarios using real Majik Key and Majik Signature adapters. See the [test scenario matrix](test/SCENARIO_MATRIX.md) for coverage mapping and the explicit host/provider gaps.
+
+Run the checks locally:
+
+```bash
+npm run typecheck
+npm run typecheck:test
+npm run test:unit
+npm run test:cli
+npm run test:e2e
+npm test
+npm run build
+```
+
+GitHub Actions runs the same validation sequence for pushes and pull requests. Test coverage and test execution are tracked separately; adding a scenario does not mean it has passed.
+
 ## Design baseline
 
 1. The **issuer** is the entity that authorizes a license and signs the license grant.

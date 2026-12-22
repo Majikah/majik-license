@@ -35,7 +35,8 @@
     "test:watch": "vitest",
     "test:unit": "vitest run test/unit",
     "test:contracts": "vitest run test/type-contracts.test.ts",
-    "test:cli": "vitest run test/cli"
+    "test:cli": "vitest run test/cli",
+    "test:e2e": "vitest run test/e2e"
   },
   "dependencies": {
     "@majikah/majik-key": "^1.4.0",
