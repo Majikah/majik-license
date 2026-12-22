@@ -119,7 +119,8 @@ function assertCborMutationIsRejectedOrCanonical(
   }
 
   expect(isCborValue(decoded)).toBe(true);
-  const encoded = codec.encode(decoded as CborValue, MJKLIC_V1_CBOR_OPTIONS);
+  if (!isCborValue(decoded)) throw new Error("Accepted CBOR value did not match the MJKLIC data model");
+  const encoded = codec.encode(decoded, MJKLIC_V1_CBOR_OPTIONS);
   expect(Array.from(encoded)).toEqual(Array.from(bytes));
 }
 
@@ -136,7 +137,8 @@ function assertJsonMutationIsRejectedOrRoundTrips(
   }
 
   expect(isJsonValue(decoded)).toBe(true);
-  const normalized = codec.encode(decoded as JsonValue);
+  if (!isJsonValue(decoded)) throw new Error("Accepted JSON value did not match the MJKLIC data model");
+  const normalized = codec.encode(decoded);
   const restored = codec.decode(normalized, jsonOptions);
   expect(restored).toEqual(decoded);
 }
@@ -152,6 +154,7 @@ describe("Phase 6 deterministic parser hardening corpus", () => {
       const jsonText = json.encode(value);
       const jsonValue = json.decode(jsonText, jsonOptions);
       expect(isJsonValue(jsonValue), `JSON sample ${sample}`).toBe(true);
+      if (!isJsonValue(jsonValue)) throw new Error(`JSON sample ${sample} did not preserve the JSON data model`);
 
       const cborBytes = cbor.encode(value, MJKLIC_V1_CBOR_OPTIONS);
       const cborValue = cbor.decode(cborBytes, cborOptions);
@@ -162,7 +165,7 @@ describe("Phase 6 deterministic parser hardening corpus", () => {
 
       const reencodedJson = json.encode(cborValue);
       expect(json.decode(reencodedJson, jsonOptions)).toEqual(jsonValue);
-      expect(Array.from(cbor.encode(jsonValue as CborValue, MJKLIC_V1_CBOR_OPTIONS)))
+      expect(Array.from(cbor.encode(jsonValue, MJKLIC_V1_CBOR_OPTIONS)))
         .toEqual(Array.from(cborBytes));
     }
   });
