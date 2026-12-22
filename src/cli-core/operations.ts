@@ -7,10 +7,8 @@ import { readBinaryFile, readUtf8File } from "./io.js";
 import type {
   CliResult,
   DraftValidateCliOptions,
-  EntitlementsCliOptions,
   InspectCliOptions,
   MajikLicenseCliHandlers,
-  VerifyCliOptions,
   DraftValidationSummary,
 } from "./types.js";
 
