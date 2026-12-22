@@ -258,13 +258,33 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_KEY_REVOKED");
   });
 
-  it("rejects issuer keys that were not yet valid or had expired at license issuance", async () => {
-    const license = await issue("license-verifier-issuer-key-outside-validity");
+  it("rejects an issuer key whose notBefore is later than the license issuance time", async () => {
+    const license = await issue("license-verifier-issuer-key-not-before");
     const { trusted } = trustProvider();
     const verifier = createVerifier({
       resolve: async () => ({
         ...trusted,
         notBefore: new Date(Date.now() + 60_000).toISOString(),
+      }),
+    });
+
+    const result = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_KEY_VALIDITY");
+  });
+
+  it("rejects an issuer key that expired before the license issuance time", async () => {
+    const license = await issue("license-verifier-issuer-key-expired");
+    const { trusted } = trustProvider();
+    const verifier = createVerifier({
+      resolve: async () => ({
+        ...trusted,
         expiresAt: new Date(Date.now() - 60_000).toISOString(),
       }),
     });
