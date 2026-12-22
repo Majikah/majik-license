@@ -3,8 +3,10 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
+import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
+import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
 import { createLifecycleCliHandlers } from "../../src/cli-core/lifecycle.js";
-import { createLicenseCodecs, createPendingDocument, createFinalizedDocument } from "../fixtures/license.js";
+import { createPendingDocument, createFinalizedDocument } from "../fixtures/license.js";
 import type { MajikLicense } from "../../src/core/model/majik-license.js";
 import type { MajikLicenseIssuer } from "../../src/issuer/majik-license-issuer.js";
 import type { MajikLicenseRecipient } from "../../src/recipient/majik-license-recipient.js";
@@ -18,13 +20,9 @@ describe("Phase 3 lifecycle CLI handlers", () => {
   it("delegates issue, accept, collect, and finalize to the SDK facades and persists CBOR output", async () => {
     const directory = await mkdtemp(join(tmpdir(), "majik-license-cli-lifecycle-"));
     try {
-      const baseCodecs = createLicenseCodecs();
       const factory = new MajikLicenseFactory({
-        cbor: {
-          encode: baseCodecs.cbor.encode.bind(baseCodecs.cbor),
-          decode: () => createPendingDocument("all"),
-        },
-        json: baseCodecs.json,
+        cbor: new CborXDeterministicCodec(),
+        json: new StrictJsonCodecV1(),
       });
       const pending = factory.fromJSON(createPendingDocument("all"));
       const finalized = factory.fromJSON(createFinalizedDocument());
@@ -138,13 +136,9 @@ describe("Phase 3 lifecycle CLI handlers", () => {
   it("does not overwrite an existing license output", async () => {
     const directory = await mkdtemp(join(tmpdir(), "majik-license-cli-output-"));
     try {
-      const baseCodecs = createLicenseCodecs();
       const factory = new MajikLicenseFactory({
-        cbor: {
-          encode: baseCodecs.cbor.encode.bind(baseCodecs.cbor),
-          decode: () => createPendingDocument("all"),
-        },
-        json: baseCodecs.json,
+        cbor: new CborXDeterministicCodec(),
+        json: new StrictJsonCodecV1(),
       });
       const pending = factory.fromJSON(createPendingDocument("all"));
       const recipient = {
