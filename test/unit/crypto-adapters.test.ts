@@ -223,6 +223,14 @@ describe("concrete Majik crypto adapters", () => {
 
     await expect(verifier.verify({
       envelope: pendingResponse,
+      payload: issuerPayload,
+      domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+      requiredAlgorithms: [ALGORITHMS[0]!],
+      expectedSigner: signerDescriptor(issuerKey, [ALGORITHMS[0]!]),
+    })).resolves.toBe(false);
+
+    await expect(verifier.verify({
+      envelope: pendingResponse,
       payload: acceptanceBytes,
       domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
       requiredAlgorithms: ALGORITHMS,
