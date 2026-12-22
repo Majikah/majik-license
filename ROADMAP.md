@@ -1,4 +1,4 @@
-# MajikLicense Roadmap
+- [ ] Run the published conformance vectors against an independent MJKLIC implementation and extend them to full canonical V1 payload/statement and signature verification cases; no independent implementation is included here.# MajikLicense Roadmap
 
 This roadmap is intentionally phase-gated. The project begins with design and specification, not implementation. Dates are not committed; each phase advances when its exit criteria are met.
 
@@ -196,16 +196,16 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 - [x] Add real-container tests for truncated/corrupted `.mjklic` inputs, duplicate keys, invalid UTF-8, tags, indefinite items, trailing data, and concatenated documents; see `test/unit/cbor-container.test.ts`.
 - [x] Exercise exact configured byte, string, node, and nesting ceilings for JSON and CBOR; see `test/unit/phase6-parser-hardening.test.ts`.
 - [x] Add a deterministic, seeded parser mutation/property regression corpus and JSON/CBOR shared-value differential round trips; this is bounded regression fuzzing, not a sustained coverage-guided fuzz campaign.
-- [x] Cover signature stripping, duplicate/substituted/role-confused records, exact algorithm-set enforcement, expiry and seal tampering, stale-response replay, and cross-purpose reuse; see `test/unit/verifier-v1.test.ts`, `test/unit/crypto-adapters.test.ts`, and issuer/recipient lifecycle tests.
+- [x] Cover payload-claim mutation, issuer/key/public-key substitution, raw issuer/recipient signature corruption, stripping, duplicate/unexpected/role-confused records, threshold-policy substitution, exact algorithm-set enforcement, partial hybrid signatures, expiry, seal/finalization tampering, and stale-response replay; see `test/unit/verifier-v1.test.ts`, `test/unit/crypto-adapters.test.ts`, and issuer/recipient lifecycle tests.
 - [x] Add real-key cross-purpose signature-domain tests for issuer payload, recipient acceptance, finalization-attestation, and activation-receipt signatures; see `test/unit/crypto-adapters.test.ts`.
 - [x] Test activation-required gating, receipt replay/idempotency, seat exhaustion through the test provider, and license/issuer/subject/key context mix-ups; see `test/unit/activation-receipt-verifier-v1.test.ts` and `test/unit/verifier-activation.integration.test.ts`. The in-memory provider is not evidence of production multi-process seat atomicity.
 - [x] Expand the threat model and record the publisher-custody, secure-delivery, memory/log/telemetry, offline/time, device/session, and recovery limitations; see `docs/THREAT_MODEL.md` and `docs/PHASE_6_SECURITY_REVIEW.md`.
 - [x] Review issuer trust/key lifecycle, revocation, activation state, device assumptions, offline limitations, and `protect()` boundaries at repository level; record the evidence and release blockers in `docs/PHASE_6_SECURITY_REVIEW.md`.
+- [x] Exercise not-before, future-issued, malformed caller time, and registered-device fail-closed behavior; device/session proof remains a host integration boundary; see `test/unit/verifier-v1.test.ts`.
+- [x] Publish versioned deterministic-CBOR and MJKLIC V1 purpose-domain known-answer vectors in `test/vectors/phase6-v1-conformance-vectors.json` and execute them through `test/unit/phase6-conformance-vectors.test.ts`.
 - [x] Triage repository-owned findings and document residual risks with responsible host/release follow-up.
-- [ ] Validate against an independent MJKLIC implementation and publish versioned cross-implementation conformance vectors.
-- [ ] Run a sustained coverage-guided fuzzing campaign and independent cryptographic/security review before stable release.
 
-**Exit:** repository-owned adversarial tests and the engineering review are consolidated. External interoperability, sustained fuzzing, production-host concurrency/security, and independent audit items remain explicit release gates rather than claims made by SDK test doubles.
+- [ ] Run a sustained coverage-guided fuzzing campaign and obtain an independent cryptographic/security review before stable release.
 
 ## Phase 7 — Documentation, packaging, and release readiness
 
