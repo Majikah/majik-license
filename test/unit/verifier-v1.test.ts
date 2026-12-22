@@ -68,7 +68,10 @@ function trustProvider() {
 
 function createVerifier(
   issuerTrustProvider = trustProvider().provider,
-  extra: { activationReceiptVerifier?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["activationReceiptVerifier"] } = {},
+  extra: {
+    activationReceiptVerifier?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["activationReceiptVerifier"];
+    revocationProvider?: ConstructorParameters<typeof MajikLicenseVerifierV1Service>[0]["revocationProvider"];
+  } = {},
 ): MajikLicenseVerifierV1Service {
   return new MajikLicenseVerifierV1Service({
     factory,
@@ -84,6 +87,7 @@ function createPayload(options: {
   acceptance?: "none" | "all";
   activation?: "none" | "required";
   binding?: Awaited<ReturnType<MajikKeyProviderAdapter["getSubjectKeyBindings"]>>[number];
+  revocation?: { readonly revocationId: string; readonly statusUrl?: string };
 }): LicensePayloadV1 {
   const issuedAt = new Date(Date.now() - 1_000).toISOString();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString();
@@ -115,6 +119,7 @@ function createPayload(options: {
     validity: { issuedAt, expiresAt },
     acceptancePolicy: acceptance === "none" ? { mode: "none" } : { mode: "all" },
     activationPolicy: { mode: options.activation ?? "none" },
+    ...(options.revocation !== undefined ? { revocation: options.revocation } : {}),
   };
 }
 
@@ -130,8 +135,12 @@ function createIssuer(): MajikLicenseIssuer {
   return new MajikLicenseIssuer(service);
 }
 
-async function issue(licenseId: string, activation: "none" | "required" = "none") {
-  const payload = createPayload({ licenseId, activation });
+async function issue(
+  licenseId: string,
+  activation: "none" | "required" = "none",
+  revocation?: { readonly revocationId: string; readonly statusUrl?: string },
+) {
+  const payload = createPayload({ licenseId, activation, ...(revocation ? { revocation } : {}) });
   return createIssuer().issue(MajikLicenseFactory.createDraft(payload));
 }
 
