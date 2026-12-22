@@ -38,14 +38,14 @@ Quick start:
 
 Lifecycle commands:
   mjklic issue ./license-draft.json --issuer-key ./issuer.mjkkey --output ./pending.mjklic
-  mjklic accept ./pending.mjklic --subject subject-123 --key ./recipient.mjkkey --output ./accepted.mjklic
-  mjklic collect ./pending.mjklic ./accepted.mjklic --output ./collected.mjklic
+  mjklic accept ./pending.mjklic --subject subject-123 --audience com.publisher.desktop --key ./recipient.mjkkey --trust-store ./publisher-trust.json --output ./accepted.mjklic
+  mjklic collect ./pending.mjklic ./accepted.mjklic --issuer-key ./issuer.mjkkey --output ./collected.mjklic
   mjklic finalize ./collected.mjklic --issuer-key ./issuer.mjkkey --output ./final.mjklic
 
 .mjklic files use deterministic CBOR. JSON is a draft/inspection representation,
-not the normative binary license format. Only "draft validate" is operational in
-this scaffold; document and cryptographic command handlers are added in their
-respective roadmap phases. Passphrases and secret key bytes are never CLI arguments.
+not the normative binary license format. Phase 3 lifecycle handlers use the same SDK
+issuer/recipient facades and require a configured provider module for local key and
+trust-store resolution. Passphrases and secret key bytes are never CLI arguments.
 `);
 
   const draft = program.command("draft").description("Work with unsigned license drafts.");
@@ -73,23 +73,34 @@ respective roadmap phases. Passphrases and secret key bytes are never CLI argume
     .command("accept <pending>")
     .description("Accept a pending license locally using the designated subject key.")
     .requiredOption("--subject <id>", "Authenticated subject ID designated in the issuer-signed payload.")
+    .requiredOption("--audience <id>", "Exact application audience required by the issuer-signed payload.")
     .requiredOption("--key <path>", "Recipient Majik Key file or configured local key-provider reference.")
+    .requiredOption("--trust-store <path>", "Independent issuer trust-store reference; never sourced from the license.")
     .requiredOption("-o, --output <path>", "Output recipient acceptance response .mjklic file.")
     .option("--json", "Print a machine-readable result.")
-    .action(async (pendingPath: string, commandOptions: { subject: string; key: string; output: string; json?: boolean }) => {
+    .action(async (pendingPath: string, commandOptions: { subject: string; audience: string; key: string; trustStore: string; output: string; json?: boolean }) => {
       await execute(() => handlers.accept({
-        pendingPath, subjectId: commandOptions.subject, keyPath: commandOptions.key, outputPath: commandOptions.output,
+        pendingPath,
+        subjectId: commandOptions.subject,
+        audience: commandOptions.audience,
+        keyPath: commandOptions.key,
+        trustStorePath: commandOptions.trustStore,
+        outputPath: commandOptions.output,
       }), Boolean(commandOptions.json));
     });
 
   program
     .command("collect <current-pending> <recipient-response>")
     .description("Validate and merge one recipient response into the issuer's current pending document.")
+    .requiredOption("--issuer-key <path>", "Issuer Majik Key file or configured local key-provider reference.")
     .requiredOption("-o, --output <path>", "Output updated pending .mjklic file.")
     .option("--json", "Print a machine-readable result.")
-    .action(async (currentPendingPath: string, recipientResponsePath: string, commandOptions: { output: string; json?: boolean }) => {
+    .action(async (currentPendingPath: string, recipientResponsePath: string, commandOptions: { issuerKey: string; output: string; json?: boolean }) => {
       await execute(() => handlers.collect({
-        currentPendingPath, recipientResponsePath, outputPath: commandOptions.output,
+        currentPendingPath,
+        recipientResponsePath,
+        issuerKeyPath: commandOptions.issuerKey,
+        outputPath: commandOptions.output,
       }), Boolean(commandOptions.json));
     });
 
