@@ -69,7 +69,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Online proof challenges are single-use and tracked by the verifier; expired, replayed, or context-mismatched proofs fail.
 - [x] Activation/session proof-of-possession policy is modeled separately from recipient acceptance policy; concrete session proof enforcement remains open.
 - [x] Required activation blocks entitlement use until a separate, trusted activation receipt is verified for the exact license and subject.
-- [x] Activation mode none requires no activation receipt and does not silently disable other configured verification/session/device policies.
+- [x] Activation mode none requires no activation receipt and does not disable independent revocation or device checks; concrete session proof enforcement remains open.
 - [ ] Activation receipts bind the finalized license digest, license ID, issuer, subject, complete public SubjectKeyBinding and fingerprint, activation authority, required algorithms, unique challenge/activation IDs, and time.
 - [ ] When no subject key binding exists at issuance, activation supports authenticated first-time public-key enrollment and includes the verified fingerprint in the activation receipt.
 - [ ] Activation authority trust is configured independently or resolved through an issuer-authorized delegation.
@@ -220,6 +220,8 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Activation mode none succeeds without a receipt; required mode blocks until a valid receipt is supplied and only becomes usable after a trusted detached receipt verifies.
 - [x] Add real-key V1 activation receipt tests for independent authority trust, exact license digest, subject/key binding, issuer scoping, key retirement, expiry, and signature tampering.
 - [x] Activation receipt tests cover state-provider consumption, exact-repeat idempotency, replay rejection, activation-ID conflicts, seat-limit failures, and state-provider unavailability.
+- [x] Add verifier tests for revocation reference binding, default/overridden status age, future/expired/revoked/unknown status outcomes, and invalid age configuration; execution remains required.
+- [x] Add tests for unsupported/supported critical extensions and pre-crypto signature-proof count limits; execution remains required.
 - [ ] Shared-database concurrency, revocation, and multi-subject seat-isolation tests remain required for a production provider.
 - [x] Runtime tests prove that a cryptographically valid but activation-pending license is not usable and cannot pass `hasEntitlement()`, `assertEntitlement()`, or `protect()`.
 - [ ] Issuer-generated provisioning tests verify the dedicated response contains a finalized license and separate mnemonic, with no secret in license bytes or generic results.
