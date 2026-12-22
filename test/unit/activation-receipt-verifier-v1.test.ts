@@ -12,6 +12,7 @@ import { encodeActivationReceiptStatementV1 } from "../../src/protocol/v1/activa
 import { MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN } from "../../src/protocol/v1/canonical.js";
 import type { ActivationReceiptV1, ActivationReceiptStatementV1 } from "../../src/core/types/activation.js";
 import type { ActivationReceiptVerificationContext, TrustedActivationAuthority } from "../../src/activation/types.js";
+import type { SubjectKeyBinding } from "../../src/core/types/key.js";
 import type { JsonObject } from "../../src/core/types/common.js";
 
 const PASSPHRASE = "majik-license-activation-verifier-test";
@@ -23,7 +24,7 @@ const AUTHORITY_KEY_ID = "activation-key-01";
 let authorityKey: MajikKey;
 let recipientKey: MajikKey;
 let cbor: CborXDeterministicCodec;
-let recipientBinding: Awaited<ReturnType<MajikKeyProviderAdapter["getSubjectKeyBindings"]>>[number];
+let recipientBinding: SubjectKeyBinding;
 
 async function createKey(label: string): Promise<MajikKey> {
   const mnemonic = await MajikKey.generateMnemonic(128, "en");
