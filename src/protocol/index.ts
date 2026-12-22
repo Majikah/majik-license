@@ -2,6 +2,10 @@ export * from "./protocol-handler.js";
 export * from "./dispatch.js";
 
 export { MajikLicenseV1Handler } from "./v1/handler.js";
+export { DeterministicCborV1PayloadCanonicalizer } from "./v1/canonical.js";
+export type { V1PayloadCanonicalizer } from "./v1/canonical.js";
+export { MajikLicenseV1CborWireCodec } from "./v1/cbor-wire-codec.js";
+export { MajikLicenseV1WireMapper, v1PayloadFromCborWire, v1PayloadToCborWire } from "./v1/wire.js";
 export { createV1Payload } from "./v1/payload.js";
 export { validateV1Payload, validateV1Document } from "./v1/validator.js";
 export {

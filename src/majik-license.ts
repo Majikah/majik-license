@@ -17,7 +17,7 @@ import { resolveLicenseLimits, type LicenseLimits } from "./core/limits.js";
 import { MajikLicense as MajikLicenseDocumentV1 } from "./core/model/majik-license.js";
 import { MajikLicenseDraft } from "./core/model/majik-license-draft.js";
 import { MAJIK_LICENSE_DOCUMENT_MODEL, type MajikLicenseDocumentModel } from "./core/model/types.js";
-import { MJKLIC_V1_CBOR_OPTIONS, type CborValue } from "./core/cbor/types.js";
+import { DeterministicCborV1PayloadCanonicalizer } from "./protocol/v1/canonical.js";
 import { assertExactKeys, assertPlainRecord } from "./core/validation/guards.js";
 import type { ProtocolHandler, ProtocolVersionDescriptor } from "./protocol/protocol-handler.js";
 import { MajikLicenseProtocolDispatcher } from "./protocol/dispatch.js";
@@ -165,15 +165,8 @@ export class MajikLicense {
     this.#limits = resolveLicenseLimits(options.limits);
 
     const factory = new MajikLicenseFactory(this.#codecs, { limits: this.#limits });
-    const canonicalizer = options.v1Canonicalizer ?? {
-      encode: (payload: unknown) => {
-        const bytes = this.#codecs.cbor.encode(payload as unknown as CborValue, MJKLIC_V1_CBOR_OPTIONS);
-        if (!(bytes instanceof Uint8Array)) {
-          throw new MajikLicenseConfigurationError("V1 canonicalizer codec must return Uint8Array");
-        }
-        return bytes.slice();
-      },
-    };
+    const canonicalizer = options.v1Canonicalizer ??
+      new DeterministicCborV1PayloadCanonicalizer(this.#codecs.cbor, this.#limits);
     const v1Handler = new MajikLicenseV1Handler(canonicalizer, this.#limits);
 
     this.v1 = new MajikLicenseV1Api(v1Handler, factory, this.#limits);

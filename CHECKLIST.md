@@ -139,10 +139,10 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Define JSON as secondary interchange/inspection; JSON is not embedded in `.mjklic`.
 - [x] Require explicit encoder/decoder port options for the selected deterministic-CBOR profile.
 - [x] Require the strict JSON decoder port to reject duplicate object keys and prototype-sensitive keys.
-- [ ] Implement/test the concrete `cbor-x` codec against independent deterministic-CBOR vectors (Phase 2).
-- [ ] Implement concrete strict JSON duplicate-key parsing and wire normalization (Phase 2).
+- [x] Implement the concrete `cbor-x` deterministic codec and focused conformance tests; running the suite and independent vectors remains pending (Phase 2).
+- [x] Implement the concrete strict JSON duplicate-key parser/serializer; run the codec tests and finish cross-format normalization coverage (Phase 2).
 - [ ] Verify JSON and CBOR map to identical canonical signed payload bytes (Phase 2).
-- [ ] Verify schema-defined public-key/signature CBOR byte-string mappings and secret-material exclusion (Phase 2).
+- [x] Implement schema-defined public-key, V2 signature/envelope, and finalization digest byte-string mapping. Secret-material exclusion tests remain pending (Phase 2).
 - [x] Keep MJKLIC protocol, payload schema, container, and Majik Signature envelope/profile versions independent and explicit.
 - [ ] Test unknown critical fields/extensions and version dispatch against conformance vectors (Phase 2).
 - [ ] Test .mjklic encoding/decoding and strict parser behavior (Phase 2).
