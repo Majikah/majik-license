@@ -114,7 +114,7 @@ async function createReceipt(
   signedContent.set(domain, 0);
   signedContent.set(payload, domain.byteLength);
   const record = await MajikSignatureRecordV2.sign(signedContent, authorityKey, {
-    algorithms: ALGORITHMS as KeyId[],
+    algorithms: [...statement.requiredAlgorithms] as KeyId[],
     timestamp: statement.activatedAt,
     validUntil: statement.expiresAt,
   });
@@ -244,7 +244,24 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
       .resolves.toMatchObject({ valid: false, reasonCode: "ACTIVATION_AUTHORITY_RETIRED" });
   });
 
-  it("restricts delegated trust-store entries to explicitly allowed issuer IDs", async () => {
+
+  it("keeps the activation authority algorithm set independent from the recipient binding algorithm set", async () => {
+    const receipt = await createReceipt({
+      requiredAlgorithms: [ALGORITHMS[0]!],
+    });
+    const { provider } = authorityTrust();
+    const result = await createVerifier(provider.resolve).verify(receipt, currentContext());
+    expect(result).toEqual({ valid: true });
+  });
+
+  it("rejects revoked activation authorities", async () => {
+    const receipt = await createReceipt();
+    const { provider } = authorityTrust({ status: "revoked" });
+    const result = await createVerifier(provider.resolve).verify(receipt, currentContext());
+    expect(result).toMatchObject({ valid: false, reasonCode: "ACTIVATION_AUTHORITY_TRUST_INVALID" });
+  });
+
+  it("restricts directly trusted authority entries to explicitly allowed issuer IDs", async () => {
     const receipt = await createReceipt();
     const { provider } = authorityTrust({ allowedIssuerIds: ["another-publisher"] });
     const result = await createVerifier(provider.resolve).verify(receipt, currentContext());
