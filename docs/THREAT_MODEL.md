@@ -1,6 +1,6 @@
 # MajikLicense Threat Model
 
-**Status:** Initial threat-model baseline. Must be reviewed and expanded before a stable protocol release.
+**Status:** Threat-model baseline updated through the repository-level Phase 6 engineering review. This is not an independent cryptographic audit or production-host penetration test; remaining risks and release gates are recorded in [Phase 6 Security Review](PHASE_6_SECURITY_REVIEW.md).
 
 ## 1. Assets
 
@@ -145,3 +145,19 @@ Publishers should:
 ## 10. Security review gates
 
 Before stable release, review canonicalization, parser behavior, signer-role policy, trust provisioning, key rotation, device proof, offline validity, revocation freshness, and app integration. Run adversarial tests and independent review of cryptographic integration. Repository tests are necessary but are not a substitute for a cryptographic audit or application penetration test.
+
+
+## 11. Phase 6 engineering review
+
+The Phase 6 review checks the implemented SDK controls against parser, cryptographic, trust, activation, provisioning, runtime, and offline threats. Evidence is mapped to concrete test suites and residual risks in [docs/PHASE_6_SECURITY_REVIEW.md](PHASE_6_SECURITY_REVIEW.md).
+
+The review preserves these distinctions:
+
+- Deterministic, seeded mutation/property tests are regression coverage, not a sustained coverage-guided fuzzing campaign.
+- A process-local activation test provider demonstrates SDK contract outcomes only. It does not prove production database transactionality, multi-worker seat reservation, or crash recovery.
+- SDK recovery-material serialization tests do not verify a publisher's actual mail, reveal-page, logging, analytics, CLI, support, or crash-report integrations.
+- Device/session proof-of-possession and authenticated first-time enrollment require host and platform integrations that are not shipped as production adapters here.
+- RFC 8949 reference examples and internal JSON/CBOR round trips do not replace independent MJKLIC conformance vectors or testing against a second implementation.
+- Repository tests and source review do not replace independent cryptographic review or deployment penetration testing.
+
+These limitations are release gates, not assumptions that may be inferred away from a passing SDK test.
