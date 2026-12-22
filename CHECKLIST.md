@@ -158,7 +158,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Total input byte limit is enforced before document normalization/parsing.
 - [x] Canonical payload byte limit is enforced.
 - [x] Subject count limit is enforced.
-- [x] Recipient signature-proof count is bounded during structural document validation before cryptographic verification; the required issuer record is counted separately.
+- [x] Total V2 signature-record count (including the mandatory issuer record) is bounded during structural document validation before cryptographic verification.
 - [x] Entitlement and constraint collection limits are enforced.
 - [x] String, metadata, and extension size limits are enforced.
 - [x] Nesting/depth limits are enforced.
