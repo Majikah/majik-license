@@ -115,29 +115,29 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 ## Phase 4 — Verification and entitlement evaluation
 
-- [ ] Implement CLI `verify` and `entitlements` using the verifier/runtime APIs and independently configured public trust stores.
+- [x] Implement CLI `verify` and `entitlements` using the verifier/runtime APIs and independently configured public trust stores through the host provider's independent trust-store resolver.
 
-- [ ] Verify every recipient acceptance statement against its domain-separated canonical bytes, expected subject, signer binding, and exact algorithm set.
-- [ ] Revalidate all issuer and recipient proofs inside `finalize()`; never trust only an earlier collection result.
-- [ ] Count acceptance by distinct subjects rather than raw signature records.
+- [x] Verify every recipient acceptance statement against its domain-separated canonical bytes, expected subject, issuer-signed signer binding, and exact algorithm set.
+- [x] Revalidate all issuer and recipient proofs inside `finalize()`; never trust only an earlier collection result.
+- [x] Count acceptance by distinct subjects rather than raw signature records.
 
 **Goal:** provide deterministic, explainable verification results.
 
-- [ ] Implement detailed verification result model.
-- [ ] Implement `MajikLicenseVerifier.verify()` and throwing `verifyOrThrow()` convenience APIs.
-- [ ] Enforce audience, subject, validity, entitlements, and constraints.
-- [ ] Verify the issuer-selected exact algorithm set and every algorithm-specific signature.
-- [ ] Enforce `validUntil` expiration and payload/record expiration consistency, while treating an omitted expiry as no signature expiration.
-- [ ] Require a present, valid envelope seal and verify `sealedBy` against the trusted issuer.
-- [ ] Verify the issuer-signed finalization attestation and match its payload/envelope/seal digests to the parsed document.
-- [ ] Separately verify all license signatures and policy.
-- [ ] Reject unsealed pending licenses as inactive.
-- [ ] Enforce `activationPolicy.mode === "none"` without requiring an activation receipt.
-- [ ] Enforce `activationPolicy.mode === "required"` by requiring a separate valid activation receipt before entitlement use.
+- [x] Implement detailed verification result model with stable check names and reason codes.
+- [x] Implement `MajikLicenseVerifier.verify()` and throwing `verifyOrThrow()` convenience APIs.
+- [x] Enforce audience, subject, validity, and standard entitlement constraints; custom constraints fail closed without an application evaluator.
+- [x] Verify the issuer-selected exact algorithm set and every algorithm-specific issuer/recipient signature.
+- [x] Enforce `validUntil` expiration and payload/record expiration consistency, while treating an omitted expiry as no signature expiration.
+- [x] Require a present, valid envelope seal and verify `sealedBy` against the independently trusted issuer.
+- [x] Verify the issuer-signed finalization attestation and match its payload/envelope/seal digests to the parsed document.
+- [x] Separately verify the issuer payload signature and every purpose-specific recipient acceptance signature under the signed V2 policy.
+- [x] Reject unsealed pending licenses as inactive.
+- [x] Enforce `activationPolicy.mode === "none"` without requiring an activation receipt; reject an unexpected receipt.
+- [x] Enforce `activationPolicy.mode === "required"` by requiring a separately supplied and host-verified activation receipt before entitlement use.
 - [ ] Verify receipt signature against independently trusted or issuer-delegated activation authority and bind receipt to exact finalized license digest and subject.
-- [ ] Integrate the `ActivationReceiptVerifier` port with the concrete verifier implementation; derive `activationStatus` and `usable` from verified receipt/policy results, never a local status flag.
+- [x] Integrate the `ActivationReceiptVerifier` port with the concrete verifier implementation; derive `activationStatus` and `usable` from receipt-verification results and signed policy, never a local status flag.
 - [ ] Support authenticated first-time recipient key enrollment during activation when the license was issued without a subject key binding; have the signed receipt bind the resulting key fingerprint to the subject/license.
-- [ ] Distinguish finalized, cryptographically verified, activated, and usable states in detailed verification/runtime results.
+- [x] Distinguish finalized, cryptographically verified, activated, and usable states in detailed verification/runtime results.
 - [ ] Implement account-key binding checks.
 - [ ] Implement activation-receipt verification according to `activationPolicy`.
 - [ ] Implement ongoing session proof-of-possession checks according to `subjectProofPolicy`.
