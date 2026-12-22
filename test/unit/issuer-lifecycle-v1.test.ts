@@ -432,6 +432,7 @@ describe("MajikLicenseIssuerV1Service", () => {
       resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
     });
     const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    if (!binding) throw new Error("Expected a subject-001 acceptance-key binding");
     const pending = await issuer.issue(
       MajikLicenseFactory.createDraft(makeDraftPayload("all", binding)),
     );
@@ -479,6 +480,7 @@ describe("MajikLicenseIssuerV1Service", () => {
       resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
     });
     const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    if (!binding) throw new Error("Expected a subject-001 acceptance-key binding");
     const pending = await issuer.issue(
       MajikLicenseFactory.createDraft(makeDraftPayload("all", binding)),
     );
@@ -503,6 +505,7 @@ describe("MajikLicenseIssuerV1Service", () => {
       resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
     });
     const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    if (!binding) throw new Error("Expected a subject-001 acceptance-key binding");
     const pending = await issuer.issue(
       MajikLicenseFactory.createDraft(makeDraftPayload("all", binding)),
     );
@@ -517,7 +520,9 @@ describe("MajikLicenseIssuerV1Service", () => {
         if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
           throw new Error("Expected JSON object signature record");
         }
-        return { ...entry, signerId: outsiderKey.fingerprint };
+        return entry["signerId"] === recipientKey.fingerprint
+          ? { ...entry, signerId: outsiderKey.fingerprint }
+          : entry;
       });
       const unexpectedSignerResponse = factory.fromJSON({
         ...response.document,
