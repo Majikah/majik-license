@@ -15,7 +15,8 @@ export type VerificationCheck =
   | "finalization-attestation"
   | "activation"
   | "revocation"
-  | "device";
+  | "device"
+  | "extensions";
 
 export interface VerificationIssue {
   readonly code: string;
