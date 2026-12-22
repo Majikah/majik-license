@@ -1,4 +1,3 @@
-import type { KeyId } from "@majikah/majik-key";
 import {
   MajikLicenseConfigurationError,
 } from "../core/errors/index.js";
@@ -11,6 +10,7 @@ import type { MajikSignatureAdapter } from "../adapters/majik-signature/types.js
 import {
   encodeActivationReceiptStatementV1,
 } from "../protocol/v1/activation-receipt.js";
+import { MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN } from "../protocol/v1/canonical.js";
 import type {
   ActivationAuthorityTrustProvider,
   ActivationReceiptVerificationContext,
@@ -337,11 +337,6 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
       ) {
         return invalid("ACTIVATION_RECEIPT_VALIDITY_INVALID");
       }
-      if (licenseExpiryMs !== undefined && receiptExpiryMs === undefined) {
-        // A receipt without an expiry must not outlive its license.
-        return invalid("ACTIVATION_RECEIPT_EXPIRY_REQUIRED");
-      }
-
       let resolved;
       try {
         resolved = this.#signature.resolveAlgorithms({
