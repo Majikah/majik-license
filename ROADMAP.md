@@ -81,7 +81,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 ## Phase 3 — Issuer signing and license creation
 
-- [ ] Implement CLI `issue`, `accept`, `collect`, and `finalize` by calling the same issuer/recipient facades and local Majik Key providers.
+- [x] Implement CLI `issue`, `accept`, `collect`, and `finalize` by calling the same issuer/recipient facades; host-supplied provider modules resolve local Majik Key and independent issuer-trust integrations.
 
 - [x] Implement issuer-side `MajikLicenseIssuer.issue()`, including pending output for `all`/`threshold` and immediate finalization for `none`.
 - [x] Implement recipient-side `MajikLicenseRecipient.accept()` with independent issuer-trust-provider resolution, application-audience/subject checks, full pending-envelope revalidation, and purpose-specific acceptance statements.
@@ -89,12 +89,12 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 **Goal:** create issuer-authenticated license grants using Majik cryptographic adapters.
 
-**Implementation status:** First-party crypto adapters and the concrete issuer/recipient V1 `issue`, `accept`, `collectAcceptance`, `finalize`, and restricted `issueWithGeneratedRecipientKey` orchestration are implemented. Recipient acceptance uses an injected IssuerTrustProvider; a concrete application trust store, key-provisioning provider/delivery, and CLI lifecycle handlers remain open. Local validation is still required. See [first-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md) and [issuance lifecycle](docs/ISSUANCE_LIFECYCLE.md).
+**Implementation status:** First-party crypto adapters, concrete issuer/recipient V1 lifecycle services, and provider-backed CLI `issue`, `accept`, `collect`, and `finalize` handlers are implemented. Recipient acceptance and CLI host integration consume independently configured issuer trust; the application owns the trust store, local key unlocking, secure generated-key provider/delivery, and authenticated enrollment. Local validation is still required. See [first-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md), [issuance lifecycle](docs/ISSUANCE_LIFECYCLE.md), and the [CLI guide](docs/CLI.md).
 
 - [x] Implement the concrete Majik Signature V2 adapter, including issuer policy creation, role-specific record append/verify, envelope sealing, and finalization-statement signing.
 - [x] Implement the concrete Majik Key provider adapter for public subject key bindings and local raw proof signatures.
-- [ ] Implement issuer descriptor and trusted-key resolution interfaces.
-- [ ] Implement issuer signing and mandatory issuer proof.
+- [x] Define issuer descriptors, trusted-key records, and the independent `IssuerTrustProvider` resolution port.
+- [x] Implement issuer signing and mandatory issuer proof in the V1 issuer service.
 - [x] Resolve issuer-selected algorithms from the installed Majik Signature registry; default to Hybrid Standard and require explicit opt-in for experimental algorithms.
 - [x] Establish the V2 envelope policy with `algorithms.mode: "issuer"`; bind the exact algorithm set chosen by the issuer's first signature.
 - [x] Provide explicit V2 signer allowlists using complete public-key descriptors; higher-level lifecycle orchestration must still construct the eligible set for each license.
