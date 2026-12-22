@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
 import { createLifecycleCliHandlers } from "../../src/cli-core/lifecycle.js";
 import { createLicenseCodecs, createPendingDocument, createFinalizedDocument } from "../fixtures/license.js";
+import type { MajikLicense } from "../../src/core/model/majik-license.js";
 import type { MajikLicenseIssuer } from "../../src/issuer/majik-license-issuer.js";
 import type { MajikLicenseRecipient } from "../../src/recipient/majik-license-recipient.js";
 import type { MajikKeyProvider } from "../../src/adapters/majik-key/types.js";
@@ -30,7 +31,7 @@ describe("Phase 3 lifecycle CLI handlers", () => {
         getSubjectKeyBindings: vi.fn(async () => []),
       } as unknown as MajikKeyProvider;
       const recipient = {
-        accept: vi.fn(async (license) => license),
+        accept: vi.fn(async (license: MajikLicense) => license),
       } as unknown as MajikLicenseRecipient;
 
       const resolveIssuer = vi.fn(async () => issuer);
@@ -133,7 +134,7 @@ describe("Phase 3 lifecycle CLI handlers", () => {
       const factory = new MajikLicenseFactory(createLicenseCodecs());
       const pending = factory.fromJSON(createPendingDocument("all"));
       const recipient = {
-        accept: vi.fn(async (license) => license),
+        accept: vi.fn(async (license: MajikLicense) => license),
       } as unknown as MajikLicenseRecipient;
       const keyProvider = {
         getSubjectKeyBindings: vi.fn(async () => []),
