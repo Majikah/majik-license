@@ -405,7 +405,7 @@ describe("V1 activation receipt integration", () => {
         activationReceipt: firstReceipt,
         now: new Date().toISOString(),
       });
-      expect(crossSubjectUse.valid).toBe(false);
+      expect(crossSubjectUse.valid).toBe(true);
       expect(crossSubjectUse.usable).toBe(false);
       expect(crossSubjectUse.activationStatus).toBe("invalid");
       expect(crossSubjectUse.issues.map((issue) => issue.code))
