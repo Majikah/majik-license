@@ -72,7 +72,7 @@ trust-store resolution. Passphrases and secret key bytes are never CLI arguments
   program
     .command("accept <pending>")
     .description("Accept a pending license locally using the designated subject key.")
-    .requiredOption("--subject <id>", "Authenticated subject ID designated in the issuer-signed payload.")
+    .requiredOption("--subject <id>", "Subject ID to authenticate through the host provider and match to the issuer-signed payload.")
     .requiredOption("--audience <id>", "Exact application audience required by the issuer-signed payload.")
     .requiredOption("--key <path>", "Recipient Majik Key file or configured local key-provider reference.")
     .requiredOption("--trust-store <path>", "Independent issuer trust-store reference; never sourced from the license.")
