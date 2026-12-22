@@ -469,6 +469,34 @@ describe("MajikLicenseVerifierV1Service", () => {
       now: new Date().toISOString(),
     });
     expect(substitutedKeyResult.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
+
+    const acceptedLicense = await issueAcceptedLicense("license-verifier-subject-public-key-substitution");
+    const subject = acceptedLicense.payload.subjects[0];
+    const originalBinding = subject?.keyBindings?.[0];
+    if (!originalBinding) throw new Error("Expected the issuer-signed subject key binding");
+    const substitutedBinding = {
+      ...originalBinding,
+      keys: originalBinding.keys.map((key) => ({
+        ...key,
+        publicKey: bytesToBase64Url(issuerKey.getPublicKey(key.algorithmId as KeyId)),
+      })),
+    };
+    const subjectBindingChanged = withPayload(acceptedLicense, {
+      ...acceptedLicense.payload,
+      subjects: acceptedLicense.payload.subjects.map((candidate) => ({
+        ...candidate,
+        keyBindings: candidate.keyBindings?.map((binding) =>
+          binding.fingerprint === originalBinding.fingerprint ? substitutedBinding : binding,
+        ),
+      })),
+    });
+    const subjectBindingResult = await createVerifier(provider).verifyDetailed(subjectBindingChanged, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(subjectBindingResult.usable).toBe(false);
+    expect(subjectBindingResult.issues.map((issue) => issue.code)).toContain("SIGNER_ALLOWLIST_INVALID");
   });
 
   it("rejects a revoked issuer signing key", async () => {
