@@ -14,9 +14,11 @@ export interface VerificationOptions {
   readonly audience?: string;
   readonly subjectId?: string;
   readonly now?: string;
-  /** Context used by signed application-version, region, and device-count constraints. */
+  /** Running app version; the host must supply an authoritative value. */
   readonly applicationVersion?: string;
+  /** Current region from a trusted host/location policy, not an arbitrary license claim. */
   readonly region?: string;
+  /** Authoritative device count from the host's device registry. */
   readonly deviceCount?: number;
   readonly requireRevocationCheck?: boolean;
   /** Detached receipt for licenses whose signed activation policy is required. */
