@@ -109,8 +109,9 @@ function memoryActivationStateProvider(maxActiveSeats = 1): ActivationStateProvi
     issueChallenge: async (request) => {
       const now = Date.now();
       const activeReservations = [...challenges.values()].filter((entry) => {
-        const end = entry.activeRequest?.expiresAt ?? entry.request.licenseExpiresAt ?? entry.challenge.expiresAt;
-        return Date.parse(end) > now;
+        if (!entry.activeRequest) return Date.parse(entry.challenge.expiresAt) > now;
+        const end = entry.activeRequest.expiresAt ?? entry.request.licenseExpiresAt;
+        return end === undefined || Date.parse(end) > now;
       }).length;
       if (activeReservations >= maxActiveSeats) return { status: "seat-limit-exceeded" };
 
