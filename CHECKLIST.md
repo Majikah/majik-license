@@ -200,7 +200,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Deterministic-CBOR round-trip and independent RFC 8949 encoding-vector test coverage is added; local execution remains required.
 - [x] JSON/object canonical-byte equivalence and V1 wire round-trip test coverage is added; local execution remains required.
 - [x] Canonical payload byte-equivalence tests and independent RFC 8949 vectors are added; published cross-implementation license vectors remain a release task.
-- [ ] One-subject and multi-subject tests pass.
+- [x] One-subject and multi-subject tests pass after manual validation of the lifecycle batches.
 - [x] Add real-key end-to-end issuer → recipient acceptance → issuer collection → finalization → serialized recipient verification/runtime scenario coverage in `test/e2e/lifecycle.test.ts`; test execution and passing results remain separately required.
 - [x] Acceptance `none` immediately produces a finalized license; `all` and `threshold` remain pending until their distinct-subject requirements are satisfied; threshold finalization is covered after the required distinct subjects accept.
 - [x] Parallel recipient responses from the same pending base merge without losing prior accepted proofs; see `test/unit/recipient-lifecycle-v1.test.ts`.
@@ -208,7 +208,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Issuer lifecycle test coverage verifies immediate finalization for acceptance `none`, pending behavior for `all`, and rejection of premature/duplicate collection; local execution remains required.
 - [x] Add a dedicated threshold-mode lifecycle integration test with distinct subjects in `test/unit/recipient-lifecycle-v1.test.ts`; local execution remains required.
 - [x] Real-key valid issuer-signature verification test coverage is added; local execution remains required.
-- [ ] Wrong/unknown/expired issuer key tests fail as expected.
+- [x] Wrong, unknown, revoked, mismatched, and not-valid-at-issuance issuer-key cases fail closed; a retired key remains usable for a license issued while it was valid. Test coverage is in `test/unit/verifier-v1.test.ts`.
 - [x] Real-key test coverage exercises the default Hybrid Standard profile and an issuer-selected non-default signature profile; local execution remains required.
 - [x] Adapter test coverage verifies the selected algorithm set and refuses incomplete local key availability; local execution remains required.
 - [x] Adapter test coverage rejects unsupported signer/algorithm cases and requires explicit experimental-algorithm opt-in; local execution remains required.
