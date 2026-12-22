@@ -1,4 +1,4 @@
-| Publisher-signed runtime constraints | `test/e2e/lifecycle.test.ts` | Enforces signed minimum application-version and maximum-device-count constraints and fails closed when the host omits the required version or authoritative device count. Audience mismatch is separately covered by the lifecycle negative-verification test. |\n# Phase 6 Security Review and Residual Risks
+# Phase 6 Security Review and Residual Risks
 
 **Review type:** Repository-level engineering review of the implemented MajikLicense SDK surface.  
 **Status:** Phase 6 test and documentation consolidation; not an independent cryptographic audit, penetration test, or production-host assessment.
@@ -31,6 +31,7 @@ The deterministic parser mutation corpus added in this phase is bounded and seed
 | Provisioning-secret separation | `test/unit/issuer-recipient.test.ts`; `test/unit/document-serialization.test.ts`; `test/unit/v1-wire.test.ts` | The SDK tests cover one-time reveal/disposal and exclusion of recovery material from license and generic serialization paths. The SDK cannot test a publisher's email, reveal page, logs, analytics, crash reporting, or support tooling. |
 | Device, session, and account proof | `test/unit/verifier-v1.test.ts`; activation receipt tests; documented provider contracts | Matching and attacker-asserted device fingerprints, as well as subject metadata, do not satisfy a registered-device policy; verification fails closed without cryptographic device proof. Full device-key signature verification, key substitution/attestation handling, authenticated subject enrollment, ongoing session proof-of-possession, and platform-protected device-key storage are not shipped production implementations. |
 | Runtime enforcement and feature scope | `test/unit/verifier-runtime.test.ts`; `test/e2e/lifecycle.test.ts` | Real issuer-signed end-to-end tests grant only named features and signed quantities; ungranted feature callbacks are blocked. Unusable licenses fail runtime entitlement gates and protected callbacks are gated. `protect()` remains bypassable by an attacker who controls or patches the client process. |
+| Publisher-signed runtime constraints | `test/e2e/lifecycle.test.ts` | Enforces signed minimum application-version and maximum-device-count constraints and fails closed when the host omits the required version or authoritative device count. Audience mismatch is separately covered by the lifecycle negative-verification test. |
 | Offline/time policy | `docs/THREAT_MODEL.md`; `docs/ACTIVATION_AND_KEY_PROVISIONING.md` | Offline global replay/seat enforcement, live revocation, and trustworthy wall-clock time are explicitly residual risks; no silent offline guarantee is made. |
 
 ## 3. Residual risks and release gates
