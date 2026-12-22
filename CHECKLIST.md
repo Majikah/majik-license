@@ -204,7 +204,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Add real-key end-to-end issuer → recipient acceptance → issuer collection → finalization → serialized recipient verification/runtime scenario coverage in `test/e2e/lifecycle.test.ts`; test execution and passing results remain separately required.
 - [x] Acceptance `none` immediately produces a finalized license; `all` and `threshold` remain pending until their distinct-subject requirements are satisfied; threshold finalization is covered after the required distinct subjects accept.
 - [x] Parallel recipient responses from the same pending base merge without losing prior accepted proofs; see `test/unit/recipient-lifecycle-v1.test.ts`.
-- [ ] Stale, duplicated, conflicting, wrong-subject, wrong-purpose, wrong-payload, and unexpected signer responses are rejected.
+- [x] Stale/conflicting, duplicated, wrong-subject, wrong-purpose/domain, wrong-license, wrong-payload, and unexpected-signer responses are rejected without mutating the pending/collected document; see `test/unit/issuer-lifecycle-v1.test.ts` and `test/unit/recipient-lifecycle-v1.test.ts`.
 - [x] Issuer lifecycle test coverage verifies immediate finalization for acceptance `none`, pending behavior for `all`, and rejection of premature/duplicate collection; local execution remains required.
 - [x] Add a dedicated threshold-mode lifecycle integration test with distinct subjects in `test/unit/recipient-lifecycle-v1.test.ts`; local execution remains required.
 - [x] Real-key valid issuer-signature verification test coverage is added; local execution remains required.
