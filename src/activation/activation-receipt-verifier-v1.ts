@@ -452,6 +452,10 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
         return invalid("ACTIVATION_STATE_UNAVAILABLE");
       }
 
+      if (!stateResult || typeof stateResult !== "object" || typeof stateResult.status !== "string") {
+        return invalid("ACTIVATION_STATE_RESULT_INVALID");
+      }
+
       switch (stateResult.status) {
         case "consumed":
         case "already-active":
