@@ -7,3 +7,4 @@ export * from "./wire.js";
 export * from "./handler.js";
 export * from "./payload-wire.js";
 export * from "./cbor-wire-codec.js";
+export * from "./activation-receipt.js";
