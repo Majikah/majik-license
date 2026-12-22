@@ -90,13 +90,13 @@ describe("MajikLicense Commander program", () => {
     const program = createProgram({ handlers });
     await runProgram(program, ["node", "mjklic", "inspect", "license.mjklic"]);
     await runProgram(program, ["node", "mjklic", "verify", "license.mjklic", "--trust-store", "./trusted-issuers.json", "--audience", "com.publisher.desktop", "--activation-receipt", "./receipt.json"]);
-    await runProgram(program, ["node", "mjklic", "entitlements", "license.mjklic", "--trust-store", "./trusted-issuers.json", "--subject", "subject-1"]);
+    await runProgram(program, ["node", "mjklic", "entitlements", "license.mjklic", "--trust-store", "./trusted-issuers.json", "--subject", "subject-1", "--activation-receipt", "./receipt.json"]);
 
     expect(handlers.inspect).toHaveBeenCalledWith({ inputPath: "license.mjklic" });
     expect(handlers.verify).toHaveBeenCalledWith({
       inputPath: "license.mjklic", trustStorePath: "./trusted-issuers.json", audience: "com.publisher.desktop", subjectId: undefined, activationReceiptPath: "./receipt.json",
     });
-    expect(handlers.entitlements).toHaveBeenCalledWith({ inputPath: "license.mjklic", trustStorePath: "./trusted-issuers.json", audience: undefined, subjectId: "subject-1" });
+    expect(handlers.entitlements).toHaveBeenCalledWith({ inputPath: "license.mjklic", trustStorePath: "./trusted-issuers.json", audience: undefined, subjectId: "subject-1", activationReceiptPath: "./receipt.json" });
   });
 
   it("inspects a real .mjklic file without implying cryptographic verification", async () => {
