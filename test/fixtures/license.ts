@@ -3,6 +3,7 @@ import type { DeterministicCborCodec } from "../../src/core/cbor/types.js";
 import type { LicenseDocumentCodecs } from "../../src/factory/types.js";
 import type { VerificationResult } from "../../src/core/types/result.js";
 import type { ActivationStatus } from "../../src/core/types/activation.js";
+import { MajikSignatureRecordV2 } from "@majikah/majik-signature";
 
 export function createLicenseCodecs(): LicenseDocumentCodecs {
   const cbor: DeterministicCborCodec = {
@@ -70,6 +71,38 @@ export function createPendingDocument(
   };
 }
 
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function repeatedHex(byte: number, length: number): string {
+  return byte.toString(16).padStart(2, "0").repeat(length);
+}
+
+function createFinalizationSignatureRecord() {
+  return MajikSignatureRecordV2.fromJSON({
+    version: 2,
+    payloadVersion: 2,
+    signerId: bytesToBase64(new Uint8Array(32).fill(9)),
+    keys: [{
+      id: "classic:ed25519",
+      publicKey: bytesToBase64(new Uint8Array(32).fill(7)),
+    }],
+    contentHash: {
+      alg: "hash:sha-256",
+      hash: repeatedHex(4, 32),
+    },
+    timestamp: "2026-01-01T00:00:00.000Z",
+    signatures: [{
+      alg: "classic:ed25519",
+      signature: bytesToBase64(new Uint8Array(64).fill(5)),
+    }],
+  }).toJSON();
+}
+
 export function createFinalizedDocument(activationMode: "none" | "required" = "none") {
   const document = createPendingDocument("none", activationMode);
   return {
@@ -83,15 +116,15 @@ export function createFinalizedDocument(activationMode: "none" | "required" = "n
           containerVersion: 1 as const,
           licenseId: "license-001",
           issuerId: "publisher.example",
-          payloadDigest: { algorithm: "sha-256", value: "payload-digest" },
-          sealedEnvelopeDigest: { algorithm: "sha-256", value: "envelope-digest" },
-          sealHash: { algorithm: "sha-256", value: "seal-digest" },
+          payloadDigest: { algorithm: "sha-256", value: repeatedHex(1, 32) },
+          sealedEnvelopeDigest: { algorithm: "sha-256", value: repeatedHex(2, 32) },
+          sealHash: { algorithm: "sha-256", value: repeatedHex(3, 32) },
           sealTimestamp: "2026-01-01T00:00:00.000Z",
           sealedBy: "issuer-fingerprint",
           requiredAlgorithms: ["classic:ed25519", "pq:ml-dsa-87"],
           finalizedAt: "2026-01-01T00:00:01.000Z",
         },
-        issuerSignature: { algorithm: "classic:ed25519", signature: "c2lnbmF0dXJl" },
+        issuerSignature: createFinalizationSignatureRecord(),
       },
     },
   };

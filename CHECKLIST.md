@@ -129,7 +129,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Update package description, keywords, repository URL, exports, binary aliases, and npm scripts.
 - [x] Set the initial Node.js CLI/test baseline to Node >=22.12.0.
 - [x] Implement CBOR document inspection (`inspect`) through the shared factory; output remains explicitly unverified.
-- [ ] Implement `issue`, `accept`, `collect`, and `finalize` (Phase 3).
+- [x] Implement `issue`, `accept`, `collect`, and `finalize` (Phase 3) through the existing SDK facades and a trusted host provider module. `accept` requires an exact audience and independent trust-store reference; `collect` resolves the issuer context.
 - [ ] Implement `verify` and `entitlements` (Phase 4).
 
 ## JSON, CBOR, and `.mjklic` serialization

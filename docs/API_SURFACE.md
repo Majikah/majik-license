@@ -1,6 +1,6 @@
 # MajikLicense API Surface
 
-**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and concrete issuer/recipient V1 lifecycle services are implemented, with local validation pending. Recipient acceptance resolves the issuer through an injected IssuerTrustProvider, validates the application audience and subject binding, verifies existing proofs, and signs through a local Majik Signature adapter. A concrete application trust store, key-provisioning provider/delivery, lifecycle CLI handlers, and complete verification remain open.
+**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters, concrete issuer/recipient V1 lifecycle services, and provider-backed lifecycle CLI handlers are implemented, with local validation pending. Recipient acceptance and CLI host integrations use independent issuer-trust providers. The application trust store, concrete key-provisioning provider/delivery, authenticated enrollment, and complete verification remain open.
 
 ## Package entrypoints
 
@@ -200,7 +200,7 @@ The public root entry exports the classes, types, errors, validators, CBOR and p
 |---|---|
 | Phase 1 | Types, models, validators, activation policy/receipt/status contracts, dedicated recipient-key provisioning/issuer-result contracts, service/adapter ports, lifecycle result types, source layout, Commander command contracts, initial Vitest suites |
 | Phase 2 | Strict deterministic-CBOR and duplicate-aware JSON codecs, V1 wire mapping/canonicalization, root/factory/model/container integration, round-trip tests, independent RFC 8949 examples, secret-bearing input rejection, and structural CLI `inspect` are implemented; local validation remains required |
-| Phase 3 | Crypto adapters and concrete issuer/recipient V1 lifecycle services are implemented; recipient acceptance uses an injected independent issuer-trust provider. Concrete application trust storage, generated-key provider/delivery, and CLI lifecycle handlers remain |
+| Phase 3 | Crypto adapters, concrete issuer/recipient V1 lifecycle services, and provider-backed `issue` / `accept` / `collect` / `finalize` CLI handlers are implemented. Concrete application trust storage, authenticated enrollment, and generated-key provider/delivery remain |
 | Phase 4 | Complete verifier, trust resolution, expiry, seal/attestation validation, detached activation receipt trust/verification, revocation and entitlement enforcement |
 | Phase 5 onward | Reference activation service and publisher app integration, device proof, adversarial hardening, release readiness |
 

@@ -1,35 +1,28 @@
+import { DEFAULT_LICENSE_LIMITS } from "../core/limits.js";
 import { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import { MajikLicenseError } from "../core/errors/index.js";
 import { CborXDeterministicCodec } from "../core/cbor/cbor-x-codec.js";
 import { StrictJsonCodecV1 } from "../serialization/json/strict-json-codec.js";
 import { readBinaryFile, readUtf8File } from "./io.js";
 import type {
-  AcceptCliOptions,
   CliResult,
-  CollectCliOptions,
   DraftValidateCliOptions,
   EntitlementsCliOptions,
-  FinalizeCliOptions,
   InspectCliOptions,
-  IssueCliOptions,
   MajikLicenseCliHandlers,
   VerifyCliOptions,
   DraftValidationSummary,
 } from "./types.js";
 
+const strictJson = new StrictJsonCodecV1();
+
 export async function runDraftValidate(options: DraftValidateCliOptions): Promise<CliResult<DraftValidationSummary>> {
   const text = await readUtf8File(options.inputPath);
-  let input: unknown;
-  try {
-    input = JSON.parse(text) as unknown;
-  } catch (error) {
-    return {
-      ok: false,
-      command: "draft validate",
-      code: "INVALID_JSON",
-      message: error instanceof Error ? error.message : "Draft file is not valid JSON",
-    };
-  }
+  const input = strictJson.decode(text, {
+    limits: DEFAULT_LICENSE_LIMITS,
+    rejectDuplicateObjectKeys: true,
+    rejectPrototypeSensitiveKeys: true,
+  });
 
   const draft = MajikLicenseFactory.createDraft(input);
   return {
@@ -51,7 +44,7 @@ export async function runInspect(options: InspectCliOptions): Promise<CliResult>
   const bytes = await readBinaryFile(options.inputPath);
   const factory = new MajikLicenseFactory({
     cbor: new CborXDeterministicCodec(),
-    json: new StrictJsonCodecV1(),
+    json: strictJson,
   });
   const license = factory.parseCBOR(bytes);
 
@@ -73,22 +66,31 @@ export async function runInspect(options: InspectCliOptions): Promise<CliResult>
   };
 }
 
+async function providerNotConfigured(command: string): Promise<CliResult> {
+  return {
+    ok: false,
+    command,
+    code: "CLI_PROVIDER_NOT_CONFIGURED",
+    message: `${command} requires a trusted MajikLicense CLI provider module. Set MJKLIC_CLI_PROVIDER_MODULE to an ESM module that supplies local key and trust-provider integrations.`,
+  };
+}
+
 async function notImplemented(command: string, inputPath: string): Promise<CliResult> {
   return {
     ok: false,
     command,
     code: "PHASE_NOT_IMPLEMENTED",
-    message: `${command} is scaffolded; its document/cryptographic operation is implemented in a later roadmap phase (input: ${inputPath}).`,
+    message: `${command} is a Phase 4 command and is not implemented yet (input: ${inputPath}).`,
   };
 }
 
 export function createDefaultCliHandlers(): MajikLicenseCliHandlers {
   return {
     validateDraft: runDraftValidate,
-    issue: (options: IssueCliOptions) => notImplemented("issue", options.draftPath),
-    accept: (options: AcceptCliOptions) => notImplemented("accept", options.pendingPath),
-    collect: (options: CollectCliOptions) => notImplemented("collect", options.currentPendingPath),
-    finalize: (options: FinalizeCliOptions) => notImplemented("finalize", options.pendingPath),
+    issue: () => providerNotConfigured("issue"),
+    accept: () => providerNotConfigured("accept"),
+    collect: () => providerNotConfigured("collect"),
+    finalize: () => providerNotConfigured("finalize"),
     inspect: runInspect,
     verify: (options: VerifyCliOptions) => notImplemented("verify", options.inputPath),
     entitlements: (options: EntitlementsCliOptions) => notImplemented("entitlements", options.inputPath),

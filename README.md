@@ -6,7 +6,7 @@ MajikLicense is intended for software publishers that need to create, issue, dis
 
 The canonical license-file extension is **`.mjklic`**.
 
-> **Project status: Phase 2 serialization is integrated; Phase 3 issuer and recipient acceptance services are implemented, with local validation pending.** The SDK includes strict deterministic-CBOR/JSON serialization, V1 root/factory/model/container wire integration, structural-only CLI `inspect`, first-party Majik Key / Majik Signature V2 adapters, and concrete V1 services for issuing, recipient acceptance against an injected independent IssuerTrustProvider, acceptance collection, finalization, and the restricted generated-recipient-key flow. A concrete application trust store, lifecycle CLI commands, and complete verification remain outstanding. Run typecheck, test, and build commands before merging; MJKLIC V1 remains a draft.
+> **Project status: Phase 2 serialization and the Phase 3 issuer/recipient lifecycle services are implemented; provider-backed lifecycle CLI handlers are available, with local validation pending.** The SDK includes strict deterministic-CBOR/JSON serialization, V1 root/factory/model/container integration, first-party Majik Key / Majik Signature V2 adapters, and concrete V1 issue/accept/collect/finalize services. The CLI lifecycle handlers delegate to those same facades and obtain local key/trust integrations from a trusted host provider module. A concrete application trust store, secure generated-recipient-key provider/delivery, complete verification, activation, and revocation remain later work. Run typecheck, test, and build before merging; MJKLIC V1 remains a draft.
 
 ## Goals
 
@@ -99,13 +99,13 @@ The immutable V1 document model is exported as `MajikLicenseDocumentV1` / `Majik
 
 ## CLI
 
-The package exposes the `mjklic` and `majik-license` executable aliases. The Commander command structure is scaffolded alongside the library so CLI and application integrations share the same API and validation rules.
+The package exposes the `mjklic` and `majik-license` executable aliases. The Phase 3 `issue`, `accept`, `collect`, and `finalize` handlers are operational when configured with a trusted ESM provider module through `MJKLIC_CLI_PROVIDER_MODULE`. The provider resolves local Majik Key handles and independent issuer trust; the CLI itself never receives private-key bytes or passphrases.
 
 ```sh
 npx mjklic --help
 npx mjklic draft validate ./license-draft.json
 ```
 
-Draft validation and structural `inspect` are operational. `inspect` reads an existing deterministic-CBOR `.mjklic` file and prints untrusted claims with an explicit unverified status. The TypeScript issuer API implements `issue`, `collectAcceptance`, and `finalize`; the recipient API implements `accept` using an independently configured IssuerTrustProvider and local Majik Signature adapter. CLI `issue`, `accept`, `collect`, and `finalize` command handlers remain Phase 3 work. `verify` and `entitlements` remain Phase 4 work. See the [CLI guide](docs/CLI.md).
+Draft validation, structural `inspect`, and provider-backed lifecycle CLI operations are available. `inspect` explicitly labels the document unverified. The CLI lifecycle handlers call the TypeScript issuer/recipient facades and require a host provider module for local key and independent trust resolution. `verify` and `entitlements` remain Phase 4 work. See the [CLI guide](docs/CLI.md).
 
 No CI workflow is added by this phase.

@@ -1,6 +1,6 @@
 # MajikLicense Architecture and API Design
 
-**Status:** Phase 1 source/API scaffold complete; Phase 2 strict serialization is integrated across root/factory/model/container; Phase 3 crypto adapters and the concrete issuer/recipient V1 issue/accept/collect/finalize services are implemented, with local validation pending. Recipient acceptance consumes an independent issuer-trust provider; application trust-store implementation, CLI lifecycle commands, and complete verification remain gated work.
+**Status:** Phase 1 source/API scaffold complete; Phase 2 strict serialization is integrated across root/factory/model/container; Phase 3 crypto adapters, concrete issuer/recipient V1 issue/accept/collect/finalize services, and provider-backed lifecycle CLI handlers are implemented, with local validation pending. Recipient acceptance and CLI host integrations consume independent issuer-trust providers; application trust-store implementation, authenticated enrollment, generated-key provider/delivery, and complete verification remain gated work.
 
 ## 1. Layered architecture
 

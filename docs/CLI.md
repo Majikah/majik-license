@@ -25,18 +25,94 @@ mjklic draft validate ./license-draft.json
 mjklic draft validate ./license-draft.json --json
 ```
 
-**Operational draft command.** Reads an unsigned JSON draft, validates it through `MajikLicenseFactory.createDraft()`, and prints a bounded summary including recipient acceptance mode and activation mode (`none` or `required`). The strict JSON interchange codec rejects duplicate object keys, prototype-sensitive keys, malformed Unicode, and unsupported numeric values. Draft validation does not issue a license, sign claims, or prove an issuer's authority.
+**Operational.** Reads an unsigned JSON draft and validates it through `MajikLicenseFactory.createDraft()`. The strict JSON codec rejects duplicate object keys, prototype-sensitive keys, malformed Unicode, and unsupported numeric values. Draft validation does not issue a license, sign claims, or prove an issuer's authority.
 
 ### Issuance and recipient acceptance
 
 ```sh
 mjklic issue ./license-draft.json --issuer-key ./issuer-key-ref --output ./pending.mjklic
-mjklic accept ./pending.mjklic --subject subject-123 --key ./recipient-key-ref --output ./accepted.mjklic
-mjklic collect ./pending.mjklic ./accepted.mjklic --output ./collected.mjklic
-mjklic finalize ./collected.mjklic --issuer-key ./issuer-key-ref --output ./final.mjklic
+
+mjklic accept ./pending.mjklic \
+  --subject subject-123 \
+  --audience com.publisher.desktop \
+  --key ./recipient-key-ref \
+  --trust-store ./publisher-trust.json \
+  --output ./accepted.mjklic
+
+mjklic collect ./pending.mjklic ./accepted.mjklic \
+  --issuer-key ./issuer-key-ref \
+  --output ./collected.mjklic
+
+mjklic finalize ./collected.mjklic \
+  --issuer-key ./issuer-key-ref \
+  --output ./final.mjklic
 ```
 
-**Phase 3 command contracts.** The options and injectable handlers are scaffolded. Their signing, acceptance, response collection, revalidation, envelope sealing and finalization-attestation operations are not yet implemented. These commands return `PHASE_NOT_IMPLEMENTED`, not success.
+**Phase 3 lifecycle operations are implemented.** The handlers parse drafts/documents, resolve the configured issuer or recipient context, call the existing `MajikLicenseIssuer` / `MajikLicenseRecipient` facades, and write the returned document as deterministic-CBOR `.mjklic` bytes. They do not implement signing, trust evaluation, recipient eligibility, collection, or finalization themselves.
+
+The CLI remains provider-neutral. A host application supplies the private-key and trust-store integration through a trusted ESM provider module. Set `MJKLIC_CLI_PROVIDER_MODULE` to the absolute path of that module:
+
+```powershell
+$env:MJKLIC_CLI_PROVIDER_MODULE = "C:\\publisher\\majik-license-cli-provider.mjs"
+mjklic issue .\\license-draft.json --issuer-key publisher-issuer-key --output .\\pending.mjklic
+```
+
+The module exports `createMajikLicenseCliHandlers()`. A typical module constructs the concrete SDK factory and supplies host-owned resolvers:
+
+```typescript
+import {
+  CborXDeterministicCodec,
+  MajikLicenseFactory,
+  StrictJsonCodecV1,
+} from "@majikah/majik-license";
+import { createLifecycleCliHandlers } from "@majikah/majik-license/cli";
+import {
+  resolveLocalIssuer,
+  resolveLocalRecipient,
+} from "./secure-local-key-runtime.js";
+
+const factory = new MajikLicenseFactory({
+  cbor: new CborXDeterministicCodec(),
+  json: new StrictJsonCodecV1(),
+});
+
+export function createMajikLicenseCliHandlers() {
+  return createLifecycleCliHandlers({
+    factory,
+    resolveIssuer: async ({ issuerKeyPath, issuer }) =>
+      resolveLocalIssuer({ keyReference: issuerKeyPath, issuer, factory }),
+    resolveRecipient: async ({
+      keyPath,
+      trustStorePath,
+      issuer,
+      subjectId,
+      audience,
+    }) => resolveLocalRecipient({
+      keyReference: keyPath,
+      trustStoreReference: trustStorePath,
+      issuer,
+      subjectId,
+      audience,
+      factory,
+    }),
+  });
+}
+```
+
+The `resolveLocalIssuer` host integration must return a configured `MajikLicenseIssuer` backed by the local issuer Majik Key and matching the supplied issuer descriptor. The `resolveLocalRecipient` integration must authenticate the local caller, confirm that the requested `--subject` is the caller's authenticated subject, and return a `MajikLicenseRecipient` configured with an independently sourced `IssuerTrustProvider`, plus a `MajikKeyProvider` bound to that same local subject key. The `--subject` argument is only a caller-supplied identifier; it is not authentication by itself. The provider must not build trust from key hints in the license document.
+
+The CLI passes key and trust references to the provider module; it does not define how a host stores or unlocks keys. A provider should obtain authorization through a secure local mechanism such as an OS key store, an interactive secure prompt, or an application-managed vault. Passphrases, mnemonic phrases, private-key bytes, and unlocked key exports must never be command-line arguments or output.
+
+The lifecycle handler factory is also available directly to applications. They may pass its result to `createProgram({ handlers })` or `main(argv, { handlers })` instead of using an environment-configured module.
+
+Required operation context:
+
+- `issue` resolves an issuer service against the issuer identity in the validated draft. It does not perform subject enrollment or proof-of-possession on its own; the issuer/provider must only sign key bindings that have already passed the publisher's enrollment policy.
+- `accept` requires the authenticated `--subject`, exact `--audience`, local `--key` reference, and independent `--trust-store` reference.
+- `collect` requires `--issuer-key` so the host can resolve the issuer service that validates and merges the recipient response.
+- `finalize` requires `--issuer-key` and delegates full revalidation, envelope sealing, and finalization-attestation creation to the issuer service.
+
+Every lifecycle output is created as a new file. The CLI refuses to overwrite an existing output path; choose a new path before retrying. The process attempts to create output files with owner-only permissions where the operating system supports them.
 
 ### Inspection and verification
 
@@ -51,27 +127,24 @@ mjklic entitlements ./final.mjklic --trust-store ./publisher-trust.json --audien
 - `verify` remains a **Phase 4** command contract. It requires an independently provisioned trust store and expected application context.
 - `entitlements` remains a **Phase 4** command contract. It requires the same independent issuer trust configuration and must display entitlements only after successful verification.
 
-Only `verify` and `entitlements` currently return `PHASE_NOT_IMPLEMENTED` among these commands.
-
 ## Output and exit behavior
 
 - Pass `--json` for machine-readable command results where the command exposes the option.
 - A successful operation sets exit code `0`.
 - A command operation failure sets exit code `1`.
 - Commander usage/argument errors set exit code `2`.
-- An unimplemented command returns a typed `PHASE_NOT_IMPLEMENTED` failure; it never prints a success message or creates an output file. `inspect` reads and summarizes an existing file but does not verify its signatures or trust.
-
-The CLI's program factory and runner are exported from `majik-license/cli`. Tests use injected command handlers so routing and required options can be checked without spawning subprocesses or using real signing credentials.
+- If no provider module is configured, lifecycle commands return `CLI_PROVIDER_NOT_CONFIGURED`; they do not print success or create an output file.
+- `verify` and `entitlements` return a typed `PHASE_NOT_IMPLEMENTED` failure until Phase 4.
 
 ## Security rules
 
 - CLI commands must call the library's factory, issuer, recipient, verifier, and runtime services. They must not implement separate licensing or cryptographic logic.
 - The `.mjklic` file is CBOR-based: V1 is one RFC 8949 core-deterministic CBOR item. JSON is a secondary interchange/inspection format and an input format for unsigned drafts.
-- `--issuer-key` and `--key` identify a local Majik Key key handle/provider or encrypted local key reference. They are not passphrase or private-key-byte arguments.
-- Never put private keys, raw key bytes, seeds, mnemonics, passphrases, recovery phrases, or unlocked key exports in shell history, process arguments, or CLI output. The planned issuer-generated recipient-key provisioning response is programmatic and sensitive; it must not be exposed through shell arguments or default terminal output.
+- `--issuer-key` and `--key` are local key or provider references, not passphrase or private-key-byte arguments.
+- `--trust-store` is an independently configured issuer trust reference. The document cannot establish its own issuer trust.
+- A provider module is executable code with the CLI process's permissions. Configure only a module that the operator trusts.
+- Never put private keys, raw key bytes, seeds, mnemonics, passphrases, recovery phrases, or unlocked key exports in shell history, process arguments, CLI output, logs, URLs, or analytics.
 - The issuer must explicitly select `activationPolicy: { mode: "none" }` or `activationPolicy: { mode: "required" }`. CLI verification/runtime commands must not treat a finalized license as usable when required activation is missing; activation receipt support is a later implementation phase.
 - Email notifications may contain a one-time claim link, never the plaintext recipient mnemonic.
-- The license file cannot establish its own issuer trust. Verification and entitlement commands require independently provisioned public trust.
 - Inspection must clearly mark parsed data as untrusted until verification succeeds.
 - No command may claim activation, validity, or successful verification unless the corresponding service operation has actually completed.
-
