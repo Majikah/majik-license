@@ -157,7 +157,7 @@ The review preserves these distinctions:
 - A process-local activation test provider demonstrates SDK contract outcomes only. It does not prove production database transactionality, multi-worker seat reservation, or crash recovery.
 - SDK recovery-material serialization tests do not verify a publisher's actual mail, reveal-page, logging, analytics, CLI, support, or crash-report integrations.
 - Device/session proof-of-possession and authenticated first-time enrollment require host and platform integrations that are not shipped as production adapters here.
-- RFC 8949 reference examples and internal JSON/CBOR round trips do not replace independent MJKLIC conformance vectors or testing against a second implementation.
+- The repository now publishes versioned RFC 8949 deterministic-CBOR and MJKLIC V1 purpose-domain byte vectors in `test/vectors/phase6-v1-conformance-vectors.json`; these low-level vectors do not replace full canonical-payload/signature vectors or validation against a second independent MJKLIC implementation.
 - Repository tests and source review do not replace independent cryptographic review or deployment penetration testing.
 
 These limitations are release gates, not assumptions that may be inferred away from a passing SDK test.
