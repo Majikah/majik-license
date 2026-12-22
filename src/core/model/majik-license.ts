@@ -6,13 +6,20 @@ import type { LicenseDocumentCodecs } from "../../factory/types.js";
 import type { MjklicDocumentV1, LicenseLifecycleState } from "../types/document.js";
 import type { EntitlementGrant } from "../types/entitlement.js";
 import type { LicensePayloadV1 } from "../types/payload.js";
+import { MAJIK_LICENSE_DOCUMENT_MODEL, type MajikLicenseDocumentModel } from "./types.js";
 import { validateLicenseDocumentV1 } from "../validation/document-validator.js";
 
 /**
- * Immutable, structurally validated license document.
+ * Immutable V1 license document model.
  * Parsing/construction does not establish authenticity; use MajikLicenseVerifier.
  */
-export class MajikLicense {
+export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1, LicensePayloadV1> {
+  readonly [MAJIK_LICENSE_DOCUMENT_MODEL] = true as const;
+  readonly protocolDescriptor = Object.freeze({
+    protocolVersion: 1 as const,
+    payloadSchemaVersion: 1 as const,
+    containerVersion: 1 as const,
+  });
   readonly #document: MjklicDocumentV1;
   readonly #codecs: LicenseDocumentCodecs;
   readonly #limits: LicenseLimits;
@@ -38,6 +45,10 @@ export class MajikLicense {
     const limits = resolveLicenseLimits(limitOverrides);
     const document = validateLicenseDocumentV1(input, limits);
     return new MajikLicense(document, codecs, limits);
+  }
+
+  get protocolVersion(): 1 {
+    return this.#document.protocolVersion;
   }
 
   get document(): MjklicDocumentV1 {

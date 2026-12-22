@@ -1,11 +1,14 @@
 import { MajikLicenseInputError, MajikLicenseUnsupportedVersionError } from "../core/errors/index.js";
-import type { ProtocolHandler, ProtocolVersionDescriptor } from "./protocol-handler.js";
+import type { ProtocolHandler, ProtocolModelContext, ProtocolVersionDescriptor } from "./protocol-handler.js";
 
 /** Strict protocol dispatcher. It never retries another version after dispatch. */
 export class MajikLicenseProtocolDispatcher {
   readonly #handlers: ReadonlyMap<number, ProtocolHandler>;
 
   constructor(handlers: readonly ProtocolHandler[]) {
+    if (!Array.isArray(handlers)) {
+      throw new MajikLicenseInputError("Protocol handlers must be provided as an array");
+    }
     const registry = new Map<number, ProtocolHandler>();
     for (const handler of handlers) {
       if (!Number.isSafeInteger(handler.protocolVersion) || handler.protocolVersion < 1) {
@@ -22,7 +25,8 @@ export class MajikLicenseProtocolDispatcher {
           handler.supportedContainerVersions.length === 0 ||
           typeof handler.validatePayload !== "function" ||
           typeof handler.validateDocument !== "function" ||
-          typeof handler.canonicalizePayload !== "function") {
+          typeof handler.canonicalizePayload !== "function" ||
+          (handler.createModel !== undefined && typeof handler.createModel !== "function")) {
         throw new MajikLicenseInputError("Protocol handlers must declare supported versions and all required operations");
       }
       const schemaVersions = [...handler.supportedPayloadSchemaVersions];
@@ -36,13 +40,22 @@ export class MajikLicenseProtocolDispatcher {
           new Set(containerVersions).size !== containerVersions.length) {
         throw new MajikLicenseInputError("Supported schema/container version declarations must be unique");
       }
+      // Capture method references at registration so later mutation of a
+      // caller-owned handler cannot silently replace registered protocol logic.
+      const validatePayload = handler.validatePayload;
+      const validateDocument = handler.validateDocument;
+      const canonicalizePayload = handler.canonicalizePayload;
+      const createModel = handler.createModel;
       const snapshot: ProtocolHandler = Object.freeze({
         protocolVersion: handler.protocolVersion,
         supportedPayloadSchemaVersions: Object.freeze(schemaVersions),
         supportedContainerVersions: Object.freeze(containerVersions),
-        validatePayload: (input: unknown) => handler.validatePayload(input),
-        validateDocument: (input: unknown) => handler.validateDocument(input),
-        canonicalizePayload: (payload: unknown) => handler.canonicalizePayload(payload),
+        validatePayload: (input: unknown) => validatePayload.call(handler, input),
+        validateDocument: (input: unknown) => validateDocument.call(handler, input),
+        canonicalizePayload: (payload: unknown) => canonicalizePayload.call(handler, payload),
+        ...(createModel
+          ? { createModel: (document: unknown, context: ProtocolModelContext) => createModel.call(handler, document, context) }
+          : {}),
       });
       registry.set(handler.protocolVersion, snapshot);
     }

@@ -19,14 +19,45 @@ Package executable aliases are `mjklic` and `majik-license`.
 | Class | Responsibility | Important boundary |
 |---|---|---|
 | `MajikLicenseDraft` | Validated unsigned issuer input | Has no issuer proof and grants no rights |
-| `MajikLicense` | Immutable normalized document with JSON/CBOR serialization and entitlement-claim accessors | Construction validates structure; parsing is not cryptographic verification |
+| `MajikLicense` | Protocol-aware root SDK orchestrator for version detection, parsing, dispatch, and draft creation | Requires injected codecs; dispatches the declared protocol/schema/container tuple and never falls back |
+| `MajikLicenseDocumentV1` / `MajikLicenseRecordV1` | Immutable V1 normalized document model | Structural validation only; parsing is not cryptographic verification |
 | `MajikLicenseFactory` | Creates drafts and parses JSON/CBOR/MJKLIC documents | Requires injected strict JSON and deterministic-CBOR codecs |
 | `MajikLicenseIssuer` | `issue`, `issueWithGeneratedRecipientKey`, `collectAcceptance`, and `finalize` facade contracts | Generated-key issuance is guarded to a single-subject draft with acceptance mode `none` and subject proof omitted/`none`; it preserves every claim and returns a separate sensitive provisioning result |
 | `MajikLicenseRecipient` | `accept` facade for recipient-side acceptance | Recipient key access must remain inside the local Majik Key provider |
-| `MajikLicenseVerifier` | Detailed, boolean and throwing verification facade | Pending `MajikLicense` instances are rejected unconditionally |
+| `MajikLicenseVerifier` | Detailed, boolean and throwing verification facade | Pending `MajikLicenseDocumentV1` instances are rejected unconditionally |
 | `MajikLicenseRuntime` | Verifier-backed entitlement checks and protected callback wrapper | Defense in depth only; not a DRM guarantee |
 | `MajikLicenseProtocolDispatcher` | Resolves one protocol/schema/container handler tuple | Unknown versions fail closed; no fallback |
 | `MajikLicenseV1Handler` | V1 validation and canonicalization boundary | Uses an injected canonicalizer |
+
+## Protocol-aware root orchestrator
+
+`src/majik-license.ts` is the main programmatic API. Configure one root instance with the required strict JSON and deterministic-CBOR codecs; V1 is registered automatically and additional protocol handlers can be supplied as they are implemented.
+
+```ts
+import { MajikLicense } from "@majikah/majik-license";
+
+const sdk = new MajikLicense({ codecs });
+
+// The root selects a handler from protocolVersion + payload.schemaVersion
+// + containerVersion. Uint8Array input is deterministic CBOR.
+const license = sdk.deserialize(bytes);
+const fromJson = sdk.parseJSON(jsonText);
+const fromObject = sdk.fromJSON(document);
+
+// Version inspection accepts parsed document objects and immutable
+// version-specific document models.
+const version = MajikLicense.getProtocolVersion(license);
+const descriptor = MajikLicense.getProtocolDescriptor(license);
+
+// Explicit protocol-specific access remains available.
+const legacyV1 = sdk.v1.fromJSON(v1Document);
+```
+
+The current default is `MajikLicense.currentProtocolVersion === 1`. The `v1` namespace exposes V1-specific draft and parser operations. The root does not guess a protocol from a failed parser: it reads the declared version tuple, selects one registered handler, and lets that handler validate and create its model. Missing, malformed, or unsupported declarations fail closed.
+
+Each `MajikLicenseDocumentModel` carries the `MAJIK_LICENSE_DOCUMENT_MODEL` runtime brand and an immutable, frozen `protocolDescriptor`. The root validates that model descriptor against the source tuple after `createModel()` returns. New handlers implement the shared `ProtocolHandler` contract and provide `createModel()` for their own version-specific immutable model; handler methods are snapshotted when registered. A future protocol therefore does not need to reuse the V1 document type.
+
+The old V1 document model is exported explicitly as `MajikLicenseDocumentV1` and `MajikLicenseRecordV1`; `MajikLicense` at the package root is now the orchestrator.
 
 ## Error hierarchy
 

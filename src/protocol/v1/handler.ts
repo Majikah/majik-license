@@ -1,12 +1,15 @@
+import { MajikLicense as MajikLicenseDocumentV1 } from "../../core/model/majik-license.js";
+import { MajikLicenseConfigurationError } from "../../core/errors/index.js";
 import { validateLicenseDocumentV1 } from "../../core/validation/document-validator.js";
 import { validateLicensePayloadV1 } from "../../core/validation/payload-validator.js";
 import type { LicenseLimits } from "../../core/limits.js";
 import type { LicensePayloadV1 } from "../../core/types/payload.js";
 import type { MjklicDocumentV1 } from "../../core/types/document.js";
-import type { ProtocolHandler } from "../protocol-handler.js";
+import type { ProtocolHandler, ProtocolModelContext } from "../protocol-handler.js";
+import type { MajikLicenseDocumentModel } from "../../core/model/types.js";
 import type { V1PayloadCanonicalizer } from "./canonical.js";
 
-/** V1 handler binds version metadata and validation to an injected canonicalizer. */
+/** V1 handler binds version metadata, validation, model creation and canonicalization. */
 export class MajikLicenseV1Handler implements ProtocolHandler<LicensePayloadV1, MjklicDocumentV1> {
   readonly protocolVersion = 1;
   readonly supportedPayloadSchemaVersions = Object.freeze([1]);
@@ -15,6 +18,9 @@ export class MajikLicenseV1Handler implements ProtocolHandler<LicensePayloadV1, 
   readonly #limits: Partial<LicenseLimits>;
 
   constructor(canonicalizer: V1PayloadCanonicalizer, limits: Partial<LicenseLimits> = {}) {
+    if (!canonicalizer || typeof canonicalizer.encode !== "function") {
+      throw new MajikLicenseConfigurationError("V1 protocol handler requires a payload canonicalizer");
+    }
     this.#canonicalizer = canonicalizer;
     this.#limits = Object.freeze({ ...limits });
   }
@@ -29,5 +35,10 @@ export class MajikLicenseV1Handler implements ProtocolHandler<LicensePayloadV1, 
 
   canonicalizePayload(payload: LicensePayloadV1): Uint8Array {
     return this.#canonicalizer.encode(this.validatePayload(payload));
+  }
+
+  createModel(document: unknown, context: ProtocolModelContext): MajikLicenseDocumentModel {
+    // fromDocument owns the one authoritative V1 structural-validation pass.
+    return MajikLicenseDocumentV1.fromDocument(document, context.codecs, context.limits);
   }
 }
