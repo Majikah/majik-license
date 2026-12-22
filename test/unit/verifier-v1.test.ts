@@ -218,6 +218,106 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_NOT_TRUSTED");
   });
 
+  it("rejects a trust record whose signer identity differs from the signed issuer descriptor", async () => {
+    const license = await issue("license-verifier-issuer-descriptor-mismatch");
+    const { trusted } = trustProvider();
+    const verifier = createVerifier({
+      resolve: async () => ({
+        ...trusted,
+        signerId: "different-trusted-signer",
+      }),
+    });
+
+    const result = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.checks["issuer-trust"]).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_DESCRIPTOR_MISMATCH");
+  });
+
+  it("rejects a revoked issuer signing key", async () => {
+    const license = await issue("license-verifier-issuer-revoked");
+    const { trusted } = trustProvider();
+    const verifier = createVerifier({
+      resolve: async () => ({ ...trusted, status: "revoked" }),
+    });
+
+    const result = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_KEY_REVOKED");
+  });
+
+  it("rejects issuer keys that were not yet valid or had expired at license issuance", async () => {
+    const license = await issue("license-verifier-issuer-key-outside-validity");
+    const { trusted } = trustProvider();
+    const verifier = createVerifier({
+      resolve: async () => ({
+        ...trusted,
+        notBefore: new Date(Date.now() + 60_000).toISOString(),
+        expiresAt: new Date(Date.now() - 60_000).toISOString(),
+      }),
+    });
+
+    const result = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_KEY_VALIDITY");
+  });
+
+  it("continues to verify historical licenses signed while a now-retired issuer key was valid", async () => {
+    const license = await issue("license-verifier-retired-issuer-key");
+    const { trusted } = trustProvider();
+    const verifier = createVerifier({
+      resolve: async () => ({ ...trusted, status: "retired" }),
+    });
+
+    const result = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(true);
+    expect(result.finalized).toBe(true);
+    expect(result.usable).toBe(true);
+    expect(result.checks["issuer-trust"]).toBe(true);
+  });
+
+  it("fails closed when the issuer trust provider is unavailable", async () => {
+    const license = await issue("license-verifier-issuer-trust-unavailable");
+    const verifier = createVerifier({
+      resolve: async () => {
+        throw new Error("trust store unavailable");
+      },
+    });
+
+    const result = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("ISSUER_TRUST_UNAVAILABLE");
+  });
+
   it("rejects a finalization attestation whose payload digest was changed", async () => {
     const license = await issue("license-verifier-tampered");
     const { provider } = trustProvider();
