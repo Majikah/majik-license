@@ -75,6 +75,7 @@ import {
   resolveLocalRecipient,
   loadIssuerTrustProvider,
   loadActivationAuthorityTrustProvider,
+  loadActivationStateProvider,
 } from "./secure-local-key-runtime.js";
 
 const cbor = new CborXDeterministicCodec();
@@ -112,6 +113,7 @@ export function createMajikLicenseCliHandlers() {
           cbor,
           signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
           authorityTrustProvider: await loadActivationAuthorityTrustProvider(),
+          activationStateProvider: await loadActivationStateProvider(),
         }),
       })),
   });
@@ -146,9 +148,11 @@ mjklic verify ./final.mjklic --trust-store ./publisher-trust.json --audience com
 - `inspect` is **operational**. It parses the single-item deterministic-CBOR `.mjklic` document through `MajikLicenseFactory` and displays a bounded structural summary. The result explicitly says `verificationStatus: "unverified"`; inspection does not authenticate the issuer or verify signatures.
 - `verify` is **implemented** when the host provider supplies `resolveVerifier`. It checks the issuer against independently configured trust, verifies each purpose-specific signature, the seal, and the detached finalization attestation, and reports `valid` separately from `usable`.
 - `entitlements` is **implemented** through `MajikLicenseRuntime`. It displays effective grants only when the document is finalized, valid, and usable under activation, revocation, device, and constraint policy.
-- Both commands support `--activation-receipt <path>` for a detached activation-receipt JSON file. The concrete `MajikLicenseActivationReceiptVerifierV1` verifies directly trusted activation authorities; the host must load those public keys from a separate trusted source. A receipt is never trusted merely because it parses.
+- Both commands support `--activation-receipt <path>` for a detached activation-receipt JSON file. The concrete verifier requires independently trusted authority keys **and** a host-provided `ActivationStateProvider`; it verifies the signature and then consumes the matching challenge through that provider.
+- Load the state provider from a durable shared store. Its `issueChallenge()` operation must create an unpredictable, bound, single-use challenge and reserve a seat atomically; `consumeChallenge()` must atomically bind the receipt, consume the challenge, and commit that reservation. Do not use a process-local `Set`, cache, or mutex as production replay protection.
+- Seat limits are loaded from trusted publisher/activation-service configuration, not from receipt fields. The provider returns an opaque `seatReference` and `activationScope` for the authority to include in the signed receipt. Expired unconsumed reservations must be reclaimed.
 - The concrete verifier currently requires a pre-enrolled subject key binding in the finalized license. A receipt carrying `deviceKeyFingerprint` also requires a trusted device fingerprint in programmatic `VerificationOptions`; the current CLI does not collect that device context.
-- Issuer-delegated activation-authority chains, one-time challenge consumption, activation-seat limits, and replay/status state remain application/service responsibilities.
+- Issuer-delegated activation-authority chains, authenticated first-time enrollment, transfer/reactivation, and bounded offline policy remain future work.
 
 ## Output and exit behavior
 
