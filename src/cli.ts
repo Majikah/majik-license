@@ -20,6 +20,7 @@ export type {
   CliRecipientResolverRequest,
   CliRecipientContext,
   LifecycleCliDependencies,
+  CliVerifierResolverRequest,
 } from "./cli-core/lifecycle.js";
 export type * from "./cli-core/types.js";
 

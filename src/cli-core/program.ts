@@ -130,10 +130,17 @@ trust-store resolution. Passphrases and secret key bytes are never CLI arguments
     .requiredOption("--trust-store <path>", "Trusted issuer public-key configuration; not sourced from the license.")
     .option("--audience <id>", "Expected application/product audience.")
     .option("--subject <id>", "Expected subject ID.")
+    .option("--activation-receipt <path>", "Detached activation receipt JSON for activation-required licenses.")
     .option("--json", "Print a machine-readable result.")
-    .action(async (inputPath: string, commandOptions: { trustStore: string; audience?: string; subject?: string; json?: boolean }) => {
+    .action(async (inputPath: string, commandOptions: { trustStore: string; audience?: string; subject?: string; activationReceipt?: string; json?: boolean }) => {
       await execute(() => handlers.verify({
-        inputPath, trustStorePath: commandOptions.trustStore, audience: commandOptions.audience, subjectId: commandOptions.subject,
+        inputPath,
+        trustStorePath: commandOptions.trustStore,
+        audience: commandOptions.audience,
+        subjectId: commandOptions.subject,
+        ...(commandOptions.activationReceipt !== undefined
+          ? { activationReceiptPath: commandOptions.activationReceipt }
+          : {}),
       }), Boolean(commandOptions.json));
     });
 
@@ -143,13 +150,17 @@ trust-store resolution. Passphrases and secret key bytes are never CLI arguments
     .requiredOption("--trust-store <path>", "Trusted issuer public-key configuration; not sourced from the license.")
     .option("--audience <id>", "Expected application/product audience.")
     .option("--subject <id>", "Subject whose effective entitlements should be listed.")
+    .option("--activation-receipt <path>", "Detached activation receipt JSON for activation-required licenses.")
     .option("--json", "Print a machine-readable result.")
-    .action(async (inputPath: string, commandOptions: { trustStore: string; audience?: string; subject?: string; json?: boolean }) => {
+    .action(async (inputPath: string, commandOptions: { trustStore: string; audience?: string; subject?: string; activationReceipt?: string; json?: boolean }) => {
       await execute(() => handlers.entitlements({
         inputPath,
         trustStorePath: commandOptions.trustStore,
         audience: commandOptions.audience,
         subjectId: commandOptions.subject,
+        ...(commandOptions.activationReceipt !== undefined
+          ? { activationReceiptPath: commandOptions.activationReceipt }
+          : {}),
       }), Boolean(commandOptions.json));
     });
 

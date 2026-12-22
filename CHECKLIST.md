@@ -130,7 +130,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Set the initial Node.js CLI/test baseline to Node >=22.12.0.
 - [x] Implement CBOR document inspection (`inspect`) through the shared factory; output remains explicitly unverified.
 - [x] Implement `issue`, `accept`, `collect`, and `finalize` (Phase 3) through the existing SDK facades and a trusted host provider module. `accept` requires an exact audience and independent trust-store reference; `collect` resolves the issuer context.
-- [ ] Implement `verify` and `entitlements` (Phase 4).
+- [x] Implement `verify` and `entitlements` (Phase 4) through the concrete verifier/runtime APIs and host-resolved independent trust.
 
 ## JSON, CBOR, and `.mjklic` serialization
 
@@ -189,6 +189,8 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 
 - [x] Vitest is already configured as the unit-test runner.
 - [x] Initial public API facade, validation, limit, error, document, protocol-dispatch, CBOR-port, CLI, and type-contract test files are added.
+- [x] Add real-key V1 verifier integration tests for issuer-only finalization, independent issuer trust, recipient acceptance, finalization tampering, and activation gating; execution remains pending.
+- [x] Add CLI tests for provider-backed verification, runtime-gated entitlement listing, and missing-verifier fail-closed behavior.
 - [ ] Execute the full public API success/failure suite and record results before merge.
 - [ ] Factory creation validates all invariants.
 - [ ] JSON round-trip tests pass.

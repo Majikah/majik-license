@@ -1,6 +1,6 @@
 # MajikLicense API Surface
 
-**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters, concrete issuer/recipient V1 lifecycle services, and provider-backed lifecycle CLI handlers are implemented, with local validation pending. Recipient acceptance and CLI host integrations use independent issuer-trust providers. The application trust store, concrete key-provisioning provider/delivery, authenticated enrollment, and complete verification remain open.
+**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and issuer/recipient V1 lifecycle services are implemented; Phase 4 now includes the concrete V1 verifier and provider-backed `verify` / `entitlements` CLI handlers. Local validation is pending. Issuer trust is always resolved independently from license contents. Concrete activation-authority verification, online device/session proofs, authenticated enrollment, and full revocation/clock policy remain open.
 
 ## Package entrypoints
 
@@ -27,6 +27,7 @@ Package executable aliases are `mjklic` and `majik-license`.
 | `MajikLicenseRecipient` | `accept` facade for recipient-side acceptance | Requires the authenticated subject, exact application audience, and local key capability |
 | `MajikLicenseRecipientV1Service` | Concrete V1 recipient lifecycle port | Resolves independent issuer trust, verifies issuer and prior recipient records, matches the local acceptance binding, and appends one purpose-specific acceptance signature |
 | `MajikLicenseVerifier` | Detailed, boolean and throwing verification facade | Pending `MajikLicenseDocumentV1` instances are rejected unconditionally |
+| `MajikLicenseVerifierV1Service` | Concrete V1 verification port | Resolves issuer trust independently; verifies issuer/recipient signatures, algorithm policy, seal, finalization attestation, validity, context, and injected activation/revocation checks; unsupported custom/device policies fail closed |
 | `MajikLicenseRuntime` | Verifier-backed entitlement checks and protected callback wrapper | Defense in depth only; not a DRM guarantee |
 | `MajikLicenseProtocolDispatcher` | Resolves one protocol/schema/container handler tuple | Unknown versions fail closed; no fallback |
 | `MajikLicenseV1Handler` | V1 validation and canonicalization boundary | Uses the injected V1 canonicalizer |
@@ -35,7 +36,7 @@ Package executable aliases are `mjklic` and `majik-license`.
 | `MajikLicenseV1CborWireCodec` | V1 document-to-CBOR wire codec | Used by the V1 protocol handler, factory parser, immutable document model, and `.mjklic` container |
 | `MajikSignatureV2CborWireCodec` | Versioned Majik Signature V2 envelope/record conversion for MJKLIC | Uses the dependency's own V2 schema and byte-field mapping; temporary dependency-native encoding is never emitted as `.mjklic` bytes |
 | `MajikKeyProviderAdapter` | Concrete `MajikKeyProvider` implementation | Resolves an authenticated subject to a local Majik Key handle; emits public bindings and local raw proof signatures only |
-| `MajikSignatureV2Adapter` | Concrete `MajikSignatureAdapter` implementation | Creates/appends purpose-domain V2 records, verifies against an externally expected signer descriptor, seals envelopes, and signs finalization statements; supports verification-only construction |
+| `MajikSignatureV2Adapter` | Concrete `MajikSignatureAdapter` implementation | Creates/appends purpose-domain V2 records, verifies envelope and detached records against externally expected signer descriptors, seals envelopes, and signs finalization statements; supports verification-only construction |
 
 ## Protocol-aware root orchestrator
 

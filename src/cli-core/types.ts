@@ -44,6 +44,7 @@ export interface VerifyCliOptions extends InspectCliOptions {
   readonly trustStorePath: string;
   readonly audience?: string;
   readonly subjectId?: string;
+  readonly activationReceiptPath?: string;
 }
 
 export interface EntitlementsCliOptions extends VerifyCliOptions {}

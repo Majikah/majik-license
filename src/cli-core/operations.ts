@@ -7,10 +7,8 @@ import { readBinaryFile, readUtf8File } from "./io.js";
 import type {
   CliResult,
   DraftValidateCliOptions,
-  EntitlementsCliOptions,
   InspectCliOptions,
   MajikLicenseCliHandlers,
-  VerifyCliOptions,
   DraftValidationSummary,
 } from "./types.js";
 
@@ -75,12 +73,12 @@ async function providerNotConfigured(command: string): Promise<CliResult> {
   };
 }
 
-async function notImplemented(command: string, inputPath: string): Promise<CliResult> {
+async function verifierNotConfigured(command: string): Promise<CliResult> {
   return {
     ok: false,
     command,
-    code: "PHASE_NOT_IMPLEMENTED",
-    message: `${command} is a Phase 4 command and is not implemented yet (input: ${inputPath}).`,
+    code: "CLI_VERIFIER_NOT_CONFIGURED",
+    message: `${command} requires a host verifier configured with independent issuer trust and a Majik Signature V2 verification adapter.`,
   };
 }
 
@@ -92,8 +90,8 @@ export function createDefaultCliHandlers(): MajikLicenseCliHandlers {
     collect: () => providerNotConfigured("collect"),
     finalize: () => providerNotConfigured("finalize"),
     inspect: runInspect,
-    verify: (options: VerifyCliOptions) => notImplemented("verify", options.inputPath),
-    entitlements: (options: EntitlementsCliOptions) => notImplemented("entitlements", options.inputPath),
+    verify: () => verifierNotConfigured("verify"),
+    entitlements: () => verifierNotConfigured("entitlements"),
   };
 }
 
