@@ -186,7 +186,7 @@ function stableVersionParts(value: string): bigint[] | undefined {
   return value.split(".").map((part) => BigInt(part));
 }
 
-function compareVersions(left: string, right: string): number | undefined {
+function compareVersions(left: unknown, right: string): number | undefined {
   const a = stableVersionParts(left);
   const b = stableVersionParts(right);
   if (!a || !b) return undefined;
