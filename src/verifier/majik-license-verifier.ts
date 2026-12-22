@@ -26,6 +26,7 @@ const PENDING_LICENSE_RESULT: VerificationResult = Object.freeze({
     activation: "not-applicable" as const,
     revocation: "not-applicable" as const,
     device: "not-applicable" as const,
+    extensions: "not-applicable" as const,
   }),
   issues: Object.freeze([Object.freeze({
     code: "LICENSE_PENDING",
