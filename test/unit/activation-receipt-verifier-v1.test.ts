@@ -38,7 +38,7 @@ function base64Url(bytes: Uint8Array): string {
 }
 
 function authorityTrust(overrides: Partial<TrustedActivationAuthority> = {}) {
-  const descriptor = {
+  const descriptor: TrustedActivationAuthority = {
     authorityId: AUTHORITY_ID,
     keyId: AUTHORITY_KEY_ID,
     signerId: authorityKey.fingerprint,
@@ -48,8 +48,8 @@ function authorityTrust(overrides: Partial<TrustedActivationAuthority> = {}) {
       encoding: "base64url" as const,
       publicKey: base64Url(authorityKey.getPublicKey(algorithmId as KeyId)),
     })),
-    status: "active" as const,
     ...overrides,
+    status: overrides.status ?? "active",
   };
   return {
     trusted: descriptor,
