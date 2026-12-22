@@ -99,6 +99,7 @@ export interface ActivationStateConsumptionRequest {
   readonly issuerId: IssuerId;
   readonly subjectId: SubjectId;
   readonly recipientKeyFingerprint: KeyFingerprint;
+  readonly requiredAlgorithms: readonly string[];
   readonly deviceKeyFingerprint?: KeyFingerprint;
   readonly activatedAt: IsoDateTime;
   readonly expiresAt?: IsoDateTime;
