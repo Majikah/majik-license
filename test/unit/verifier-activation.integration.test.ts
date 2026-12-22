@@ -134,6 +134,11 @@ function memoryActivationStateProvider(maxActiveSeats = 1): ActivationStateProvi
     consumeChallenge: async (request) => {
       const stored = challenges.get(request.challengeId);
       if (!stored) return { status: "challenge-not-found" };
+      if (stored.activeRequest) {
+        return JSON.stringify(stored.activeRequest) === JSON.stringify(request)
+          ? { status: "already-active" }
+          : { status: "replay-detected" };
+      }
       if (
         Date.now() >= Date.parse(stored.challenge.expiresAt) ||
         Date.parse(request.activatedAt) < Date.parse(stored.challenge.issuedAt) ||
@@ -158,11 +163,6 @@ function memoryActivationStateProvider(maxActiveSeats = 1): ActivationStateProvi
       }
 
       const priorActivation = activationIds.get(request.activationId);
-      if (stored.activeRequest) {
-        return JSON.stringify(stored.activeRequest) === JSON.stringify(request)
-          ? { status: "already-active" }
-          : { status: "replay-detected" };
-      }
       if (priorActivation !== undefined) return { status: "activation-id-conflict" };
 
       stored.activeRequest = request;
