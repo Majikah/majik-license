@@ -59,8 +59,9 @@ export interface ActivationReceiptVerificationResult {
 
 /**
  * Independent activation-authority trust and receipt verification boundary.
- * Implementations verify the receipt signature, authority trust/delegation,
- * exact license/subject/key binding, validity, and replay/status policy.
+ * Implementations verify the receipt signature, authority trust, exact
+ * license/subject/key binding, and validity. Stateful one-time challenge,
+ * replay, activation-seat, and status policy must be supplied by the host.
  */
 export interface ActivationReceiptVerifier {
   verify(
