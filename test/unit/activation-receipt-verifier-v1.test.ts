@@ -279,8 +279,11 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
       },
     } as ActivationReceiptV1;
     const { provider } = authorityTrust();
-    const result = await createVerifier(provider.resolve).verify(tampered, currentContext());
+    const stateCalls: ActivationStateConsumptionRequest[] = [];
+    const result = await createVerifier(provider.resolve, testStateProvider({ status: "consumed" }, stateCalls))
+      .verify(tampered, currentContext());
     expect(result).toMatchObject({ valid: false, reasonCode: "ACTIVATION_RECEIPT_SIGNATURE_INVALID" });
+    expect(stateCalls).toHaveLength(0);
   });
 
   it("binds the receipt to the exact license digest, issuer, subject, and pre-enrolled recipient key", async () => {
