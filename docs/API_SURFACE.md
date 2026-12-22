@@ -120,7 +120,7 @@ The `src/core/types/` module exports the normalized domain model:
 - Recipient acceptance, signed activation policy (`none` / `required`), and subject proof-of-possession policies.
 - `LicenseActivationPolicyV1` is required in every V1 payload; `SubjectProofPolicy` is limited to `none`, `enrollment`, or `session`.
 - `LicenseActivationPolicyV1`, detached `ActivationReceiptV1`, `ActivationStatus`, and `ActivationReceiptVerifier` are public contracts. `MajikLicenseActivationReceiptVerifierV1` verifies the domain-separated canonical receipt statement against independently trusted activation-authority keys, binds it to the exact finalized license digest, issuer, pre-enrolled subject key, and validity window, then consumes the matching challenge through `ActivationStateProvider`. The state provider atomically reserves/commits service-configured seats and treats only the exact same still-active receipt as an idempotent repeat. `VerificationResult` distinguishes cryptographic `valid`, structural `finalized`, `activationStatus`, and entitlement `usable`. The host must supply durable shared persistence; issuer delegation and first-time enrollment remain open.
-- `GeneratedRecipientKeyIssueResult`, `OneTimeRecipientProvisioningMaterial`, and `RecipientKeyProvisioningProvider` are scaffolded public contracts. Concrete key generation remains Phase 3 work.
+- `GeneratedRecipientKeyIssueResult`, `OneTimeRecipientProvisioningMaterial`, and `RecipientKeyProvisioningProvider` define the explicit key-provisioning contract. The issuer orchestration and sensitive result lifecycle are implemented; the concrete secure key-generation provider, versioned recovery profile, and authenticated delivery remain host/provider work.
 - Device binding, revocation reference/status and signed supersession/revocation relationship types.
 - Namespaced extensions and `LicensePayloadV1`.
 - Signature-envelope, recipient-acceptance and finalization-attestation types.
@@ -130,7 +130,7 @@ The document validator enforces the configured maximum V2 signature-record count
 
 ## Dependency ports
 
-The scaffold deliberately separates domain operations from concrete cryptographic and external services. Phase 1 includes the V1 activation-policy validator, detached activation-receipt/activation-verifier contracts, activation lifecycle result fields, and generated-key issuance/provider/result contracts. Concrete receipt signature/trust verification and recipient-key generation remain later-phase implementations.
+The SDK separates domain operations from concrete cryptographic and external services. Phase 1 defined the activation-policy, detached receipt, activation-state, and generated-recipient-key provisioning contracts. Phase 4 now implements direct-trust receipt signature verification, exact license/subject/key binding, durable-state consumption, replay outcomes, revocation freshness enforcement, and trusted critical-extension evaluation. The production activation database, secure recipient-key generation/delivery, issuer delegation, and enrollment/session/device proof providers remain host/application work.
 
 | Port | Location | Responsibility |
 |---|---|---|
@@ -213,6 +213,6 @@ Unknown non-critical extensions may be ignored. A critical extension requires a 
 | Phase 1 | Types, models, validators, activation policy/receipt/status contracts, dedicated recipient-key provisioning/issuer-result contracts, service/adapter ports, lifecycle result types, source layout, Commander command contracts, initial Vitest suites |
 | Phase 2 | Strict deterministic-CBOR and duplicate-aware JSON codecs, V1 wire mapping/canonicalization, root/factory/model/container integration, round-trip tests, independent RFC 8949 examples, secret-bearing input rejection, and structural CLI `inspect` are implemented; local validation remains required |
 | Phase 3 | Crypto adapters, concrete issuer/recipient V1 lifecycle services, and provider-backed `issue` / `accept` / `collect` / `finalize` CLI handlers are implemented. Concrete application trust storage, authenticated enrollment, and generated-key provider/delivery remain |
-| Phase 4 | Complete verifier, trust resolution, expiry, seal/attestation validation, detached activation receipt trust/verification, revocation and entitlement enforcement |
+| Phase 4 | Concrete V1 verifier, independent issuer/activation-authority trust, expiry, seal/finalization-attestation validation, stateful activation receipt verification, replay/seat-state contracts, freshness-bounded revocation checks, critical-extension evaluation, and runtime entitlement enforcement are implemented. Local validation is still required; production persistence and delegated trust remain host/follow-on work |
 | Phase 5 onward | Reference activation service and publisher app integration, device proof, adversarial hardening, release readiness |
 
