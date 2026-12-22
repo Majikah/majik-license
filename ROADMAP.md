@@ -144,7 +144,7 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 - [ ] Implement ongoing session proof-of-possession checks according to `subjectProofPolicy`.
 - [x] Require online activation verification to consume a durable, single-use challenge and fail closed on replay or unavailable state storage.
 - [x] Enforce the configured recipient signature-proof count ceiling at document validation before cryptographic verification (the mandatory issuer record is counted separately).
-- [x] Fail closed on unknown critical V1 extensions unless the verifier host explicitly declares their namespaces supported; unknown non-critical extensions remain ignorable.
+- [x] Require a trusted `CriticalExtensionEvaluator` to recognize and actually evaluate each critical V1 extension in verifier-derived context; missing, unsupported, failed, or malformed evaluation fails closed. Unknown non-critical extensions remain ignorable.
 - [ ] Enforce nonce freshness and single-use tracking for subject/session proof-of-possession flows.
 - [ ] Define clock and offline validity policy.
 - [x] Define the trusted `RevocationProvider` boundary and enforce exact reference/license/issuer binding, status age (five-minute default, 24-hour hard cap), status expiry, and fail-closed revoked/unknown/stale outcomes; the provider's authenticated data source remains host-owned.
