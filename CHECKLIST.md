@@ -242,7 +242,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [ ] Run and record `npm run build`.
 ## Adversarial and security-focused testing — release gate
 
-- [x] Mutate the major signed claim groups—license ID, issuer display name, audience, subject, metadata, entitlements, constraints, issuance/not-before times, activation/device policies, revocation reference, relationships, and extensions—and require issuer-signature failure; see `test/unit/verifier-v1.test.ts`.
+- [x] Mutate the major signed claim groups—license ID, issuer display name, audience, subject ID/identity, metadata, entitlements, constraints, issuance/not-before times, activation/device/subject-proof policies, revocation reference, relationships, and extensions—and require issuer-signature failure; see `test/unit/verifier-v1.test.ts`.
 - [x] Replace issuer ID/key ID/signer ID, independently trusted issuer public keys, recipient-bound public keys, and raw issuer/recipient signature components; see `test/unit/verifier-v1.test.ts`.
 - [x] Reject subject-ID and subject-public-key binding substitution; activation receipts are also checked against exact subject and key context. See `test/unit/verifier-v1.test.ts` and `test/unit/activation-receipt-verifier-v1.test.ts`.
 - [x] Reject missing issuer records and stripped recipient records, as well as raw signature-component corruption; see `test/unit/verifier-v1.test.ts`.
