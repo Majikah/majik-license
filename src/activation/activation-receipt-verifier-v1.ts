@@ -3,6 +3,7 @@ import {
 } from "../core/errors/index.js";
 import type { ActivationReceiptV1, ActivationReceiptStatementV1 } from "../core/types/activation.js";
 import type { LicenseDigest } from "../core/types/proofs.js";
+import type { JsonObject } from "../core/types/common.js";
 import type { SignerDescriptor, SubjectKeyBinding } from "../core/types/key.js";
 import type { DeterministicCborCodec } from "../core/cbor/types.js";
 import { assertCanonicalTimestamp, assertDenseArray, assertExactKeys, assertPlainRecord, assertString } from "../core/validation/guards.js";
@@ -404,7 +405,7 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
       }
       const encoded = encodeActivationReceiptStatementV1(this.#cbor, statement);
       const valid = await this.#signature.verifyDetached({
-        record: authoritySignature as never,
+        record: authoritySignature as unknown as JsonObject,
         payload: encoded,
         domain: MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
         requiredAlgorithms: resolved.algorithmIds,
