@@ -208,7 +208,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Issuer lifecycle test coverage verifies immediate finalization for acceptance `none`, pending behavior for `all`, and rejection of premature/duplicate collection; local execution remains required.
 - [x] Add a dedicated threshold-mode lifecycle integration test with distinct subjects in `test/unit/recipient-lifecycle-v1.test.ts`; local execution remains required.
 - [x] Real-key valid issuer-signature verification test coverage is added; local execution remains required.
-- [x] Wrong, unknown, revoked, mismatched, and not-valid-at-issuance issuer-key cases fail closed; a retired key remains usable for a license issued while it was valid. Test coverage is in `test/unit/verifier-v1.test.ts`.
+- [x] Add verifier test coverage for wrong, unknown, revoked, mismatched, not-yet-valid, and expired issuer keys, plus historical verification with a retired key; manual execution remains required.
 - [x] Real-key test coverage exercises the default Hybrid Standard profile and an issuer-selected non-default signature profile; local execution remains required.
 - [x] Adapter test coverage verifies the selected algorithm set and refuses incomplete local key availability; local execution remains required.
 - [x] Adapter test coverage rejects unsupported signer/algorithm cases and requires explicit experimental-algorithm opt-in; local execution remains required.
