@@ -70,9 +70,9 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Activation/session proof-of-possession policy is modeled separately from recipient acceptance policy; concrete session proof enforcement remains open.
 - [x] Required activation blocks entitlement use until a separate, trusted activation receipt is verified for the exact license and subject.
 - [x] Activation mode none requires no activation receipt and does not disable independent revocation or device checks; concrete session proof enforcement remains open.
-- [ ] Activation receipts bind the finalized license digest, license ID, issuer, subject, complete public SubjectKeyBinding and fingerprint, activation authority, required algorithms, unique challenge/activation IDs, and time.
+- [x] Activation receipts bind the exact finalized-license digest, license ID, issuer, subject, complete pre-enrolled public SubjectKeyBinding and fingerprint, independently trusted activation authority, exact required algorithms, unique challenge/activation IDs, and time; verifier tests cover these bindings.
 - [ ] When no subject key binding exists at issuance, activation supports authenticated first-time public-key enrollment and includes the verified fingerprint in the activation receipt.
-- [ ] Activation authority trust is configured independently or resolved through an issuer-authorized delegation.
+- [x] Direct activation-authority trust is configured independently through ActivationAuthorityTrustProvider; issuer-authorized delegation remains future work.
 - [x] Multi-subject activation is evaluated independently per subject; one subject's receipt cannot activate another subject.
 - [x] The concrete V1 receipt verifier requires a state provider and fails closed unless that provider confirms one-time challenge consumption or the exact same still-active activation.
 - [ ] Production online activation enforces replay, seat, device-count, transfer, and reactivation limits with durable trusted state; offline limitations are explicit.
@@ -114,7 +114,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Use a versioned Majik Key recovery profile and cryptographically secure key generation for provisioned recipient keys.
 - [ ] Deliver the mnemonic separately through a recipient-authenticated, preferably one-time reveal channel; email may send a claim link but never the plaintext phrase.
 - [ ] Do not log, persist in ordinary databases, put in URLs, shell arguments, analytics, crash reports, or support tickets any provisioning mnemonic.
-- [ ] Explicitly disclose publisher custody and the weaker separation compared with recipient-side generation; document that JavaScript cannot guarantee zeroization.
+- [x] Explicitly disclose publisher custody and weaker separation compared with recipient-side generation; document that JavaScript cannot guarantee zeroization.
 - [ ] Issuer key rotation, delegation, compromise, and revocation are specified.
 - [ ] Hybrid/post-quantum profile and dependency versions are recorded in test vectors and documentation.
 
@@ -175,9 +175,9 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Subject enrollment challenges are signed by the claimed user key before the issuer binds the public key to the subject.
 - [ ] Activation/session challenges are verified against the issuer-authenticated public key set in the license.
 - [ ] Hybrid proof policies require every configured signing algorithm component; partial proofs fail.
-- [ ] Majik Envelope is not a required default dependency; any decryption-key possession challenge is optional and separately threat-modeled.
+- [x] Majik Envelope is not a required default dependency; any decryption-key possession challenge is optional and separately threat-modeled.
 - [ ] Private device keys use platform-protected storage when available.
-- [ ] Hardware/OS fingerprints are supplementary signals, not sole trust anchors.
+- [x] Hardware/OS fingerprints are documented as supplementary signals, not sole trust anchors.
 - [ ] Device replacement and reactivation behavior is documented.
 - [ ] Offline verification and trusted-time limitations are explicit.
 - [x] Revocation status comes from an independently configured trusted provider and is checked against the exact signed reference, license, issuer, maximum status age, and expiry. Provider authentication remains the host's responsibility.
@@ -193,30 +193,31 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Add real-key V1 verifier integration tests for issuer-only finalization, independent issuer trust, recipient acceptance, finalization tampering, and activation gating; execution remains pending.
 - [x] Add CLI tests for provider-backed verification, runtime-gated entitlement listing, and missing-verifier fail-closed behavior.
 - [ ] Execute the full public API success/failure suite and record results before merge.
-- [ ] Factory creation validates all invariants.
-- [ ] JSON round-trip tests pass.
-- [ ] CBOR round-trip tests pass.
-- [ ] JSON-to-CBOR and CBOR-to-JSON equivalence tests pass.
-- [ ] Canonical payload vectors are stable and reproducible.
+- [x] Factory test coverage validates draft/document creation, immutable snapshots, codec requirements, and rejection of unvalidated input; local execution remains required.
+- [x] JSON round-trip and strict-parser rejection test coverage is added; local execution remains required.
+- [x] Deterministic-CBOR round-trip and independent RFC 8949 encoding-vector test coverage is added; local execution remains required.
+- [x] JSON/object canonical-byte equivalence and V1 wire round-trip test coverage is added; local execution remains required.
+- [x] Canonical payload byte-equivalence tests and independent RFC 8949 vectors are added; published cross-implementation license vectors remain a release task.
 - [ ] One-subject and multi-subject tests pass.
 - [ ] End-to-end issuer → recipient → issuer collection → finalization → recipient verification lifecycle tests pass.
 - [ ] Acceptance `none` immediately produces a finalized license; `all` and `threshold` remain pending until their distinct-subject requirements are satisfied.
 - [ ] Parallel recipient responses from the same pending base merge without losing prior accepted proofs.
 - [ ] Stale, duplicated, conflicting, wrong-subject, wrong-purpose, wrong-payload, and unexpected signer responses are rejected.
-- [ ] Recipient acceptance `none`, `all`, and threshold tests pass.
-- [ ] Valid issuer signature tests pass.
+- [x] Issuer lifecycle test coverage verifies immediate finalization for acceptance `none`, pending behavior for `all`, and rejection of premature/duplicate collection; local execution remains required.
+- [ ] Add a dedicated threshold-mode lifecycle integration test with distinct subjects.
+- [x] Real-key valid issuer-signature verification test coverage is added; local execution remains required.
 - [ ] Wrong/unknown/expired issuer key tests fail as expected.
-- [ ] Default Hybrid Standard signing and custom multi-algorithm combinations pass.
-- [ ] Each selected algorithm is verified; one invalid or missing component makes the signature invalid.
-- [ ] Unsupported/non-signature algorithm IDs and unapproved experimental algorithms are rejected.
-- [ ] Signers missing one of the issuer-required Majik Key keypairs fail without silent fallback.
+- [x] Real-key test coverage exercises the default Hybrid Standard profile and an issuer-selected non-default signature profile; local execution remains required.
+- [x] Adapter test coverage verifies the selected algorithm set and refuses incomplete local key availability; local execution remains required.
+- [x] Adapter test coverage rejects unsupported signer/algorithm cases and requires explicit experimental-algorithm opt-in; local execution remains required.
+- [x] Adapter test coverage rejects incomplete local key availability without silently reducing the issuer-required algorithm set; local execution remains required.
 - [ ] `validUntil` tests cover absent expiry, future expiry, expiry boundary, expired signature, and payload/signature mismatch.
-- [ ] Finalization tests cover immediate seal/attestation for acceptance `none`, pending unsealed state for `all`/`threshold`, and rejection before acceptance policy is satisfied.
+- [x] Issuer lifecycle tests cover immediate issuer-only finalization, pending acceptance-enabled issuance, and rejection of premature finalization; threshold-mode lifecycle coverage remains open and local execution is required.
 - [ ] Seal tests cover valid seal, missing seal, modified envelope, incorrect `sealedBy`, post-seal append rejection, and separate signature verification.
 - [ ] Finalization-attestation tests cover missing/invalid issuer signature, changed seal timestamp/hash, changed envelope digest, changed payload digest, changed finalization time, and expired attestation.
 - [ ] Missing, altered, duplicated, or role-mismatched signatures fail.
-- [ ] Audience, subject, entitlement, validity, and constraint tests pass.
-- [ ] Device proof and activation tests cover valid and invalid cases.
+- [x] Recipient/verifier/runtime test coverage exercises audience, subject, entitlement, validity, and constraint enforcement; local execution remains required.
+- [x] Activation proof positive/negative and replay test coverage is added. Device proof coverage remains open.
 - [x] Activation mode none succeeds without a receipt; required mode blocks until a valid receipt is supplied and only becomes usable after a trusted detached receipt verifies.
 - [x] Add real-key V1 activation receipt tests for independent authority trust, exact license digest, subject/key binding, issuer scoping, key retirement, expiry, and signature tampering.
 - [x] Activation receipt tests cover state-provider consumption, exact-repeat idempotency, replay rejection, activation-ID conflicts, seat-limit failures, and state-provider unavailability.
@@ -224,13 +225,13 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Add tests for unsupported/supported critical extensions and pre-crypto signature-proof count limits; execution remains required.
 - [ ] Shared-database concurrency, revocation, and multi-subject seat-isolation tests remain required for a production provider.
 - [x] Runtime tests prove that a cryptographically valid but activation-pending license is not usable and cannot pass `hasEntitlement()`, `assertEntitlement()`, or `protect()`.
-- [ ] Issuer-generated provisioning tests verify the dedicated response contains a finalized license and separate mnemonic, with no secret in license bytes or generic results.
+- [x] Generated-recipient-key tests cover finalized license output, matching public binding, separate one-time recovery handle, disposal on failure, and exclusion from license serialization; local execution remains required.
 - [ ] Secure-delivery tests verify one-time claim/reveal authorization and ensure email, URLs, logs, analytics, CLI output, and serialization never contain the mnemonic.
 - [ ] Subject key enrollment proof tests cover valid, wrong-key, mismatched-fingerprint, and missing-key cases.
 - [ ] Activation receipt and ongoing session proof tests cover nonce replay, challenge expiry, wrong audience/subject/license, and partial hybrid signatures.
 - [x] Tests reject secret-bearing document metadata before model creation/serialization and at the V1 wire-codec boundary; ensure additional secret-shaped fields remain covered as the schema expands.
-- [ ] Revocation and offline-grace behavior tests pass.
-- [ ] Error codes and safe error context are asserted.
+- [x] Online revocation tests cover exact reference binding, freshness, expiry, revoked/unknown status, missing provider, and provider failure; offline-grace behavior remains open.
+- [x] Error tests assert stable code/category/subclass behavior and that preserved causes are not exposed in public context; broader hostile-input message review remains open.
 
 - [ ] Run and record `npm run typecheck`.
 - [ ] Run and record `npm run typecheck:test`.
@@ -269,12 +270,12 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 ## Documentation and release
 
 - [ ] `MJKLIC_SPEC.md` matches the implementation and includes conformance vectors.
-- [ ] `docs/ISSUANCE_LIFECYCLE.md` documents the complete publisher/recipient round trip, lifecycle states, and intended API usage.
-- [ ] `docs/ACTIVATION_AND_KEY_PROVISIONING.md` documents activation modes, receipts, provisioning modes, mnemonic custody, and delivery requirements.
-- [ ] API reference documents async behavior, trust inputs, errors, and limits.
-- [ ] Security documentation describes threat assumptions and residual limitations.
-- [ ] Examples do not embed issuer private keys in client applications.
-- [ ] Package exports expose only intended public APIs.
+- [x] `docs/ISSUANCE_LIFECYCLE.md` documents the publisher/recipient round trip, lifecycle states, and intended API usage.
+- [x] `docs/ACTIVATION_AND_KEY_PROVISIONING.md` documents activation modes, receipt verification/state boundaries, provisioning modes, publisher custody, mnemonic separation, and delivery requirements.
+- [x] API reference documents async behavior, trust inputs, error handling, dependency ports, verification policies, and resource limits.
+- [x] Security documentation records threat assumptions, trust boundaries, mitigations, and residual limitations; review/expansion remains required before stable release.
+- [x] CLI/API examples resolve local issuer key handles and independent trust providers; they do not embed issuer private keys in client applications.
+- [x] Package exports use an explicit allowlist for the root API, CLI, protocol, V1 protocol, and CBOR entrypoints.
 - [ ] Runtime and dependency support matrix is documented.
 - [ ] Release and key-rotation procedures are documented.
 - [ ] CI workflows are designed and reviewed in a separate, explicit change; no CI workflow is part of the initial design PR.
