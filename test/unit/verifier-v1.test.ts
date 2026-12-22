@@ -88,6 +88,7 @@ function createPayload(options: {
   activation?: "none" | "required";
   binding?: Awaited<ReturnType<MajikKeyProviderAdapter["getSubjectKeyBindings"]>>[number];
   revocation?: { readonly revocationId: string; readonly statusUrl?: string };
+  extensions?: LicensePayloadV1["extensions"];
 }): LicensePayloadV1 {
   const issuedAt = new Date(Date.now() - 1_000).toISOString();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString();
@@ -120,6 +121,7 @@ function createPayload(options: {
     acceptancePolicy: acceptance === "none" ? { mode: "none" } : { mode: "all" },
     activationPolicy: { mode: options.activation ?? "none" },
     ...(options.revocation !== undefined ? { revocation: options.revocation } : {}),
+    ...(options.extensions !== undefined ? { extensions: options.extensions } : {}),
   };
 }
 
@@ -139,8 +141,14 @@ async function issue(
   licenseId: string,
   activation: "none" | "required" = "none",
   revocation?: { readonly revocationId: string; readonly statusUrl?: string },
+  extensions?: LicensePayloadV1["extensions"],
 ) {
-  const payload = createPayload({ licenseId, activation, ...(revocation ? { revocation } : {}) });
+  const payload = createPayload({
+    licenseId,
+    activation,
+    ...(revocation ? { revocation } : {}),
+    ...(extensions ? { extensions } : {}),
+  });
   return createIssuer().issue(MajikLicenseFactory.createDraft(payload));
 }
 
@@ -460,6 +468,77 @@ describe("MajikLicenseVerifierV1Service", () => {
       expect(result.valid).toBe(false);
       expect(result.issues.map((issue) => issue.code)).toContain("REVOCATION_MAX_AGE_INVALID");
     }
+  });
+
+  it("rejects an unknown critical extension by default", async () => {
+    const license = await issue("license-critical-extension-unknown", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: { requires: "new-runtime-policy" },
+    }]);
+    const result = await createVerifier().verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.checks.extensions).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("CRITICAL_EXTENSION_UNSUPPORTED");
+  });
+
+  it("accepts a critical extension only when the host declares its namespace supported", async () => {
+    const license = await issue("license-critical-extension-supported", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: { policyVersion: 1 },
+    }]);
+    const result = await createVerifier().verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+      supportedExtensionNamespaces: ["com.example.critical-policy"],
+    });
+
+    expect(result.valid).toBe(true);
+    expect(result.usable).toBe(true);
+    expect(result.checks.extensions).toBe(true);
+  });
+
+  it("ignores unknown non-critical extensions without treating them as authorization policy", async () => {
+    const license = await issue("license-noncritical-extension-unknown", "none", undefined, [{
+      namespace: "com.example.display-hint",
+      critical: false,
+      value: { color: "blue" },
+    }]);
+    const result = await createVerifier().verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    });
+
+    expect(result.valid).toBe(true);
+    expect(result.usable).toBe(true);
+    expect(result.checks.extensions).toBe(true);
+  });
+
+  it("rejects malformed or duplicate supported-extension policy", async () => {
+    const license = await issue("license-extension-support-policy-invalid", "none", undefined, [{
+      namespace: "com.example.critical-policy",
+      critical: true,
+      value: {},
+    }]);
+    const result = await createVerifier().verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+      supportedExtensionNamespaces: ["com.example.critical-policy", "com.example.critical-policy"],
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("EXTENSION_SUPPORT_POLICY_INVALID");
   });
 
   it("reports cryptographic validity separately from required activation", async () => {
