@@ -125,7 +125,6 @@ function assertRecipientContext(value: unknown): asserts value is CliRecipientCo
 }
 
 async function issue(
-  factory: MajikLicenseFactory,
   dependencies: LifecycleCliDependencies,
   options: IssueCliOptions,
 ): Promise<CliResult> {
@@ -214,7 +213,7 @@ export function createLifecycleCliHandlers(
   const defaults = createDefaultCliHandlers();
   return Object.freeze({
     ...defaults,
-    issue: (options: IssueCliOptions) => issue(dependencies.factory, dependencies, options),
+    issue: (options: IssueCliOptions) => issue(dependencies, options),
     accept: (options: AcceptCliOptions) => accept(dependencies.factory, dependencies, options),
     collect: (options: CollectCliOptions) => collect(dependencies.factory, dependencies, options),
     finalize: (options: FinalizeCliOptions) => finalize(dependencies.factory, dependencies, options),
