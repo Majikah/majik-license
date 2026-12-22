@@ -115,10 +115,7 @@ function trustedSignerDescriptor(
   });
 }
 
-function validateBinding(
-  value: unknown,
-  algorithms: readonly string[],
-): SubjectKeyBinding {
+function validateBinding(value: unknown): SubjectKeyBinding {
   const binding = assertPlainRecord(value, "activationReceipt.statement.recipientKeyBinding");
   assertExactKeys(binding, BINDING_KEYS, "activationReceipt.statement.recipientKeyBinding");
   assertString(binding.fingerprint, "recipientKeyBinding.fingerprint", 256);
@@ -140,11 +137,13 @@ function validateBinding(
       publicKey: key.publicKey,
     });
   });
-  if (!sameStrings(
-    keys.map((key) => key.algorithmId).sort(),
-    [...algorithms].sort(),
-  ) || keys.length !== algorithms.length) {
-    throw new Error("Activation recipient binding does not contain its exact public-key algorithm set");
+  const bindingAlgorithms = keys.map((key) => key.algorithmId);
+  const bindingKeyIds = keys.map((key) => key.keyId);
+  if (
+    new Set(bindingAlgorithms).size !== bindingAlgorithms.length ||
+    new Set(bindingKeyIds).size !== bindingKeyIds.length
+  ) {
+    throw new Error("Activation recipient binding contains duplicate public-key algorithms or IDs");
   }
   if (binding.enrolledAt !== undefined) assertCanonicalTimestamp(binding.enrolledAt, "recipientKeyBinding.enrolledAt");
   if (binding.enrollmentProofId !== undefined) {
@@ -195,7 +194,7 @@ function validateStatementShape(value: unknown): ActivationReceiptStatementV1 {
     return algorithm;
   });
   if (new Set(algorithms).size !== algorithms.length) throw new Error("Activation algorithm set contains duplicates");
-  const binding = validateBinding(statement.recipientKeyBinding, algorithms);
+  const binding = validateBinding(statement.recipientKeyBinding);
   if (binding.fingerprint !== statement.recipientKeyFingerprint) {
     throw new Error("Activation recipient key fingerprint does not match its public-key binding");
   }
