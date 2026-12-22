@@ -92,6 +92,18 @@ describe("validateLicensePayloadV1", () => {
       ...basePayload(),
       activationPolicy: { mode: "required" },
       subjectProofPolicy: { mode: "session", maxAgeSeconds: 300 },
+      subjects: [{
+        subjectId: "subject-001",
+        keyBindings: [{
+          fingerprint: "subject-key-fingerprint",
+          keys: [{
+            keyId: "recipient-ed25519",
+            algorithmId: "classic:ed25519",
+            encoding: "base64url",
+            publicKey: "YWJj",
+          }],
+        }],
+      }],
     }).subjectProofPolicy).toEqual({ mode: "session", maxAgeSeconds: 300 });
   });
 
