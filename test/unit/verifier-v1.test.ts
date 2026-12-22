@@ -648,6 +648,107 @@ describe("MajikLicenseVerifierV1Service", () => {
     expect(atExpiry.issues.map((issue) => issue.code)).toContain("LICENSE_EXPIRED");
   });
 
+  it("rejects not-yet-valid and future-issued licenses using the supplied verification time", async () => {
+    const nowMs = Date.now();
+    const issuedAt = new Date(nowMs - 10 * 60_000).toISOString();
+    const notBefore = new Date(nowMs + 5 * 60_000).toISOString();
+    const expiresAt = new Date(nowMs + 24 * 60 * 60_000).toISOString();
+    const notYetValidPayload: LicensePayloadV1 = {
+      ...createPayload({ licenseId: "license-verifier-not-before" }),
+      validity: { issuedAt, notBefore, expiresAt },
+    };
+    const notYetValidLicense = await createIssuer().issue(
+      MajikLicenseFactory.createDraft(notYetValidPayload),
+    );
+    const { provider } = trustProvider();
+    const notYetValid = await createVerifier(provider).verifyDetailed(notYetValidLicense, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(nowMs).toISOString(),
+    });
+    expect(notYetValid.valid).toBe(false);
+    expect(notYetValid.usable).toBe(false);
+    expect(notYetValid.issues.map((issue) => issue.code)).toContain("LICENSE_NOT_YET_VALID");
+
+    const futureIssuedAt = new Date(nowMs + 5 * 60_000).toISOString();
+    const futureIssuedPayload: LicensePayloadV1 = {
+      ...createPayload({ licenseId: "license-verifier-future-issued" }),
+      validity: {
+        issuedAt: futureIssuedAt,
+        notBefore: futureIssuedAt,
+        expiresAt: new Date(nowMs + 24 * 60 * 60_000).toISOString(),
+      },
+    };
+    const futureIssuedLicense = await createIssuer().issue(
+      MajikLicenseFactory.createDraft(futureIssuedPayload),
+    );
+    const futureIssued = await createVerifier(provider).verifyDetailed(futureIssuedLicense, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(nowMs).toISOString(),
+    });
+    expect(futureIssued.valid).toBe(false);
+    expect(futureIssued.usable).toBe(false);
+    expect(futureIssued.issues.map((issue) => issue.code)).toContain("LICENSE_NOT_YET_ISSUED");
+
+    const invalidClock = await createVerifier(provider).verifyDetailed(notYetValidLicense, {
+      audience: AUDIENCE,
+      now: "not-a-canonical-time",
+    });
+    expect(invalidClock.valid).toBe(false);
+    expect(invalidClock.usable).toBe(false);
+    expect(invalidClock.issues.map((issue) => issue.code)).toContain("VERIFICATION_TIME_INVALID");
+  });
+
+  it("does not treat device metadata or a fingerprint alone as registered-device proof", async () => {
+    const payload = createPayload({
+      licenseId: "license-verifier-device-proof-required",
+      deviceBindingPolicy: {
+        mode: "registered-key",
+        required: true,
+        allowedFingerprints: ["registered-device-fingerprint"],
+      },
+      subjectMetadata: {
+        deviceFingerprint: "registered-device-fingerprint",
+        deviceName: "Publisher workstation",
+      },
+    });
+    const license = await createIssuer().issue(MajikLicenseFactory.createDraft(payload));
+    const { provider } = trustProvider();
+    const verifier = createVerifier(provider);
+    const now = new Date().toISOString();
+
+    const metadataOnly = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now,
+    });
+    expect(metadataOnly.valid).toBe(true);
+    expect(metadataOnly.usable).toBe(false);
+    expect(metadataOnly.checks.device).toBe(false);
+    expect(metadataOnly.issues.map((issue) => issue.code)).toContain("DEVICE_PROOF_REQUIRED");
+
+    const assertedFingerprint = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      deviceKeyFingerprint: "registered-device-fingerprint",
+      now,
+    });
+    expect(assertedFingerprint.valid).toBe(true);
+    expect(assertedFingerprint.usable).toBe(false);
+    expect(assertedFingerprint.checks.device).toBe(false);
+    expect(assertedFingerprint.issues.map((issue) => issue.code)).toContain("DEVICE_PROOF_REQUIRED");
+
+    const spoofedFingerprint = await verifier.verifyDetailed(license, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      deviceKeyFingerprint: "attacker-controlled-fingerprint",
+      now,
+    });
+    expect(spoofedFingerprint.usable).toBe(false);
+    expect(spoofedFingerprint.issues.map((issue) => issue.code)).toContain("DEVICE_PROOF_REQUIRED");
+  });
+
   it("rejects an issuer signature whose validUntil differs from the signed payload expiry", async () => {
     const license = await issue("license-verifier-valid-until-mismatch");
     const wrongValidUntil = new Date(Date.now() + 48 * 60 * 60_000).toISOString();
