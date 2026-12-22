@@ -1,4 +1,5 @@
 import { MajikLicenseConfigurationError } from "../core/errors/index.js";
+import { DEFAULT_LICENSE_LIMITS } from "../core/limits.js";
 import type { IssuerDescriptor } from "../core/types/issuer.js";
 import type { MajikKeyProvider } from "../adapters/majik-key/types.js";
 import { MajikLicenseFactory } from "../factory/majik-license-factory.js";
@@ -61,6 +62,7 @@ const strictJson = new StrictJsonCodecV1();
 async function readDraft(path: string) {
   const text = await readUtf8File(path);
   const input = strictJson.decode(text, {
+    limits: DEFAULT_LICENSE_LIMITS,
     rejectDuplicateObjectKeys: true,
     rejectPrototypeSensitiveKeys: true,
   });
