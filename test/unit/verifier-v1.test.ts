@@ -160,6 +160,31 @@ async function issue(
   return createIssuer().issue(MajikLicenseFactory.createDraft(payload));
 }
 
+
+async function issueAcceptedLicense(licenseId: string): Promise<MajikLicense> {
+  const keyProvider = new MajikKeyProviderAdapter({
+    resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+  });
+  const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+  if (!binding) throw new Error("Expected a recipient acceptance key binding");
+  const payload = createPayload({ licenseId, acceptance: "all", binding });
+  const issuer = createIssuer();
+  const pending = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+  const { provider } = trustProvider();
+  const recipient = new MajikLicenseRecipient(new MajikLicenseRecipientV1Service({
+    factory,
+    cbor,
+    signatureAdapter: new MajikSignatureV2Adapter({ signingKey: recipientKey, cbor }),
+    issuerTrustProvider: provider,
+  }));
+  const accepted = await recipient.accept(pending, {
+    subjectId: "subject-001",
+    audience: AUDIENCE,
+    keyProvider,
+  });
+  return issuer.finalize(await issuer.collectAcceptance(pending, accepted));
+}
+
 function isJsonObject(value: JsonValue | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
