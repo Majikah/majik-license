@@ -35,6 +35,7 @@ import type {
   MajikSignatureSealResult,
   MajikSignatureSignRequest,
   MajikSignatureVerifyRequest,
+  MajikSignatureDetachedVerifyRequest,
   ResolveSignatureAlgorithmsRequest,
   ResolvedSignatureAlgorithms,
 } from "./types.js";
@@ -552,6 +553,58 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
       return result.valid;
     } catch {
       return false;
+    }
+  }
+
+
+  async verifyDetached(request: MajikSignatureDetachedVerifyRequest): Promise<boolean> {
+    let content: Uint8Array | undefined;
+    try {
+      const algorithmIds = normalizeAlgorithms(
+        request.requiredAlgorithms,
+        request.allowExperimental === true,
+      );
+      const [expectedSigner] = signerDescriptorsToExpected(
+        [request.expectedSigner],
+        algorithmIds,
+      );
+      if (!expectedSigner) return false;
+
+      const record = MajikSignatureRecordV2.fromJSON(request.record);
+      if (record.signerId !== expectedSigner.signerId) return false;
+      const actualAlgorithms = [...record.algorithms].sort();
+      const requiredAlgorithms = [...algorithmIds].sort();
+      if (
+        actualAlgorithms.length !== requiredAlgorithms.length ||
+        actualAlgorithms.some((algorithm, index) => algorithm !== requiredAlgorithms[index])
+      ) {
+        return false;
+      }
+      const recordJson = record.toJSON();
+      if (
+        recordJson.timestamp !== request.expectedTimestamp ||
+        recordJson.validUntil !== request.expectedValidUntil
+      ) {
+        return false;
+      }
+
+      content = joinDomainAndPayload(request.domain, request.payload);
+      let now: Date | undefined;
+      if (request.now !== undefined) {
+        assertCanonicalTimestamp(request.now, "now");
+        now = new Date(request.now);
+      }
+      const result = await MajikSignatureRecordV2.verify(
+        content,
+        record,
+        expectedSigner,
+        { requiredAlgorithms: algorithmIds, ...(now ? { now } : {}) },
+      );
+      return result.valid;
+    } catch {
+      return false;
+    } finally {
+      content?.fill(0);
     }
   }
 
