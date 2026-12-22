@@ -133,9 +133,12 @@ export class MajikLicenseIssuer {
           "Recovery material must not expose a generic toJSON method",
         );
       }
-      const enumerableSecretField = Object.getOwnPropertyNames(material).some((key) =>
-        /(mnemonic|seed|private.?key|recovery.?phrase|secret)/i.test(key),
-      );
+      const enumerableSecretField = Object.getOwnPropertyNames(material).some((key) => {
+        // The contract exposes a method named takeMnemonic(); that method is
+        // the guarded access path, not an enumerable mnemonic value.
+        if (key === "takeMnemonic") return false;
+        return /(mnemonic|seed|private.?key|recovery.?phrase|secret)/i.test(key);
+      });
       if (enumerableSecretField) {
         throw new MajikLicenseConfigurationError(
           "Recovery material must be exposed through takeMnemonic(), not enumerable secret properties",
