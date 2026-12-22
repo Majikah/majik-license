@@ -18,12 +18,15 @@ export interface AcceptCliOptions {
   readonly pendingPath: string;
   readonly subjectId: string;
   readonly keyPath: string;
+  readonly trustStorePath: string;
+  readonly audience: string;
   readonly outputPath: string;
 }
 
 export interface CollectCliOptions {
   readonly currentPendingPath: string;
   readonly recipientResponsePath: string;
+  readonly issuerKeyPath: string;
   readonly outputPath: string;
 }
 
@@ -59,6 +62,22 @@ export interface MajikLicenseCliHandlers {
 export interface CreateProgramOptions {
   readonly version?: string;
   readonly handlers?: MajikLicenseCliHandlers;
+}
+
+/** Options accepted by the exported production CLI main() entrypoint. */
+export interface MajikLicenseCliMainOptions {
+  /** Explicit handlers override provider-module loading and built-in defaults. */
+  readonly handlers?: MajikLicenseCliHandlers;
+  /** Trusted ESM module path; defaults to MJKLIC_CLI_PROVIDER_MODULE when omitted. */
+  readonly providerModulePath?: string;
+}
+
+/** A provider module supplies host-owned local key and trust-store integrations. */
+export interface MajikLicenseCliProviderModule {
+  createMajikLicenseCliHandlers?: () =>
+    | MajikLicenseCliHandlers
+    | Promise<MajikLicenseCliHandlers>;
+  handlers?: MajikLicenseCliHandlers;
 }
 
 export interface DraftValidationSummary {
