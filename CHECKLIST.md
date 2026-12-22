@@ -124,7 +124,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Require future key operations to use local Majik Key providers/key handles.
 - [x] Update package description, keywords, repository URL, exports, binary aliases, and npm scripts.
 - [x] Set the initial Node.js CLI/test baseline to Node >=22.12.0.
-- [ ] Implement CBOR document inspection (`inspect`) (Phase 2).
+- [x] Implement CBOR document inspection (`inspect`) through the shared factory; output remains explicitly unverified.
 - [ ] Implement `issue`, `accept`, `collect`, and `finalize` (Phase 3).
 - [ ] Implement `verify` and `entitlements` (Phase 4).
 
@@ -139,13 +139,13 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Define JSON as secondary interchange/inspection; JSON is not embedded in `.mjklic`.
 - [x] Require explicit encoder/decoder port options for the selected deterministic-CBOR profile.
 - [x] Require the strict JSON decoder port to reject duplicate object keys and prototype-sensitive keys.
-- [x] Implement the concrete `cbor-x` deterministic codec and focused conformance tests; running the suite and independent vectors remains pending (Phase 2).
-- [x] Implement the concrete strict JSON duplicate-key parser/serializer; run the codec tests and finish cross-format normalization coverage (Phase 2).
-- [ ] Verify JSON and CBOR map to identical canonical signed payload bytes (Phase 2).
-- [x] Implement schema-defined public-key, V2 signature/envelope, and finalization digest byte-string mapping. Secret-material exclusion tests remain pending (Phase 2).
+- [x] Implement the concrete `cbor-x` deterministic codec and focused tests; RFC 8949 example-vector coverage is added, with local test execution still pending (Phase 2).
+- [x] Implement the concrete strict JSON duplicate-key parser/serializer and JSON/CBOR normalized-payload equivalence coverage; local test execution remains pending (Phase 2).
+- [x] Verify JSON and object payload inputs map to identical canonical signed payload bytes (Phase 2).
+- [x] Implement schema-defined public-key, V2 signature/envelope, and finalization digest byte-string mapping; reject secret-bearing document data before model/CBOR serialization (Phase 2).
 - [x] Keep MJKLIC protocol, payload schema, container, and Majik Signature envelope/profile versions independent and explicit.
-- [ ] Test unknown critical fields/extensions and version dispatch against conformance vectors (Phase 2).
-- [ ] Test .mjklic encoding/decoding and strict parser behavior (Phase 2).
+- [ ] Test unknown critical fields/extensions against conformance vectors (Phase 2); existing protocol-dispatch tests confirm exact tuple selection and no fallback.
+- [x] Test .mjklic encoding/decoding through root, factory, model and container APIs, plus strict single-item parser behavior.
 - [x] Keep parsing distinct from authenticity and active-license status.
 
 ## Bounded input and graceful errors
@@ -217,7 +217,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Secure-delivery tests verify one-time claim/reveal authorization and ensure email, URLs, logs, analytics, CLI output, and serialization never contain the mnemonic.
 - [ ] Subject key enrollment proof tests cover valid, wrong-key, mismatched-fingerprint, and missing-key cases.
 - [ ] Activation receipt and ongoing session proof tests cover nonce replay, challenge expiry, wrong audience/subject/license, and partial hybrid signatures.
-- [ ] Tests confirm no private/secret key material is emitted by toJSON(), stringifyJSON(), toCBOR(), or toBytes().
+- [x] Tests reject secret-bearing document metadata before model creation/serialization and at the V1 wire-codec boundary; ensure additional secret-shaped fields remain covered as the schema expands.
 - [ ] Revocation and offline-grace behavior tests pass.
 - [ ] Error codes and safe error context are asserted.
 

@@ -5,6 +5,10 @@ export async function readUtf8File(path: string): Promise<string> {
   return readFile(path, "utf8");
 }
 
+export async function readBinaryFile(path: string): Promise<Uint8Array> {
+  return readFile(path);
+}
+
 export async function getPackageVersion(): Promise<string> {
   try {
     // dist/cli-core/io.js is two levels below the package root.

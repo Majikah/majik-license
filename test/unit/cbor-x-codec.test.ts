@@ -52,6 +52,43 @@ describe("CborXDeterministicCodec", () => {
     ]);
   });
 
+  it("matches independent RFC 8949 core-deterministic encoding vectors", () => {
+    // Integer, byte-string, text-string and array examples use the preferred
+    // encodings defined by RFC 8949; map order follows its §4.2.1 bytewise rule.
+    const vectors: Array<[number, number[]]> = [
+      [0, [0x00]],
+      [1, [0x01]],
+      [10, [0x0a]],
+      [23, [0x17]],
+      [24, [0x18, 0x18]],
+      [25, [0x18, 0x19]],
+      [100, [0x18, 0x64]],
+      [1000, [0x19, 0x03, 0xe8]],
+      [-1, [0x20]],
+      [-10, [0x29]],
+      [-24, [0x37]],
+      [-25, [0x38, 0x18]],
+      [-1000, [0x39, 0x03, 0xe7]],
+    ];
+
+    for (const [value, expected] of vectors) {
+      const encoded = codec.encode(value, MJKLIC_V1_CBOR_OPTIONS);
+      expect(Array.from(encoded)).toEqual(expected);
+      expect(codec.decode(new Uint8Array(expected), decodeOptions)).toBe(value);
+    }
+
+    expect(Array.from(codec.encode(new Uint8Array([1, 2, 3]), MJKLIC_V1_CBOR_OPTIONS)))
+      .toEqual([0x43, 0x01, 0x02, 0x03]);
+    expect(Array.from(codec.encode("IETF", MJKLIC_V1_CBOR_OPTIONS)))
+      .toEqual([0x64, 0x49, 0x45, 0x54, 0x46]);
+    expect(Array.from(codec.encode([1, 2, 3], MJKLIC_V1_CBOR_OPTIONS)))
+      .toEqual([0x83, 0x01, 0x02, 0x03]);
+
+    const orderedMap = new Map<string, number>([["aa", 2], ["z", 1]]);
+    expect(Array.from(codec.encode(orderedMap, MJKLIC_V1_CBOR_OPTIONS)))
+      .toEqual([0xa2, 0x61, 0x7a, 0x01, 0x62, 0x61, 0x61, 0x02]);
+  });
+
   it("rejects duplicate keys before cbor-x can collapse them", () => {
     const duplicate = new Uint8Array([
       0xa2,

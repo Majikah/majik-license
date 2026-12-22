@@ -73,7 +73,12 @@ export class MajikLicenseV1CborWireCodec implements MjklicV1WireCodec {
       rejectDuplicateMapKeys: true,
       rejectTrailingData: true,
     });
-    const normalized = this.#mapper.documentFromWire(decoded);
+    return this.decodeWireValue(decoded);
+  }
+
+  /** Normalize an already-decoded V1 CBOR value into the JSON document model. */
+  decodeWireValue(input: unknown): MjklicDocumentV1 {
+    const normalized = this.#mapper.documentFromWire(input);
     return validateLicenseDocumentV1(normalized, this.#limits);
   }
 }

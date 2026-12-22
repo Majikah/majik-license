@@ -22,6 +22,7 @@ import { assertExactKeys, assertPlainRecord } from "./core/validation/guards.js"
 import type { ProtocolHandler, ProtocolVersionDescriptor } from "./protocol/protocol-handler.js";
 import { MajikLicenseProtocolDispatcher } from "./protocol/dispatch.js";
 import { MajikLicenseV1Handler } from "./protocol/v1/handler.js";
+import { MajikLicenseV1CborWireCodec } from "./protocol/v1/cbor-wire-codec.js";
 import type { V1PayloadCanonicalizer } from "./protocol/v1/canonical.js";
 import { MajikLicenseFactory } from "./factory/majik-license-factory.js";
 import type { LicenseDocumentCodecs } from "./factory/types.js";
@@ -167,7 +168,8 @@ export class MajikLicense {
     const factory = new MajikLicenseFactory(this.#codecs, { limits: this.#limits });
     const canonicalizer = options.v1Canonicalizer ??
       new DeterministicCborV1PayloadCanonicalizer(this.#codecs.cbor, this.#limits);
-    const v1Handler = new MajikLicenseV1Handler(canonicalizer, this.#limits);
+    const v1WireCodec = new MajikLicenseV1CborWireCodec(this.#codecs.cbor, { limits: this.#limits });
+    const v1Handler = new MajikLicenseV1Handler(canonicalizer, this.#limits, v1WireCodec);
 
     this.v1 = new MajikLicenseV1Api(v1Handler, factory, this.#limits);
     this.#dispatcher = new MajikLicenseProtocolDispatcher([
@@ -315,7 +317,7 @@ export class MajikLicense {
     }
 
     try {
-      const decoded = this.#codecs.cbor.decode(bytes, {
+      const decodedWire = this.#codecs.cbor.decode(bytes, {
         limits: this.#limits,
         profile: "rfc8949-core-deterministic",
         requireDeterministic: true,
@@ -325,7 +327,13 @@ export class MajikLicense {
         rejectDuplicateMapKeys: true,
         rejectTrailingData: true,
       });
-      return this.fromJSON(decoded);
+      // Resolve the stable version tuple before version-specific byte-field mapping.
+      const descriptor = MajikLicense.getProtocolDescriptor(decodedWire);
+      const handler = this.#dispatcher.require(descriptor);
+      const normalized = handler.decodeWireDocument
+        ? handler.decodeWireDocument(decodedWire)
+        : decodedWire;
+      return this.fromJSON(normalized);
     } catch (error) {
       if (error instanceof MajikLicenseError) throw error;
       throw new MajikLicenseParseError("Unable to parse deterministic-CBOR MJKLIC document", { cause: error });

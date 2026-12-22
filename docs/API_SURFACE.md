@@ -1,6 +1,6 @@
-# MajikLicense Phase 1 API Surface
+# MajikLicense API Surface
 
-**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization implementation in progress. This document inventories the exported API responsibilities and current implementation boundaries. The new strict codecs and V1 CBOR wire mapping are concrete implementations; root/factory/container integration and independent conformance completion remain in the next Phase 2 batch.
+**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integration implemented, with local validation pending. This document inventories exported API responsibilities and current implementation boundaries. The root, V1 protocol handler, factory, immutable document model, and `.mjklic` container now share the V1 CBOR wire mapper.
 
 ## Package entrypoints
 
@@ -30,7 +30,7 @@ Package executable aliases are `mjklic` and `majik-license`.
 | `MajikLicenseV1Handler` | V1 validation and canonicalization boundary | Uses the injected V1 canonicalizer |
 | `CborXDeterministicCodec` | Concrete RFC 8949 core-deterministic CBOR encoder/decoder with strict preflight | The preflight scanner rejects duplicates before cbor-x can normalize them; no tags or records are accepted |
 | `StrictJsonCodecV1` | Concrete duplicate-key-aware JSON parser and serializer | JSON remains secondary interchange, not the signed binary representation |
-| `MajikLicenseV1CborWireCodec` | V1 document-to-CBOR wire codec | Exposed for Phase 2 integration; the root/factory parser path is connected in the next batch |
+| `MajikLicenseV1CborWireCodec` | V1 document-to-CBOR wire codec | Used by the V1 protocol handler, factory parser, immutable document model, and `.mjklic` container |
 | `MajikSignatureV2CborWireCodec` | Versioned Majik Signature V2 envelope/record conversion for MJKLIC | Uses the dependency's own V2 schema and byte-field mapping; temporary dependency-native encoding is never emitted as `.mjklic` bytes |
 
 ## Protocol-aware root orchestrator
@@ -42,35 +42,31 @@ import {
   MajikLicense,
   CborXDeterministicCodec,
   StrictJsonCodecV1,
-  MajikLicenseV1CborWireCodec,
 } from "@majikah/majik-license";
-import type { MjklicV1WireDocument } from "@majikah/majik-license";
 
-const codecs = {
-  cbor: new CborXDeterministicCodec(),
-  json: new StrictJsonCodecV1(),
-};
-const sdk = new MajikLicense({ codecs });
+const sdk = new MajikLicense({
+  codecs: {
+    cbor: new CborXDeterministicCodec(),
+    json: new StrictJsonCodecV1(),
+  },
+});
 
-// Root object/JSON parsing selects a handler from the declared version tuple.
+// Object and JSON representations remain normalized JSON data.
 const fromJson = sdk.parseJSON(jsonText);
 const fromObject = sdk.fromJSON(document);
 
-// Low-level V1 binary mapping is exposed separately in this batch.
-// The root/factory .mjklic byte path is wired in the next Phase 2 batch.
-const v1Document = fromObject.toJSON() as MjklicV1WireDocument;
-const v1Wire = new MajikLicenseV1CborWireCodec(codecs.cbor);
-const wireBytes = v1Wire.encode(v1Document);
-const normalizedDocument = v1Wire.decode(wireBytes);
-const fromWire = sdk.fromJSON(normalizedDocument);
+// The V1 model emits the normative byte-oriented CBOR representation.
+// toBytes() is the .mjklic file representation and equals toCBOR().
+const licenseBytes = fromObject.toBytes();
+const fromBinary = sdk.deserialize(licenseBytes);
+const fromCbor = sdk.fromCBOR(licenseBytes);
 
-// Version inspection accepts parsed document objects and immutable
-// version-specific document models.
+// Version inspection accepts parsed document objects and immutable models.
 const version = MajikLicense.getProtocolVersion(fromJson);
-const descriptor = MajikLicense.getProtocolDescriptor(fromJson);
+const descriptor = MajikLicense.getProtocolDescriptor(fromBinary);
 
 // Explicit protocol-specific access remains available.
-const legacyV1 = sdk.v1.fromJSON(v1Document);
+const legacyV1 = sdk.v1.fromJSON(document);
 ```
 
 The current default is `MajikLicense.currentProtocolVersion === 1`. The `v1` namespace exposes V1-specific draft and parser operations. The root does not guess a protocol from a failed parser: it reads the declared version tuple, selects one registered handler, and lets that handler validate and create its model. Missing, malformed, or unsupported declarations fail closed.
@@ -83,7 +79,7 @@ The old V1 document model is exported explicitly as `MajikLicenseDocumentV1` and
 
 The concrete CBOR codec validates one top-level data item before decoding, including preferred integer/length widths, bytewise deterministic map ordering, text-only keys, duplicate-key rejection, fatal UTF-8, no tags or indefinite lengths, no floats/unsupported simple values, safe-integer bounds, and trailing-data rejection. The JSON codec independently parses strings and objects so duplicate keys are rejected before property overwrite; it rejects prototype-sensitive keys, unsafe numeric values, malformed Unicode, trailing data, and configured size/depth/node excesses.
 
-The V1 wire mapper converts only schema-defined subject public-key bytes, Majik Signature V2 signature/envelope fields, and finalization digest/signature fields into CBOR byte strings. It deliberately leaves metadata strings untouched. The V1 payload canonicalizer uses that byte-oriented payload mapping and deterministic CBOR for the issuer-signed payload. These pieces are available as concrete components, but are not yet the root/factory `.mjklic` parsing path; that integration and the final cross-representation/secret-exclusion vectors are reserved for the next Phase 2 batch.
+The V1 wire mapper converts only schema-defined subject public-key bytes, Majik Signature V2 signature/envelope fields, and finalization digest/signature fields into CBOR byte strings. It deliberately leaves metadata strings untouched. The V1 payload canonicalizer uses that byte-oriented payload mapping and deterministic CBOR for the issuer-signed payload. The root decodes the CBOR data model, dispatches from its declared protocol tuple, and invokes the selected handler's wire-normalization hook before model validation. The V1 factory, model serializer, and `.mjklic` container use the same wire codec. Round-trip and independent RFC 8949 examples are covered by tests; local execution of the full suite and build remains a merge gate.
 
 ## Error hierarchy
 
@@ -192,7 +188,7 @@ The public root entry exports the classes, types, errors, validators, CBOR and p
 | Phase | Responsibility |
 |---|---|
 | Phase 1 | Types, models, validators, activation policy/receipt/status contracts, dedicated recipient-key provisioning/issuer-result contracts, service/adapter ports, lifecycle result types, source layout, Commander command contracts, initial Vitest suites |
-| Phase 2 | Strict cbor-x-backed CBOR codec, duplicate-aware JSON codec, V1 payload/proof wire mapping and canonicalizer are implemented; root/factory/container integration, independent vectors, secret-exclusion coverage, and CLI `inspect` remain |
+| Phase 2 | Strict deterministic-CBOR and duplicate-aware JSON codecs, V1 wire mapping/canonicalization, root/factory/model/container integration, round-trip tests, independent RFC 8949 examples, secret-bearing input rejection, and structural CLI `inspect` are implemented; local validation remains required |
 | Phase 3 | Majik Signature/Majik Key adapter implementations, cryptographic issue/accept/collect/finalize orchestration, concrete generated-recipient-key provisioning |
 | Phase 4 | Complete verifier, trust resolution, expiry, seal/attestation validation, detached activation receipt trust/verification, revocation and entitlement enforcement |
 | Phase 5 onward | Reference activation service and publisher app integration, device proof, adversarial hardening, release readiness |

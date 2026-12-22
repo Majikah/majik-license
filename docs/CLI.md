@@ -25,7 +25,7 @@ mjklic draft validate ./license-draft.json
 mjklic draft validate ./license-draft.json --json
 ```
 
-**Phase 1 operational command.** Reads an unsigned JSON draft, validates it through `MajikLicenseFactory.createDraft()`, and prints a bounded summary including recipient acceptance mode and activation mode (`none` or `required`). It does not issue a license, sign claims, or prove an issuer's authority. The Phase 2 strict JSON parser will enforce duplicate object key rejection before this command is used as an interoperable signing input.
+**Operational draft command.** Reads an unsigned JSON draft, validates it through `MajikLicenseFactory.createDraft()`, and prints a bounded summary including recipient acceptance mode and activation mode (`none` or `required`). The strict JSON interchange codec rejects duplicate object keys, prototype-sensitive keys, malformed Unicode, and unsupported numeric values. Draft validation does not issue a license, sign claims, or prove an issuer's authority.
 
 ### Issuance and recipient acceptance
 
@@ -36,7 +36,7 @@ mjklic collect ./pending.mjklic ./accepted.mjklic --output ./collected.mjklic
 mjklic finalize ./collected.mjklic --issuer-key ./issuer-key-ref --output ./final.mjklic
 ```
 
-**Phase 3 command contracts.** The options and injectable handlers are scaffolded. Their signing, acceptance, response collection, revalidation, envelope sealing and finalization-attestation operations are not yet implemented. In the current Phase 1 build these commands return `PHASE_NOT_IMPLEMENTED`, not success.
+**Phase 3 command contracts.** The options and injectable handlers are scaffolded. Their signing, acceptance, response collection, revalidation, envelope sealing and finalization-attestation operations are not yet implemented. These commands return `PHASE_NOT_IMPLEMENTED`, not success.
 
 ### Inspection and verification
 
@@ -47,11 +47,11 @@ mjklic verify ./final.mjklic --trust-store ./publisher-trust.json --audience com
 mjklic entitlements ./final.mjklic --trust-store ./publisher-trust.json --audience com.publisher.desktop --subject subject-123
 ```
 
-- `inspect` is a **Phase 2** command contract. It will parse CBOR and display untrusted document claims; inspection is not verification.
-- `verify` is a **Phase 4** command contract. It requires an independently provisioned trust store and expected application context.
-- `entitlements` is a **Phase 4** command contract. It requires the same independent issuer trust configuration and must display entitlements only after successful verification.
+- `inspect` is **operational**. It parses the single-item deterministic-CBOR `.mjklic` document through `MajikLicenseFactory` and displays a bounded structural summary. The result explicitly says `verificationStatus: "unverified"`; inspection does not authenticate the issuer or verify signatures.
+- `verify` remains a **Phase 4** command contract. It requires an independently provisioned trust store and expected application context.
+- `entitlements` remains a **Phase 4** command contract. It requires the same independent issuer trust configuration and must display entitlements only after successful verification.
 
-These commands are currently registered but return `PHASE_NOT_IMPLEMENTED`.
+Only `verify` and `entitlements` currently return `PHASE_NOT_IMPLEMENTED` among these commands.
 
 ## Output and exit behavior
 
@@ -59,7 +59,7 @@ These commands are currently registered but return `PHASE_NOT_IMPLEMENTED`.
 - A successful operation sets exit code `0`.
 - A command operation failure sets exit code `1`.
 - Commander usage/argument errors set exit code `2`.
-- An unimplemented command returns a typed `PHASE_NOT_IMPLEMENTED` failure; it never prints a success message or creates an output file.
+- An unimplemented command returns a typed `PHASE_NOT_IMPLEMENTED` failure; it never prints a success message or creates an output file. `inspect` reads and summarizes an existing file but does not verify its signatures or trust.
 
 The CLI's program factory and runner are exported from `majik-license/cli`. Tests use injected command handlers so routing and required options can be checked without spawning subprocesses or using real signing credentials.
 

@@ -1,8 +1,8 @@
 import { MajikLicenseConfigurationError, MajikLicenseLimitError } from "../errors/index.js";
 import type { LicenseLimits } from "../limits.js";
 import { resolveLicenseLimits } from "../limits.js";
-import { MJKLIC_V1_CBOR_OPTIONS, type CborValue } from "../cbor/types.js";
 import type { LicenseDocumentCodecs } from "../../factory/types.js";
+import { MajikLicenseV1CborWireCodec } from "../../protocol/v1/cbor-wire-codec.js";
 import type { MjklicDocumentV1, LicenseLifecycleState } from "../types/document.js";
 import type { EntitlementGrant } from "../types/entitlement.js";
 import type { LicensePayloadV1 } from "../types/payload.js";
@@ -23,11 +23,18 @@ export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1,
   readonly #document: MjklicDocumentV1;
   readonly #codecs: LicenseDocumentCodecs;
   readonly #limits: LicenseLimits;
+  readonly #wireCodec: MajikLicenseV1CborWireCodec;
 
-  private constructor(document: MjklicDocumentV1, codecs: LicenseDocumentCodecs, limits: LicenseLimits) {
+  private constructor(
+    document: MjklicDocumentV1,
+    codecs: LicenseDocumentCodecs,
+    limits: LicenseLimits,
+    wireCodec: MajikLicenseV1CborWireCodec,
+  ) {
     this.#document = document;
     this.#codecs = codecs;
     this.#limits = limits;
+    this.#wireCodec = wireCodec;
     Object.freeze(this);
   }
 
@@ -44,7 +51,8 @@ export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1,
     }
     const limits = resolveLicenseLimits(limitOverrides);
     const document = validateLicenseDocumentV1(input, limits);
-    return new MajikLicense(document, codecs, limits);
+    const wireCodec = new MajikLicenseV1CborWireCodec(codecs.cbor, { limits });
+    return new MajikLicense(document, codecs, limits, wireCodec);
   }
 
   get protocolVersion(): 1 {
@@ -87,14 +95,7 @@ export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1,
   }
 
   toCBOR(): Uint8Array {
-    const bytes = this.#codecs.cbor.encode(this.#document as unknown as CborValue, MJKLIC_V1_CBOR_OPTIONS);
-    if (!(bytes instanceof Uint8Array)) throw new TypeError("CBOR codec must return Uint8Array");
-    if (bytes.byteLength === 0 || bytes.byteLength > this.#limits.maxDocumentBytes) {
-      throw new MajikLicenseLimitError("Encoded MJKLIC document exceeds the configured size limit", {
-        context: { byteLength: bytes.byteLength, maximum: this.#limits.maxDocumentBytes },
-      });
-    }
-    return bytes.slice();
+    return this.#wireCodec.encode(this.#document);
   }
 
   /** A V1 .mjklic file is exactly one deterministic CBOR document item. */

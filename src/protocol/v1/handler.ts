@@ -8,6 +8,7 @@ import type { MjklicDocumentV1 } from "../../core/types/document.js";
 import type { ProtocolHandler, ProtocolModelContext } from "../protocol-handler.js";
 import type { MajikLicenseDocumentModel } from "../../core/model/types.js";
 import type { V1PayloadCanonicalizer } from "./canonical.js";
+import type { MajikLicenseV1CborWireCodec } from "./cbor-wire-codec.js";
 
 /** V1 handler binds version metadata, validation, model creation and canonicalization. */
 export class MajikLicenseV1Handler implements ProtocolHandler<LicensePayloadV1, MjklicDocumentV1> {
@@ -16,13 +17,19 @@ export class MajikLicenseV1Handler implements ProtocolHandler<LicensePayloadV1, 
   readonly supportedContainerVersions = Object.freeze([1]);
   readonly #canonicalizer: V1PayloadCanonicalizer;
   readonly #limits: Partial<LicenseLimits>;
+  readonly #wireCodec?: MajikLicenseV1CborWireCodec;
 
-  constructor(canonicalizer: V1PayloadCanonicalizer, limits: Partial<LicenseLimits> = {}) {
+  constructor(
+    canonicalizer: V1PayloadCanonicalizer,
+    limits: Partial<LicenseLimits> = {},
+    wireCodec?: MajikLicenseV1CborWireCodec,
+  ) {
     if (!canonicalizer || typeof canonicalizer.encode !== "function") {
       throw new MajikLicenseConfigurationError("V1 protocol handler requires a payload canonicalizer");
     }
     this.#canonicalizer = canonicalizer;
     this.#limits = Object.freeze({ ...limits });
+    this.#wireCodec = wireCodec;
   }
 
   validatePayload(input: unknown): LicensePayloadV1 {
@@ -35,6 +42,13 @@ export class MajikLicenseV1Handler implements ProtocolHandler<LicensePayloadV1, 
 
   canonicalizePayload(payload: LicensePayloadV1): Uint8Array {
     return this.#canonicalizer.encode(this.validatePayload(payload));
+  }
+
+  decodeWireDocument(input: unknown): unknown {
+    if (!this.#wireCodec) {
+      throw new MajikLicenseConfigurationError("V1 wire decoding requires a configured CBOR wire codec");
+    }
+    return this.#wireCodec.decodeWireValue(input);
   }
 
   createModel(document: unknown, context: ProtocolModelContext): MajikLicenseDocumentModel {
