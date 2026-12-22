@@ -365,12 +365,13 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
       if (
         trusted.authorityId !== authority.authorityId ||
         trusted.keyId !== authority.keyId ||
-        (trusted.status !== "active" && trusted.status !== "retired") ||
+        (trusted.status !== "active" && trusted.status !== "retired" && trusted.status !== "revoked") ||
         typeof trusted.signerId !== "string" ||
         trusted.signerId.length === 0
       ) {
         return invalid("ACTIVATION_AUTHORITY_TRUST_INVALID");
       }
+      if (trusted.status === "revoked") return invalid("ACTIVATION_AUTHORITY_REVOKED");
       assertDenseArray<unknown>(trusted.keys, "trustedActivationAuthority.keys", 32, 1);
       assertString(trusted.signerId, "trustedActivationAuthority.signerId", 256);
       if (trusted.allowedIssuerIds !== undefined) {
@@ -388,10 +389,11 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
         assertCanonicalTimestamp(trusted.expiresAt, "trustedActivationAuthority.expiresAt");
         if (activatedAtMs >= Date.parse(trusted.expiresAt)) return invalid("ACTIVATION_AUTHORITY_KEY_EXPIRED");
       }
-      if (trusted.status === "retired") {
-        if (trusted.retiredAt === undefined) return invalid("ACTIVATION_AUTHORITY_RETIRED");
+      if (trusted.retiredAt !== undefined) {
         assertCanonicalTimestamp(trusted.retiredAt, "trustedActivationAuthority.retiredAt");
         if (activatedAtMs >= Date.parse(trusted.retiredAt)) return invalid("ACTIVATION_AUTHORITY_RETIRED");
+      } else if (trusted.status === "retired") {
+        return invalid("ACTIVATION_AUTHORITY_RETIRED");
       }
 
       let expectedSigner: SignerDescriptor;
