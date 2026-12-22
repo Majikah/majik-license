@@ -192,19 +192,20 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 
 **Goal:** challenge the protocol and parsers before release.
 
-- [ ] Complete malformed JSON/CBOR and duplicate-key test suites.
-- [x] Add real-container tests for truncated/corrupted `.mjklic` inputs, duplicate keys, invalid UTF-8, tags, indefinite items, trailing data, and concatenated documents; manual execution remains required.
-- [ ] Complete resource-boundary and deep-nesting tests.
-- [ ] Run property-based/fuzz tests on parsers and canonicalization.
-- [ ] Run signature stripping, substitution, replay, and downgrade tests.
-- [x] Add real-key cross-purpose signature-domain tests for issuer payload, recipient acceptance, finalization-attestation, and activation-receipt signatures; see `test/unit/crypto-adapters.test.ts` (manual execution required).
-- [ ] Test activation bypass, receipt replay, multi-subject activation mix-ups, seat-limit races, and offline receipt limitations.
-- [ ] Threat-model issuer-generated mnemonic custody, delivery-channel compromise, memory/log/telemetry leakage, and reissue/recovery procedures.
-- [ ] Run differential JSON/CBOR and independent-vector checks.
-- [ ] Perform security review of key trust, rotation, revocation, device binding, offline use, and `protect()`.
-- [ ] Address findings and document residual risks.
+- [x] Expand malformed JSON/CBOR and duplicate-key regression coverage; strict parser suites plus the deterministic seeded mutation corpus cover accepted-value invariants and hostile-input rejection.
+- [x] Add real-container tests for truncated/corrupted `.mjklic` inputs, duplicate keys, invalid UTF-8, tags, indefinite items, trailing data, and concatenated documents; see `test/unit/cbor-container.test.ts`.
+- [x] Exercise exact configured byte, string, node, and nesting ceilings for JSON and CBOR; see `test/unit/phase6-parser-hardening.test.ts`.
+- [x] Add a deterministic, seeded parser mutation/property regression corpus and JSON/CBOR shared-value differential round trips; this is bounded regression fuzzing, not a sustained coverage-guided fuzz campaign.
+- [x] Cover signature stripping, duplicate/substituted/role-confused records, exact algorithm-set enforcement, expiry and seal tampering, stale-response replay, and cross-purpose reuse; see `test/unit/verifier-v1.test.ts`, `test/unit/crypto-adapters.test.ts`, and issuer/recipient lifecycle tests.
+- [x] Add real-key cross-purpose signature-domain tests for issuer payload, recipient acceptance, finalization-attestation, and activation-receipt signatures; see `test/unit/crypto-adapters.test.ts`.
+- [x] Test activation-required gating, receipt replay/idempotency, seat exhaustion through the test provider, and license/issuer/subject/key context mix-ups; see `test/unit/activation-receipt-verifier-v1.test.ts` and `test/unit/verifier-activation.integration.test.ts`. The in-memory provider is not evidence of production multi-process seat atomicity.
+- [x] Expand the threat model and record the publisher-custody, secure-delivery, memory/log/telemetry, offline/time, device/session, and recovery limitations; see `docs/THREAT_MODEL.md` and `docs/PHASE_6_SECURITY_REVIEW.md`.
+- [x] Review issuer trust/key lifecycle, revocation, activation state, device assumptions, offline limitations, and `protect()` boundaries at repository level; record the evidence and release blockers in `docs/PHASE_6_SECURITY_REVIEW.md`.
+- [x] Triage repository-owned findings and document residual risks with responsible host/release follow-up.
+- [ ] Validate against an independent MJKLIC implementation and publish versioned cross-implementation conformance vectors.
+- [ ] Run a sustained coverage-guided fuzzing campaign and independent cryptographic/security review before stable release.
 
-**Exit:** security review findings are triaged and release-blocking issues are closed.
+**Exit:** repository-owned adversarial tests and the engineering review are consolidated. External interoperability, sustained fuzzing, production-host concurrency/security, and independent audit items remain explicit release gates rather than claims made by SDK test doubles.
 
 ## Phase 7 — Documentation, packaging, and release readiness
 
