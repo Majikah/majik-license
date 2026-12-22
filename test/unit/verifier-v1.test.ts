@@ -385,6 +385,58 @@ describe("MajikLicenseVerifierV1Service", () => {
     }
   });
 
+  it("rejects subject identity and subject-proof policy changes after issuance", async () => {
+    const identityBase = createPayload({ licenseId: "license-verifier-subject-identity-tampering" });
+    const baseSubject = identityBase.subjects[0];
+    if (!baseSubject) throw new Error("Expected one subject in the test payload");
+    const identityPayload: LicensePayloadV1 = {
+      ...identityBase,
+      subjects: [{
+        ...baseSubject,
+        identity: { type: "account", value: "account-001" },
+      }],
+    };
+    const identityLicense = await createIssuer().issue(MajikLicenseFactory.createDraft(identityPayload));
+    const changedIdentity = withPayload(identityLicense, {
+      ...identityPayload,
+      subjects: [{
+        ...identityPayload.subjects[0]!,
+        identity: { type: "account", value: "account-002" },
+      }],
+    });
+    const { provider } = trustProvider();
+    const identityResult = await createVerifier(provider).verifyDetailed(changedIdentity, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(identityResult.valid).toBe(false);
+    expect(identityResult.usable).toBe(false);
+    expect(identityResult.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
+
+    const keyProvider = new MajikKeyProviderAdapter({
+      resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
+    });
+    const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    if (!binding) throw new Error("Expected the subject proof key binding");
+    const proofPayload = createPayload({
+      licenseId: "license-verifier-subject-proof-policy-tampering",
+      binding,
+    });
+    const proofLicense = await createIssuer().issue(MajikLicenseFactory.createDraft(proofPayload));
+    const changedProofPolicy = withPayload(proofLicense, {
+      ...proofPayload,
+      subjectProofPolicy: { mode: "session", maxAgeSeconds: 300 },
+    });
+    const proofPolicyResult = await createVerifier(provider).verifyDetailed(changedProofPolicy, {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(proofPolicyResult.valid).toBe(false);
+    expect(proofPolicyResult.usable).toBe(false);
+    expect(proofPolicyResult.issues.map((issue) => issue.code)).toContain("ISSUER_SIGNATURE_INVALID");
+  });
   it("never trusts issuer key material supplied only by the license", async () => {
     const license = await issue("license-verifier-untrusted");
     const verifier = createVerifier({
