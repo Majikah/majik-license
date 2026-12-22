@@ -110,6 +110,6 @@ Verify recipient acceptance separately using its exact canonical statement bytes
 - Verification uses externally expected public keys and fails closed on descriptor mismatch, malformed policy, wrong role/domain, incomplete algorithms, inconsistent expiry, or experimental algorithms not explicitly accepted by verifier policy.
 - JavaScript cannot guarantee perfect zeroization; the adapters avoid exporting or persisting secrets and delegate primitive-level key handling to Majik Key and Majik Signature.
 
-## Remaining Phase 3 work
+## Remaining work
 
 The SDK defines `IssuerDescriptor`, `TrustedIssuerKey`, and `IssuerTrustProvider`; the recipient lifecycle service resolves trust independently for each acceptance. The CLI lifecycle handler factory connects issue/accept/collect/finalize to the existing facades and delegates key unlocking and trust-store loading to a trusted host provider module. Remaining Phase 3 work includes authenticated subject enrollment/proof-of-possession and concrete secure generated-recipient-key provisioning and delivery. Phase 4 now includes the independent V1 verifier and runtime-gated entitlement CLI. Remaining work includes concrete activation-authority verification, first-time enrollment, account-key binding, session/device proof-of-possession, online challenge replay controls, and broader clock/offline and revocation policy.
