@@ -10,6 +10,7 @@ import type {
   SubjectId,
 } from "../core/types/common.js";
 import type { LicenseDigest } from "../core/types/proofs.js";
+import type { AlgorithmId } from "../core/types/algorithm.js";
 import type { PublicKeyDescriptor, SubjectKeyBinding } from "../core/types/key.js";
 
 /** Independently trusted activation-authority key; never sourced from the receipt. */
@@ -99,7 +100,7 @@ export interface ActivationStateConsumptionRequest {
   readonly issuerId: IssuerId;
   readonly subjectId: SubjectId;
   readonly recipientKeyFingerprint: KeyFingerprint;
-  readonly requiredAlgorithms: readonly string[];
+  readonly requiredAlgorithms: readonly AlgorithmId[];
   readonly deviceKeyFingerprint?: KeyFingerprint;
   readonly activatedAt: IsoDateTime;
   readonly expiresAt?: IsoDateTime;
