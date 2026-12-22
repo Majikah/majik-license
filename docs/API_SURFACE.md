@@ -1,6 +1,6 @@
 # MajikLicense API Surface
 
-**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integration implemented, with local validation pending. This document inventories exported API responsibilities and current implementation boundaries. The root, V1 protocol handler, factory, immutable document model, and `.mjklic` container now share the V1 CBOR wire mapper.
+**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 first-party Majik Key and Majik Signature V2 adapters implemented, with local validation pending. Higher-level issue/accept/collect/finalize orchestration, issuer-trust resolution, and complete verification remain open.
 
 ## Package entrypoints
 
@@ -32,6 +32,8 @@ Package executable aliases are `mjklic` and `majik-license`.
 | `StrictJsonCodecV1` | Concrete duplicate-key-aware JSON parser and serializer | JSON remains secondary interchange, not the signed binary representation |
 | `MajikLicenseV1CborWireCodec` | V1 document-to-CBOR wire codec | Used by the V1 protocol handler, factory parser, immutable document model, and `.mjklic` container |
 | `MajikSignatureV2CborWireCodec` | Versioned Majik Signature V2 envelope/record conversion for MJKLIC | Uses the dependency's own V2 schema and byte-field mapping; temporary dependency-native encoding is never emitted as `.mjklic` bytes |
+| `MajikKeyProviderAdapter` | Concrete `MajikKeyProvider` implementation | Resolves an authenticated subject to a local Majik Key handle; emits public bindings and local raw proof signatures only |
+| `MajikSignatureV2Adapter` | Concrete `MajikSignatureAdapter` implementation | Creates/appends purpose-domain V2 records, verifies against an externally expected signer descriptor, seals envelopes, and signs finalization statements; supports verification-only construction |
 
 ## Protocol-aware root orchestrator
 
@@ -131,9 +133,11 @@ The scaffold deliberately separates domain operations from concrete cryptographi
 | `DeterministicCborCodec` | `core/cbor` | RFC 8949 core-deterministic CBOR encode/decode options |
 | `StrictJsonCodec` | `serialization/json` | Secondary JSON decode/encode; duplicate-key rejection is required |
 | `MajikKeyProvider` | `adapters/majik-key` | Resolve public subject key bindings and sign through local key handles; never exports recovery secrets |
+| `MajikKeyProviderAdapter` | `adapters/majik-key` | Concrete local Majik Key implementation of the provider port |
 | `RecipientKeyProvisioningProvider` | `provisioning` | Explicit recipient key generation and one-time recovery-material handle; deliberately separate from `MajikKeyProvider` |
 | `ActivationReceiptVerifier` | `activation` | Verify detached receipt signature, activation-authority trust/delegation, exact license/subject/key binding, validity, and replay/status policy |
 | `MajikSignatureAdapter` | `adapters/majik-signature` | Resolve registered algorithms, sign/append/verify, seal, and sign finalization statements |
+| `MajikSignatureV2Adapter` | `adapters/majik-signature` | Concrete Majik Signature V2 implementation; verification-only instances need only trusted public descriptors and the CBOR codec |
 | `MajikLicenseIssuerPort` | `issuer` | Issue, provision recipient key for dedicated issuance, verify/merge recipient responses, and finalize |
 | `MajikLicenseRecipientPort` | `recipient` | Verify issuer authorization and eligibility, then sign acceptance locally |
 | `MajikLicenseVerifierPort` | `verifier` | Evaluate issuer trust, signatures, acceptance, validity, finalization, detached activation evidence/status, and policy |
@@ -144,6 +148,8 @@ The scaffold deliberately separates domain operations from concrete cryptographi
 These interfaces are security boundaries. Implementations must independently verify the issuer-signed payload, exact signer/algorithm policy, subject binding, acceptance statement, expiry, and finalization evidence. A caller-supplied port is trusted infrastructure; the facade does not claim to prove that an arbitrary injected implementation is correct.
 
 No adapter API may export private key bytes, seeds, mnemonics, passphrases, or recovery material. The sole planned result-level exception is the separately named `GeneratedRecipientKeyIssueResult` returned by the explicit issuer provisioning method; it may expose a mnemonic outside the license. It is not an adapter result, is not serializable with the license, and must be handled as publisher-custodial secret material.
+
+See [first-party cryptographic adapters](CRYPTO_ADAPTERS.md) for adapter construction, issuer/recipient usage, public-key-only verification, and security boundaries.
 
 ## Actual `src/` layout
 
@@ -189,7 +195,7 @@ The public root entry exports the classes, types, errors, validators, CBOR and p
 |---|---|
 | Phase 1 | Types, models, validators, activation policy/receipt/status contracts, dedicated recipient-key provisioning/issuer-result contracts, service/adapter ports, lifecycle result types, source layout, Commander command contracts, initial Vitest suites |
 | Phase 2 | Strict deterministic-CBOR and duplicate-aware JSON codecs, V1 wire mapping/canonicalization, root/factory/model/container integration, round-trip tests, independent RFC 8949 examples, secret-bearing input rejection, and structural CLI `inspect` are implemented; local validation remains required |
-| Phase 3 | Majik Signature/Majik Key adapter implementations, cryptographic issue/accept/collect/finalize orchestration, concrete generated-recipient-key provisioning |
+| Phase 3 | Concrete Majik Signature V2 and Majik Key provider adapters are implemented; trusted issuer/descriptor resolution, issue/accept/collect/finalize orchestration, and generated-recipient-key provisioning remain |
 | Phase 4 | Complete verifier, trust resolution, expiry, seal/attestation validation, detached activation receipt trust/verification, revocation and entitlement enforcement |
 | Phase 5 onward | Reference activation service and publisher app integration, device proof, adversarial hardening, release readiness |
 

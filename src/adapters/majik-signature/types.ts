@@ -1,5 +1,6 @@
 import type { MajikSignatureEnvelopeV2Data, MajikLicenseFinalizationStatementV1 } from "../../core/types/proofs.js";
 import type { JsonObject } from "../../core/types/common.js";
+import type { SignerDescriptor } from "../../core/types/key.js";
 
 export interface ResolveSignatureAlgorithmsRequest {
   readonly requested?: readonly string[];
@@ -13,10 +14,14 @@ export interface ResolvedSignatureAlgorithms {
 
 export interface MajikSignatureSignRequest {
   readonly payload: Uint8Array;
+  /** A protocol-purpose domain ending in the NUL separator. */
   readonly domain: string;
   readonly requiredAlgorithms: readonly string[];
-  readonly signerAllowlist: readonly string[];
+  /** Complete public descriptors, not signer IDs alone. */
+  readonly signerAllowlist: readonly SignerDescriptor[];
+  readonly timestamp?: string;
   readonly validUntil?: string;
+  readonly allowExperimental?: boolean;
 }
 
 export interface MajikSignatureVerifyRequest {
@@ -24,6 +29,10 @@ export interface MajikSignatureVerifyRequest {
   readonly payload: Uint8Array;
   readonly domain: string;
   readonly requiredAlgorithms: readonly string[];
+  readonly expectedSigner: SignerDescriptor;
+  /** Experimental verification algorithms require explicit verifier opt-in. */
+  readonly allowExperimental?: boolean;
+  readonly expectedTimestamp?: string;
   readonly now?: string;
 }
 
@@ -38,8 +47,14 @@ export interface MajikSignatureAdapter {
   resolveAlgorithms(request: ResolveSignatureAlgorithmsRequest): ResolvedSignatureAlgorithms;
   sign(request: MajikSignatureSignRequest): Promise<MajikSignatureEnvelopeV2Data>;
   appendSignature(envelope: MajikSignatureEnvelopeV2Data, request: MajikSignatureSignRequest): Promise<MajikSignatureEnvelopeV2Data>;
+  /** Verify one role-specific record; issuer and recipient records use distinct canonical inputs. */
   verify(request: MajikSignatureVerifyRequest): Promise<boolean>;
   seal(envelope: MajikSignatureEnvelopeV2Data, signerId: string): Promise<MajikSignatureSealResult>;
   verifySeal(envelope: MajikSignatureEnvelopeV2Data): Promise<boolean>;
-  signFinalization(statement: MajikLicenseFinalizationStatementV1, requiredAlgorithms: readonly string[], validUntil?: string): Promise<JsonObject>;
+  signFinalization(
+    statement: MajikLicenseFinalizationStatementV1,
+    requiredAlgorithms: readonly string[],
+    validUntil?: string,
+    allowExperimental?: boolean,
+  ): Promise<JsonObject>;
 }

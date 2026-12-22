@@ -6,7 +6,7 @@ MajikLicense is intended for software publishers that need to create, issue, dis
 
 The canonical license-file extension is **`.mjklic`**.
 
-> **Project status: Phase 2 serialization integration implemented; local validation pending.** The SDK includes a protocol-aware root orchestrator, strict deterministic-CBOR and duplicate-aware JSON codecs, V1 CBOR wire mapping across the root/factory/model/container lifecycle, end-to-end serialization coverage, independent CBOR encoding vectors, and an operational structural-only CLI `inspect` command. Run the documented typecheck, test, and build commands before merging this batch. Activation receipt verification, recipient-key generation, and cryptographic signing/finalization remain later-phase work; MJKLIC V1 is still a draft.
+> **Project status: Phase 2 serialization is integrated; Phase 3 concrete crypto adapters are implemented, with local validation pending.** The SDK includes strict deterministic-CBOR/JSON serialization, V1 root/factory/model/container wire integration, structural-only CLI `inspect`, and first-party Majik Key / Majik Signature V2 adapters for local key bindings, issuer/recipient records, verification against externally expected public keys, envelope sealing, and finalization-attestation signing. Higher-level issue/accept/collect/finalize orchestration, issuer-trust resolution, generated-recipient-key provisioning, and complete verification remain outstanding. Run typecheck, test, and build commands before merging; MJKLIC V1 remains a draft.
 
 ## Goals
 
@@ -38,6 +38,7 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 - [Master plan](MASTERPLAN.md)
 - [Architecture and API design](docs/ARCHITECTURE.md)
 - [Issuance and recipient-acceptance lifecycle](docs/ISSUANCE_LIFECYCLE.md)
+- [First-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md)
 - [Activation and recipient key provisioning](docs/ACTIVATION_AND_KEY_PROVISIONING.md)
 - [Threat model](docs/THREAT_MODEL.md)
 - [MJKLIC protocol specification](MJKLIC_SPEC.md)
