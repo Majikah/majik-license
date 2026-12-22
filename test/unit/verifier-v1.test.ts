@@ -1422,7 +1422,9 @@ describe("MajikLicenseVerifierV1Service", () => {
             ? { ...record, signerId: issuerKey.fingerprint }
             : record,
         ),
-        expectedCode: "ISSUER_SIGNATURE_COUNT",
+        // Reassigning the recipient signer ID violates the envelope's
+        // issuer-authenticated signer allowlist, so V2 parsing rejects it first.
+        expectedCode: "SIGNATURE_ENVELOPE_INVALID",
       },
     ];
 
