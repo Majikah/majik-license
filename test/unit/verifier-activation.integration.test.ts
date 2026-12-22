@@ -96,7 +96,9 @@ function activationAuthorityTrustProvider() {
   };
 }
 
-function memoryActivationStateProvider(maxActiveSeats = 1): ActivationStateProvider {
+function memoryActivationStateProvider(maxActiveSeats = 1): ActivationStateProvider & {
+  expireChallenge(challengeId: string): void;
+} {
   const challenges = new Map<string, {
     readonly request: ActivationChallengeRequest;
     readonly challenge: ActivationChallengeV1;
@@ -168,6 +170,17 @@ function memoryActivationStateProvider(maxActiveSeats = 1): ActivationStateProvi
       stored.activeRequest = request;
       activationIds.set(request.activationId, request.challengeId);
       return { status: "consumed" };
+    },
+    expireChallenge: (challengeId) => {
+      const stored = challenges.get(challengeId);
+      if (!stored) throw new Error("Unknown test challenge");
+      challenges.set(challengeId, {
+        ...stored,
+        challenge: Object.freeze({
+          ...stored.challenge,
+          expiresAt: new Date(Date.now() - 1_000).toISOString(),
+        }),
+      });
     },
   };
 }
@@ -355,6 +368,9 @@ describe("V1 activation receipt integration", () => {
       usable: true,
     });
     expect(result.checks.activation).toBe(true);
+
+    // Challenge expiry closes the issuance window, not an already committed activation.
+    stateProvider.expireChallenge(challengeResult.challenge.challengeId);
 
     const repeated = await verifier.verifyDetailed(license, {
       audience: AUDIENCE,
