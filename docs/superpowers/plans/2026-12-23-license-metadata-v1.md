@@ -68,6 +68,8 @@ The repository maintainer runs validation locally. Keep the implementation PR in
 ```bash
 npm run typecheck
 npm run typecheck:test
+npm run audit:types -- --write
+npm run audit:types:check
 npm test -- test/unit/license-metadata.test.ts
 npm test -- test/unit/document-validator.test.ts
 npm test -- test/unit/factory.test.ts
