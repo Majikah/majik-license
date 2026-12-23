@@ -4,20 +4,20 @@
 
 - Source files scanned: **128**
 - Compiler diagnostics in this project configuration: **0**
-- Total findings: **290**
+- Total findings: **298**
 
 ## Summary
 
 | Category | Count |
 |---|---:|
 | explicit-any | 0 |
-| explicit-unknown | 198 |
+| explicit-unknown | 202 |
 | inferred-any | 0 |
-| type-assertion | 76 |
+| type-assertion | 77 |
 | double-assertion | 0 |
 | non-null-assertion | 0 |
 | index-signature | 3 |
-| broad-record | 13 |
+| broad-record | 16 |
 
 ## Findings
 
@@ -186,8 +186,16 @@
 | explicit-unknown | `src/core/validation/payload-validator.ts:540` | Explicit unknown type | `unknown` |
 | explicit-unknown | `src/core/validation/payload-validator.ts:576` | Explicit unknown type | `unknown` |
 | explicit-unknown | `src/core/validation/payload-validator.ts:582` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/factory/majik-license-factory.ts:28` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/factory/majik-license-factory.ts:32` | Explicit unknown type | `unknown` |
+| broad-record | `src/factory/majik-license-factory.ts:16` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
+| explicit-unknown | `src/factory/majik-license-factory.ts:16` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/factory/majik-license-factory.ts:16` | Explicit unknown type | `unknown` |
+| broad-record | `src/factory/majik-license-factory.ts:18` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
+| broad-record | `src/factory/majik-license-factory.ts:18` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
+| explicit-unknown | `src/factory/majik-license-factory.ts:18` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/factory/majik-license-factory.ts:18` | Explicit unknown type | `unknown` |
+| type-assertion | `src/factory/majik-license-factory.ts:18` | Type assertion; review whether the source is validated before narrowing | `Object.create(null) as Record<string, unknown>` |
+| explicit-unknown | `src/factory/majik-license-factory.ts:53` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/factory/majik-license-factory.ts:99` | Explicit unknown type | `unknown` |
 | type-assertion | `src/format/mjklic/constants.ts:1` | Type assertion; review whether the source is validated before narrowing | `"MJKLIC" as const` |
 | type-assertion | `src/format/mjklic/constants.ts:2` | Type assertion; review whether the source is validated before narrowing | `".mjklic" as const` |
 | type-assertion | `src/format/mjklic/constants.ts:3` | Type assertion; review whether the source is validated before narrowing | `"application/vnd.majikah.mjklic" as const` |
@@ -217,25 +225,25 @@
 | explicit-unknown | `src/issuer/majik-license-issuer.ts:151` | Explicit unknown type | `unknown` |
 | type-assertion | `src/issuer/majik-license-issuer.ts:151` | Type assertion; review whether the source is validated before narrowing | `material as { toJSON?: unknown }` |
 | explicit-unknown | `src/issuer/majik-license-issuer.ts:241` | Explicit unknown type | `unknown` |
-| broad-record | `src/majik-license.ts:40` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
-| explicit-unknown | `src/majik-license.ts:40` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/majik-license.ts:40` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/majik-license.ts:51` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/majik-license.ts:60` | Explicit unknown type | `unknown` |
-| broad-record | `src/majik-license.ts:103` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
-| explicit-unknown | `src/majik-license.ts:103` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/majik-license.ts:103` | Explicit unknown type | `unknown` |
-| type-assertion | `src/majik-license.ts:113` | Type assertion; review whether the source is validated before narrowing | `1 as const` |
-| explicit-unknown | `src/majik-license.ts:125` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/majik-license.ts:129` | Explicit unknown type | `unknown` |
-| type-assertion | `src/majik-license.ts:150` | Type assertion; review whether the source is validated before narrowing | `1 as const` |
-| explicit-unknown | `src/majik-license.ts:186` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/majik-license.ts:218` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/majik-license.ts:227` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/majik-license.ts:232` | Explicit unknown type | `unknown` |
-| type-assertion | `src/majik-license.ts:236` | Type assertion; review whether the source is validated before narrowing | `input as MajikLicenseDocumentModel` |
-| explicit-unknown | `src/majik-license.ts:348` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/majik-license.ts:355` | Explicit unknown type | `unknown` |
+| broad-record | `src/majik-license.ts:52` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
+| explicit-unknown | `src/majik-license.ts:52` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/majik-license.ts:52` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/majik-license.ts:63` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/majik-license.ts:72` | Explicit unknown type | `unknown` |
+| broad-record | `src/majik-license.ts:115` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
+| explicit-unknown | `src/majik-license.ts:115` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/majik-license.ts:115` | Explicit unknown type | `unknown` |
+| type-assertion | `src/majik-license.ts:125` | Type assertion; review whether the source is validated before narrowing | `1 as const` |
+| explicit-unknown | `src/majik-license.ts:137` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/majik-license.ts:153` | Explicit unknown type | `unknown` |
+| type-assertion | `src/majik-license.ts:174` | Type assertion; review whether the source is validated before narrowing | `1 as const` |
+| explicit-unknown | `src/majik-license.ts:216` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/majik-license.ts:248` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/majik-license.ts:257` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/majik-license.ts:262` | Explicit unknown type | `unknown` |
+| type-assertion | `src/majik-license.ts:266` | Type assertion; review whether the source is validated before narrowing | `input as MajikLicenseDocumentModel` |
+| explicit-unknown | `src/majik-license.ts:378` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/majik-license.ts:385` | Explicit unknown type | `unknown` |
 | explicit-unknown | `src/protocol/dispatch.ts:60` | Explicit unknown type | `unknown` |
 | explicit-unknown | `src/protocol/dispatch.ts:61` | Explicit unknown type | `unknown` |
 | explicit-unknown | `src/protocol/dispatch.ts:62` | Explicit unknown type | `unknown` |
