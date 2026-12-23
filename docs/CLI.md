@@ -130,9 +130,13 @@ The CLI passes key and trust references to the provider module; it does not defi
 
 The lifecycle handler factory is also available directly to applications. They may pass its result to `createProgram({ handlers })` or `main(argv, { handlers })` instead of using an environment-configured module.
 
+
+
+**Subject-key enrollment requirement (Phase 3):** `MajikLicenseIssuerV1Service.issue()` enforces a fresh detached proof for every embedded subject key binding, regardless of `subjectProofPolicy`. A host that builds a custom CLI issue flow must configure a `SubjectEnrollmentStateProvider`, authenticate the publisher account before issuing each challenge, call `issuer.createSubjectEnrollmentChallenge(draft, { subjectId, keyFingerprint })`, create a proof with `createSubjectEnrollmentProofV1()` using the recipient's local non-exporting signing provider, and call `issuer.issue(draft, { subjectEnrollmentProofs })`. The challenge and detached proof are transient; only issuer-generated `enrolledAt` and `enrollmentProofId` metadata are added to the issued payload. Production challenge storage must be durable, shared, and atomic.
+
 Required operation context:
 
-- `issue` resolves an issuer service against the issuer identity in the validated draft. It does not perform subject enrollment or proof-of-possession on its own; the issuer/provider must only sign key bindings that have already passed the publisher's enrollment policy.
+- `issue` resolves an issuer service against the issuer identity in the validated draft. The SDK issuer now refuses to sign any key-bound draft without one valid enrollment proof per embedded binding. The built-in CLI handler has no interactive challenge/proof exchange or proof-input flag, so its standard `issue` command is suitable for keyless drafts; key-bound CLI workflows must use a custom host handler/issuer facade that authenticates each subject, obtains the SDK challenge, completes local signing, and supplies `subjectEnrollmentProofs` to the issuer API. Do not bypass the SDK gate or treat a supplied fingerprint as proof.
 - `accept` requires the authenticated `--subject`, exact `--audience`, local `--key` reference, and independent `--trust-store` reference.
 - `collect` requires `--issuer-key` so the host can resolve the issuer service that validates and merges the recipient response.
 - `finalize` requires `--issuer-key` and delegates full revalidation, envelope sealing, and finalization-attestation creation to the issuer service.
