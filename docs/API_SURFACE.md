@@ -148,7 +148,7 @@ The document validator enforces the configured maximum V2 signature-record count
 
 ## Dependency ports
 
-The SDK separates domain operations from concrete cryptographic and external services. Phase 1 defined the activation-policy, detached receipt, activation-state, and generated-recipient-key provisioning contracts. Phase 4 implements direct-trust receipt signature verification, exact license/subject/key binding, stateful activation, subject-session proof verification with exact signer/algorithm/context checks, revocation freshness enforcement, and trusted critical-extension evaluation. The production activation/session state databases, secure recipient-key generation/delivery, issuer delegation, authenticated enrollment, and device proof remain host/application work.
+The SDK separates domain operations from concrete cryptographic and external services. Phase 1 defined the activation-policy, detached receipt, activation-state, and generated-recipient-key provisioning contracts. Phase 4 implements direct-trust receipt signature verification, exact license/subject/key binding, stateful activation, subject-session proof verification with exact signer/algorithm/context checks, revocation freshness enforcement, and trusted critical-extension evaluation. The production activation/session state databases, authenticated subject and device enrollment/registration, production device registry/replay storage, secure recipient-key generation/delivery, issuer delegation, platform secure-storage adapters, and attestation verification remain host/application work. The SDK implements subject-session and registered-device proof statement generation and verifier enforcement.
 
 | Port | Location | Responsibility |
 |---|---|---|
