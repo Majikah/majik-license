@@ -71,15 +71,19 @@ export interface LifecycleCliDependencies {
 }
 
 const strictJson = new StrictJsonCodecV1();
-function hasFunctionProperty(value: unknown, property: string): boolean {
+function readProperty(value: unknown, property: string): unknown {
   if (value === null || (typeof value !== "object" && typeof value !== "function")) {
-    return false;
+    return undefined;
   }
   try {
-    return typeof Reflect.get(value, property) === "function";
+    return Reflect.get(value, property);
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+function hasFunctionProperty(value: unknown, property: string): boolean {
+  return typeof readProperty(value, property) === "function";
 }
 
 
@@ -281,8 +285,8 @@ function assertRecipientContext(value: unknown): asserts value is CliRecipientCo
   if (
     value === null ||
     typeof value !== "object" ||
-    !hasFunctionProperty(Reflect.get(value, "recipient"), "accept") ||
-    !hasFunctionProperty(Reflect.get(value, "keyProvider"), "getSubjectKeyBindings")
+    !hasFunctionProperty(readProperty(value, "recipient"), "accept") ||
+    !hasFunctionProperty(readProperty(value, "keyProvider"), "getSubjectKeyBindings")
   ) {
     throw new MajikLicenseConfigurationError(
       "CLI recipient resolver must return a recipient facade and local key provider",
