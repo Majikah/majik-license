@@ -397,7 +397,7 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
       ...pending.document,
       proofs: {
         ...pending.document.proofs,
-        signatureEnvelope: appended.toJSON() as unknown as MajikSignatureEnvelopeV2Data,
+        signatureEnvelope: toMajikSignatureEnvelopeV2Data(appended.toJSON()),
       },
     });
   }
@@ -533,7 +533,7 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
 
     const canonicalPayload = this.#canonicalizer.encode(payload);
     const issuerValid = await this.#signature.verify({
-      envelope: envelope.toJSON() as unknown as MajikSignatureEnvelopeV2Data,
+      envelope: toMajikSignatureEnvelopeV2Data(envelope.toJSON()),
       payload: canonicalPayload,
       domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
       requiredAlgorithms,
@@ -606,7 +606,7 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
         canonicalPayload,
       );
       const statementBytes = this.#cbor.encode(
-        statement as unknown as CborValue,
+        toCborValue(statement, "recipientAcceptanceStatement"),
         MJKLIC_V1_CBOR_OPTIONS,
       );
       const valid = await this.#signature.verify({
