@@ -68,6 +68,19 @@ describe("core utility primitives", () => {
     expect(() => stableStringify(cyclic)).toThrow(MajikLicenseInputError);
   });
 
+  it("rejects non-JSON values and unsafe object or array structures", () => {
+    const sparse = new Array(1);
+    const accessor = Object.defineProperty({}, "value", {
+      enumerable: true,
+      get: () => "side effect",
+    });
+    expect(() => stableStringify({ value: undefined })).toThrow(MajikLicenseInputError);
+    expect(() => stableStringify(sparse)).toThrow(MajikLicenseInputError);
+    expect(() => stableStringify(accessor)).toThrow(MajikLicenseInputError);
+    expect(() => stableStringify({ value: 1.5 })).toThrow(MajikLicenseInputError);
+    expect(() => stableStringify({ value: 1n })).toThrow(MajikLicenseInputError);
+  });
+
   it("serializes nested JSON objects with stable key ordering", () => {
     expect(stableStringify({ z: 1, a: { y: true, b: null } }))
       .toBe(stableStringify({ a: { b: null, y: true }, z: 1 }));

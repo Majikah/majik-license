@@ -1,7 +1,7 @@
 import type { LicenseLimits } from "../limits.js";
 import type { LicensePayloadV1 } from "../types/payload.js";
 import type { MjklicDocumentV1 } from "../types/document.js";
-import { validateLicensePayloadV1 } from "../validation/payload-validator.js";
+import { buildLicensePayloadV1 } from "./builders.js";
 import { validateLicenseDocumentV1 } from "../validation/document-validator.js";
 import { MajikLicense as MajikLicenseDocumentV1 } from "../model/majik-license.js";
 
@@ -10,7 +10,7 @@ export function parseLicensePayloadV1(
   input: unknown,
   limits: Partial<LicenseLimits> = {},
 ): LicensePayloadV1 {
-  return validateLicensePayloadV1(input, limits);
+  return buildLicensePayloadV1(input, limits);
 }
 
 /** Parse and normalize a V1 document. This performs structural validation only. */
