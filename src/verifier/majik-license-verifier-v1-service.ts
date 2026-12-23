@@ -50,6 +50,7 @@ import type {
   RecipientAcceptanceStatementV1,
 } from "../core/types/proofs.js";
 import type {
+  PublicKeyDescriptor,
   SignerDescriptor,
   SubjectKeyBinding,
 } from "../core/types/key.js";
@@ -65,6 +66,7 @@ import {
   assertCanonicalTimestamp,
   assertDenseArray,
   assertExactKeys,
+  assertString,
   assertNoUndefinedFields,
   cloneAndFreezeJsonObject,
   assertPlainRecord,
@@ -602,8 +604,8 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
         assertCanonicalTimestamp(device.revokedAt, "registeredDeviceKey.revokedAt");
         return { success: false, code: "DEVICE_KEY_REVOKED" };
       }
-      assertDenseArray<unknown>(device.requiredAlgorithms, "registeredDeviceKey.requiredAlgorithms", 32, 1);
-      assertDenseArray<unknown>(device.keys, "registeredDeviceKey.keys", 32, 1);
+      assertDenseArray<RegisteredDeviceKeyV1["requiredAlgorithms"][number]>(device.requiredAlgorithms, "registeredDeviceKey.requiredAlgorithms", 32, 1);
+      assertDenseArray<PublicKeyDescriptor>(device.keys, "registeredDeviceKey.keys", 32, 1);
       for (const [index, algorithm] of device.requiredAlgorithms.entries()) {
         assertString(algorithm, "registeredDeviceKey.requiredAlgorithms[" + index + "]", 128);
       }
