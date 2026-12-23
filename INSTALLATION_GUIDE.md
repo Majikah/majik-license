@@ -347,21 +347,330 @@ For `all` or `threshold`, the issuer must have a designated public key binding f
 
 An accepted document remains pending until the issuer collects the recipient response and finalizes it. See [issuance lifecycle](docs/ISSUANCE_LIFECYCLE.md) and [activation/key provisioning](docs/ACTIVATION_AND_KEY_PROVISIONING.md).
 
-## 9. Configure activation for product seats
 
-Set `activationPolicy: { mode: "required" }` when the license should not be usable until the end user activates it.
+### 8.1 What each acceptance mode means
 
-Activation is a separate signed artifact, not a change to the license file. A production activation service must:
+| Mode | Issuance result | What the issuer waits for | When it can finalize |
+|---|---|---|---|
+| `none` | `issuer.issue()` returns a finalized license | Nothing from the recipient | Immediately after issuer signing |
+| `all` | `issuer.issue()` returns a pending license | One valid acceptance from every subject in `subjects[]` | After every distinct subject has accepted |
+| `threshold` | `issuer.issue()` returns a pending license | The configured number of distinct subjects | As soon as the threshold is met |
 
-1. Authenticate the account and resolve the exact subject ID.
-2. Verify the license against independently configured issuer trust.
-3. Issue a short-lived activation challenge from a durable, shared state provider.
-4. Verify the recipient's proof and bind the resulting public key to the exact subject and license.
-5. Reserve or consume a seat atomically in the publisher's activation store.
-6. Return a signed activation receipt for that license, subject, and activation authority.
-7. Check the receipt on later license use and apply the publisher's current seat/revocation policy.
+For example, `{ mode: "threshold", threshold: 2 }` on a three-subject license means any two eligible subjects must accept. The issuer must still designate a valid acceptance key for **each** subject, even though only two signatures are required. A signer cannot accept on behalf of another subject.
 
-The SDK exposes activation receipt verification and host provider contracts, but it does not host a database, create publisher accounts, or operate a seat server. Do not use an in-memory map as production replay/seat storage when the application runs on multiple workers. Review [activation state and seats](docs/ACTIVATION_STATE_AND_SEATS.md) before enabling required activation.
+`none` means there is no recipient co-signature. It does not disable activation, validity, revocation, subject-session, device, or entitlement checks. Likewise, recipient acceptance does not activate a license.
+
+### 8.2 End-to-end `all` acceptance example
+
+The following shows the publisher-side sequence. `publisherEnrollmentFlow.enrollEveryBinding()` is application code built around the pre-issuance challenge flow in `6.1.1; it is not an SDK method. Each recipient application must authenticate its user and use that user's locally held key.
+
+```ts
+import {
+  MajikLicenseRecipient,
+  MajikLicenseRecipientV1Service,
+  MajikSignatureV2Adapter,
+} from "majik-license";
+
+const allDraft = sdk.createDraft({
+  licenseId: crypto.randomUUID(),
+  issuer: {
+    issuerId: "publisher.example",
+    keyId: "publisher-signing-key",
+    signerId: issuerKey.fingerprint,
+  },
+  audience: ["com.publisher.desktop"],
+  subjects: [
+    {
+      subjectId: "account-A",
+      identity: { type: "publisher-account", value: "account-A" },
+      acceptanceKeyBindingFingerprint: recipientBindingA.fingerprint,
+      keyBindings: [recipientBindingA],
+    },
+    {
+      subjectId: "account-B",
+      identity: { type: "publisher-account", value: "account-B" },
+      acceptanceKeyBindingFingerprint: recipientBindingB.fingerprint,
+      keyBindings: [recipientBindingB],
+    },
+  ],
+  entitlements: [
+    { name: "editor.pro", scope: { kind: "license" }, value: true },
+  ],
+  validity: {
+    issuedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+  },
+  acceptancePolicy: { mode: "all" },
+  activationPolicy: { mode: "required" },
+});
+
+// Host-owned orchestration: one successful enrollment proof for every
+// subject key binding included in the signed draft.
+const subjectEnrollmentProofs =
+  await publisherEnrollmentFlow.enrollEveryBinding(allDraft);
+
+// This returns an unfinalized pending license for "all".
+const pendingAll = await issuer.issue(allDraft, { subjectEnrollmentProofs });
+
+const recipientA = new MajikLicenseRecipient(
+  new MajikLicenseRecipientV1Service({
+    factory,
+    cbor,
+    signatureAdapter: new MajikSignatureV2Adapter({
+      signingKey: recipientKeyA,
+      cbor,
+    }),
+    issuerTrustProvider: publisherIssuerTrust,
+  }),
+);
+
+const recipientB = new MajikLicenseRecipient(
+  new MajikLicenseRecipientV1Service({
+    factory,
+    cbor,
+    signatureAdapter: new MajikSignatureV2Adapter({
+      signingKey: recipientKeyB,
+      cbor,
+    }),
+    issuerTrustProvider: publisherIssuerTrust,
+  }),
+);
+
+// In production, each call happens in the corresponding authenticated
+// recipient application. The key provider resolves that user's local key.
+const pendingBytes = pendingAll.toBytes();
+const [responseA, responseB] = await Promise.all([
+  recipientA.accept(factory.parse(pendingBytes, { format: "mjklic" }), {
+    subjectId: "account-A",
+    audience: "com.publisher.desktop",
+    keyProvider: recipientKeyProviderA,
+  }),
+  recipientB.accept(factory.parse(pendingBytes, { format: "mjklic" }), {
+    subjectId: "account-B",
+    audience: "com.publisher.desktop",
+    keyProvider: recipientKeyProviderB,
+  }),
+]);
+
+// Merge each independently produced recipient response into the issuer's
+// current pending document. Do not replace the current document with a
+// recipient-supplied response.
+let collected = pendingAll;
+collected = await issuer.collectAcceptance(collected, responseA);
+collected = await issuer.collectAcceptance(collected, responseB);
+
+const finalizedAll = await issuer.finalize(collected);
+const finalizedBytes = finalizedAll.toBytes();
+```
+
+`MajikLicenseRecipientV1Service` verifies the pending issuer signature and independent issuer trust before signing. It checks the exact audience, authenticated subject, issuer-designated key fingerprint, acceptance policy, and previous recipient records. The returned object is a **new pending license** containing that subject's acceptance record; the recipient does not finalize the document.
+
+`collectAcceptance()` verifies and merges exactly one new eligible acceptance response into the issuer's current pending document. It supports recipients signing the same original pending base in parallel. Persist the latest collected document and use an application-level idempotency key for retry-safe transport.
+
+### 8.3 `threshold` example
+
+For three eligible subjects where any two may accept, set:
+
+```ts
+acceptancePolicy: { mode: "threshold", threshold: 2 }
+```
+
+Issue the pending license and collect responses from two distinct subjects using the same sequence as `8.2. Once two different `subjectId` values have valid acceptance records, `issuer.finalize(collected)` may succeed; the third subject does not need to sign. A duplicate signature from one subject never counts as another acceptance. A threshold of less than 1, greater than the subject count, or a non-integer is invalid.
+
+### 8.4 Expected results and failure behavior
+
+| Operation / state | Result |
+|---|---|
+| Issue with `none` | Finalized `MajikLicense`; no recipient response is expected. |
+| Issue with `all` or `threshold` | Pending `MajikLicense`; `isFinalized === false`. |
+| Recipient `accept()` succeeds | New pending `MajikLicense` with that recipient's signed acceptance. |
+| Issuer `collectAcceptance()` succeeds | Updated pending document with one additional verified acceptance. |
+| `finalize()` while the policy is unmet | Rejects; an incomplete acceptance set is never finalized. |
+| `finalize()` after the policy is met | Finalized `MajikLicense` with a seal and issuer finalization attestation. |
+
+A pending document is never usable. Its detailed verification result reports `valid: false`, `finalized: false`, and `usable: false`, with `LICENSE_PENDING` under the `finalization-attestation` check. Once finalized, the verifier checks `recipient-acceptance` against the signed `none`, `all`, or `threshold` policy. Do not treat the existence of one recipient signature as satisfaction of the complete policy.
+
+The publisher should return the finalized `.mjklic` to the recipient after successful finalization. Only then should normal final-license verification and any required activation proceed.
+
+
+## 9. Configure and complete license activation
+
+Set `activationPolicy: { mode: "required" }` when a finalized license must be activated for a particular subject before it can be used. A required activation receipt is a separate signed artifact. It does **not** mutate, reopen, or get embedded into the finalized `.mjklic` file.
+
+### 9.1 Activation policy and ordering
+
+| Signed policy | What happens |
+|---|---|
+| `activationPolicy: { mode: "none" }` | No activation receipt is required. Do not pass an activation receipt to verification. |
+| `activationPolicy: { mode: "required" }` | Finalize first, then complete activation for the authenticated subject and exact finalized file, and pass the detached receipt to verification. |
+
+Acceptance and activation are independent gates. With acceptance `all` or `threshold`, collect the required signatures and finalize before activation. With acceptance `none`, the issuer may finalize immediately and the recipient can proceed directly to activation if activation is required.
+
+The production flow is:
+
+1. The recipient signs in to the publisher's application. The publisher resolves `subjectId` from that authenticated account and confirms the license includes the exact application audience.
+2. The host verifies the finalized license against independent issuer trust and computes the digest of the exact finalized `.mjklic` bytes.
+3. The host derives an `ActivationChallengeRequest` from the verified license and trusted account/device context. It must not accept issuer, subject, license digest, key fingerprint, or seat scope blindly from the client.
+4. `ActivationStateProvider.issueChallenge()` creates and persists an unpredictable, short-lived challenge and atomically reserves a seat when the configured seat policy requires one.
+5. The activation authority authenticates the recipient, checks the challenge context, and signs an `ActivationReceiptV1`. For activation-time first-key enrollment, it must also verify the transient recipient proof before signing.
+6. The host verifies the new receipt with `MajikLicenseActivationReceiptVerifierV1`. Receipt verification checks independent authority trust and exact license/issuer/subject/key bindings, then atomically consumes the challenge and commits the seat.
+7. The host returns the detached receipt to the authenticated recipient. The application stores it separately from the `.mjklic` file and supplies it to `verifyDetailed()` on later use.
+
+**There is no `license.activate()` convenience method or hosted activation endpoint in the SDK.** The publisher implements the authenticated activation API, challenge request construction, activation-authority signing, and persistent storage. The SDK supplies the typed request/result contracts, first-time enrollment proof helpers, receipt verifier, and final runtime gate.
+
+### 9.2 Configure receipt verification
+
+When your product issues `activationPolicy: { mode: "required" }` licenses, inject an activation receipt verifier into the V1 license verifier:
+
+```ts
+import {
+  MajikLicenseActivationReceiptVerifierV1,
+  MajikLicenseVerifier,
+  MajikLicenseVerifierV1Service,
+  MajikSignatureV2Adapter,
+} from "majik-license";
+
+// Both providers are host implementations backed by trusted configuration
+// and durable shared storage. The state provider is shared with the
+// activation service that issues challenges.
+const activationReceiptVerifier = new MajikLicenseActivationReceiptVerifierV1({
+  cbor,
+  signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+  authorityTrustProvider,
+  activationStateProvider,
+});
+
+const activationAwareVerifier = new MajikLicenseVerifier(
+  new MajikLicenseVerifierV1Service({
+    factory,
+    cbor,
+    signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+    issuerTrustProvider: publisherIssuerTrust,
+    activationReceiptVerifier,
+  }),
+);
+```
+
+`authorityTrustProvider.resolve(authorityId, keyId)` must return an independently trusted, active activation-authority key. Do not trust an authority key just because its identifier or public key appears in a receipt. The `activationStateProvider` must use the same durable state store for challenge issuance and receipt consumption across all service workers.
+
+### 9.3 Activation endpoint: host-owned orchestration
+
+The following is the structure of a publisher API handler. The helper names `buildActivationChallengeRequest()` and `activationAuthorityService.createReceipt()` are **your application's code**, not MajikLicense exports. They must derive the request from the exact finalized license bytes, current authenticated subject, verified key binding, and your server-side seat policy.
+
+```ts
+const preflight = await activationAwareVerifier.verifyDetailed(finalizedLicense, {
+  audience: "com.publisher.desktop",
+  subjectId: authenticatedSubjectId,
+});
+
+if (!preflight.valid || !preflight.finalized) {
+  throw new Error("The license is not a valid finalized grant.");
+}
+
+if (preflight.activationStatus === "not-required") {
+  // This grant does not need an activation receipt. Continue to evaluate
+  // any other policy gates; do not manufacture a receipt.
+  return { status: "not-required" as const };
+}
+
+const challengeRequest = await buildActivationChallengeRequest({
+  license: finalizedLicense,
+  finalizedLicenseBytes: finalizedLicense.toBytes(),
+  authenticatedSubjectId,
+  trustedDeviceContext,
+  activationAuthority: {
+    authorityId: "publisher-activation",
+    keyId: "activation-signing-key",
+  },
+});
+
+const challengeResult =
+  await activationStateProvider.issueChallenge(challengeRequest);
+
+if (challengeResult.status === "seat-limit-exceeded") {
+  return { status: "seat-limit-exceeded" as const };
+}
+if (challengeResult.status !== "issued") {
+  throw new Error("The activation challenge could not be issued.");
+}
+
+// This is publisher-owned code. In first-time enrollment mode it must
+// verify the recipient's transient proof before signing the receipt.
+const receipt = await activationAuthorityService.createReceipt({
+  license: finalizedLicense,
+  finalizedLicenseBytes: finalizedLicense.toBytes(),
+  authenticatedSubjectId,
+  challenge: challengeResult.challenge,
+  recipientProof: activationRecipientProof,
+});
+
+const activated = await activationAwareVerifier.verifyDetailed(finalizedLicense, {
+  audience: "com.publisher.desktop",
+  subjectId: authenticatedSubjectId,
+  activationReceipt: receipt,
+});
+
+if (!activated.valid || !activated.finalized || !activated.usable ||
+    activated.activationStatus !== "activated") {
+  throw new Error("The activation receipt was not accepted.");
+}
+
+// Store/deliver this receipt separately from finalizedLicense.toBytes().
+return { status: "activated" as const, receipt };
+```
+
+The activation verifier calls `ActivationStateProvider.consumeChallenge()` after verifying the receipt. That operation must atomically compare all persisted bindings, enforce activation-ID uniqueness and seat limits, consume the challenge, and commit the seat. The exact same still-active activation tuple may return `already-active` for safe retries; a changed tuple must fail as replay or conflict.
+
+### 9.4 Pre-enrolled keys and activation-time first-key enrollment
+
+There are two recipient-key cases:
+
+- **Pre-enrolled key:** the selected subject already has an issuer-signed `keyBindings` entry. The receipt must repeat that exact public binding and fingerprint. The activation host authenticates the subject and may only activate against that issuer-authorized binding.
+- **First-time key:** the selected subject has no key bindings in the issuer-signed license. The activation host authenticates the subject, obtains the complete public key binding, issues a first-time challenge containing a 32-byte nonce and the candidate key-set context, and verifies a transient proof of possession before signing the receipt. First-time activation is permitted only when `acceptancePolicy` is `none` and `subjectProofPolicy` is omitted or `none`. A missing or mismatched existing issuer-signed binding never falls back to first-time enrollment.
+
+The SDK exports `createActivationRecipientKeyProofV1()`, `verifyActivationRecipientKeyProofV1()`, and `computeActivationRecipientKeyBindingDigestV1()` for the first-time proof path. The transient proof is not placed in the final receipt. First-time challenges are limited to 300 seconds and must expire no later than the license.
+
+### 9.5 Verification responses and what they mean
+
+Call `verifyDetailed()` with the finalized document and the separate receipt:
+
+```ts
+const result = await activationAwareVerifier.verifyDetailed(finalizedLicense, {
+  audience: "com.publisher.desktop",
+  subjectId: authenticatedSubjectId,
+  activationReceipt, // omit this property until activation has completed
+});
+```
+
+The following are the lifecycle fields. They assume the issuer signature, audience, subject, validity, revocation, device, and other required checks pass unless the row says otherwise.
+
+| Situation | `valid` | `finalized` | `activationStatus` | `usable` |
+|---|---:|---:|---|---:|
+| Activation mode `none`, no receipt supplied | `true` | `true` | `not-required` | `true` |
+| Activation mode `required`, receipt not yet supplied | `true` | `true` | `required` | `false` |
+| Required activation, supplied receipt is invalid or mismatched | `true` | `true` | `invalid` | `false` |
+| Required activation, receipt and state checks pass | `true` | `true` | `activated` | `true` |
+
+For a required license without a receipt, the result includes an activation issue with code `ACTIVATION_REQUIRED`. A malformed or mismatched receipt returns `activationStatus: "invalid"` and an activation issue. A license with activation mode `none` must not be given a receipt; doing so produces `UNEXPECTED_ACTIVATION_RECEIPT`.
+
+The separation is intentional: `valid` reports the finalized document's cryptographic, trust, and claim checks; `activationStatus` reports the separate activation gate; `usable` is the authorization decision after all applicable gates. Therefore `verify()` can be `true` while a required license is still not usable. Use `result.usable`, `MajikLicenseRuntime.hasEntitlement()`, `assertEntitlement()`, or `protect()` before granting a feature.
+
+### 9.6 Activation state outcomes
+
+Your `ActivationStateProvider` must handle these typed outcomes:
+
+| State result | Meaning / expected host behavior |
+|---|---|
+| `consumed` | New activation succeeded and the seat reservation was committed. |
+| `already-active` | Idempotent retry of the exact same still-active activation tuple; accept without allocating another seat. |
+| `challenge-not-found` / `challenge-expired` | Reject; ask the recipient to start a new activation attempt. |
+| `challenge-binding-mismatch` | Reject and investigate the mismatched license, subject, key, authority, device, or scope. |
+| `replay-detected` / `activation-id-conflict` | Reject; treat as replay or conflicting activation. |
+| `seat-limit-exceeded` | Do not issue/consume an activation; report that no seat is available. |
+| `seat-reservation-invalid` | Reject and reconcile the reservation in the activation store. |
+
+Production state must use a durable, shared database with atomic transactions or equivalent uniqueness guarantees. An in-memory map or process-local mutex is suitable for tests only. Offline signatures alone cannot guarantee current global seat counts, replay resistance, or revocation freshness.
+
 
 ## 10. Full product examples
 
