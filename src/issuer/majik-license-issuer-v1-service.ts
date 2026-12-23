@@ -615,7 +615,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         "Every subject key binding requires a verified enrollment proof before issuance",
       );
     }
-    assertDenseArray<SubjectEnrollmentProofInputV1>(suppliedProofs, "subjectEnrollmentProofs", 256, expected.length);
+    assertDenseArray<SubjectEnrollmentProofInputV1>(suppliedProofs, "subjectEnrollmentProofs", 256, 0);
     if (suppliedProofs.length !== expected.length) {
       throw new MajikLicensePolicyError(
         "Exactly one subject enrollment proof is required for every subject key binding",
