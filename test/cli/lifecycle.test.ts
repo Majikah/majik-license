@@ -11,6 +11,7 @@ import type { MajikLicense } from "../../src/core/model/majik-license.js";
 import type { MajikLicenseIssuer } from "../../src/issuer/majik-license-issuer.js";
 import type { MajikLicenseRecipient } from "../../src/recipient/majik-license-recipient.js";
 import type { MajikKeyProvider } from "../../src/adapters/majik-key/types.js";
+import type { CliRecipientContext } from "../../src/cli-core/lifecycle.js";
 
 describe("Phase 3 lifecycle CLI handlers", () => {
   afterEach(() => {
@@ -165,7 +166,7 @@ describe("Phase 3 lifecycle CLI handlers", () => {
       const incompleteRecipient = {
         recipient: {},
         keyProvider: {},
-      } as unknown as Awaited<ReturnType<NonNullable<Parameters<typeof createLifecycleCliHandlers>[0]["resolveRecipient"]>>>;
+      } as unknown as CliRecipientContext;
       const recipientHandlers = createLifecycleCliHandlers({
         factory,
         resolveIssuer: vi.fn(async () => {
