@@ -5,6 +5,7 @@ import type { MajikKeyProvider } from "../adapters/majik-key/types.js";
 import { MajikLicenseRuntime } from "../runtime/majik-license-runtime.js";
 import type { MajikLicenseVerifier } from "../verifier/majik-license-verifier.js";
 import type { VerificationOptions } from "../core/types/options.js";
+import type { ActivationReceiptV1 } from "../core/types/activation.js";
 import { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import type { MajikLicense } from "../core/model/majik-license.js";
 import type { MajikLicenseIssuer } from "../issuer/majik-license-issuer.js";
