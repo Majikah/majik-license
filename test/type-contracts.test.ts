@@ -105,7 +105,7 @@ describe("public API type contracts", () => {
     expectTypeOf<ActivationReceiptV1["statement"]["recipientKeyBinding"]>()
       .toEqualTypeOf<SubjectKeyBinding>();
     expectTypeOf<ActivationReceiptVerificationContext["expectedSubjectKeyBinding"]>()
-      .toEqualTypeOf<SubjectKeyBinding>();
+      .toEqualTypeOf<SubjectKeyBinding | undefined>();
     expectTypeOf<ReturnType<ActivationReceiptVerifier["verify"]>>()
       .toMatchTypeOf<Promise<unknown>>();
     expectTypeOf<Awaited<ReturnType<ActivationReceiptVerifier["verify"]>>>()

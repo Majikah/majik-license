@@ -343,6 +343,7 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
     const [otherBinding] = await otherKeyProvider.getSubjectKeyBindings("subject-001");
     await expect(createVerifier(provider.resolve).verify(receipt, {
       ...context,
+      recipientKeyEnrollment: "pre-enrolled",
       recipientKeyFingerprint: otherBinding!.fingerprint,
       expectedSubjectKeyBinding: otherBinding!,
     })).resolves.toMatchObject({ valid: false, reasonCode: "ACTIVATION_RECEIPT_CONTEXT_MISMATCH" });
