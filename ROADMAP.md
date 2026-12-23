@@ -181,7 +181,7 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 
 ## Phase 5 — Device binding and app integration
 
-**Current boundary:** subject session proof-of-possession is implemented in Phase 4. Phase 5 remains focused on the separate device-key proof, platform storage, attestation, and publisher application integration work.
+**Current boundary:** subject session proof-of-possession is implemented in Phase 4. The [V1 device-proof design](docs/superpowers/specs/2026-12-23-device-proof-v1-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-device-proof-v1.md) are proposed for review. Phase 5 remains focused on the separate registered device-key proof, trusted device registry, platform storage, attestation, and publisher application integration; no device-proof implementation is claimed.
 
 **Goal:** support optional device possession checks and practical publisher integration.
 
@@ -189,9 +189,9 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 - [ ] Add platform secure-storage integration examples/adapters where supportable.
 - [ ] Define attestation adapter semantics and trust requirements.
 - [ ] Decide whether any publisher requires an optional Majik Envelope challenge for ML-KEM/X25519 decryption-key possession; this is not a default V1 dependency.
-- [ ] Implement `MajikLicenseRuntime.create()`.
-- [ ] Expose `verify()`, `verifyDetailed()`, and `verifyOrThrow()` through the runtime, delegating to `MajikLicenseVerifier`.
-- [ ] Implement typed entitlement checks and `protect()` wrapper.
+- [x] Implement `MajikLicenseRuntime.create()`.
+- [x] Expose `verify()`, `verifyDetailed()`, and `verifyOrThrow()` through the runtime, delegating to `MajikLicenseVerifier`.
+- [x] Implement typed entitlement checks and `protect()` wrapper; runtime checks reverify through the verifier and remain defense in depth.
 - [ ] Document wrapper limitations and backend enforcement requirements.
 - [ ] Test device re-registration, cloned metadata, replay, and stale challenges.
 - [ ] Integrate the activation receipt flow in publisher applications without moving mnemonic delivery into the core SDK.
