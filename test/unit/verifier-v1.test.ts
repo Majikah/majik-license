@@ -405,6 +405,29 @@ describe("MajikLicenseVerifierV1Service", () => {
     });
   });
 
+  it("keeps verifier and authorization results unchanged when display metadata is edited or removed", async () => {
+    const license = await issue("license-metadata-verification");
+    const verifier = createVerifier();
+    const options = {
+      audience: AUDIENCE,
+      subjectId: "subject-001",
+      now: new Date().toISOString(),
+    };
+    const original = await verifier.verifyDetailed(license, options);
+    const edited = await verifier.verifyDetailed(license.withMetadata({
+      software: { name: "Untrusted software label" },
+      issuer: { name: "Impersonated publisher label" },
+      application: { name: "Untrusted application label" },
+      "com.example.authorization": "administrator",
+    }), options);
+    const removed = await verifier.verifyDetailed(license.withMetadata(undefined), options);
+
+    expect(original.valid).toBe(true);
+    expect(original.usable).toBe(true);
+    expect(edited).toEqual(original);
+    expect(removed).toEqual(original);
+  });
+
   it("rejects changes to each major issuer-signed payload claim", async () => {
     const { provider } = trustProvider();
     const mutations: Array<{
