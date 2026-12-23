@@ -34,13 +34,15 @@ Normative derivation constants and compatibility vectors remain owned by the [Ma
 
 ## 3. V1 recovery-profile identifier
 
-The initial recovery profile identifier is:
+This design proposes the following V1 recovery profile identifier for review:
 
 ~~~text
 urn:majikah:majik-key:recovery:1
 ~~~
 
 This identifier is an immutable semantic version, not a package version, a mnemonic, an account fingerprint, a license ID, an encryption KDF version, or a single key algorithm.
+
+**Ownership boundary:** Majik Key is the authoritative owner of recovery-profile registration, support declarations, BIP-39 handling, and key-derivation semantics. The identifier proposed here MUST be registered and exported by a conforming Majik Key release (or its explicitly designated recovery-profile module) before the MajikLicense provider implementation claims production support. MajikLicense may define the transport-facing TypeScript descriptor and validate that it matches the provider's declared profile, but MUST NOT independently reimplement or silently certify Majik Key derivation. If the Majik Key maintainers choose a different canonical identifier or descriptor API, this design and the implementation plan must be reconciled before implementation; the identifier must not be treated as already published merely because it appears in the MajikLicense documentation.
 
 For V1, the identifier means:
 
