@@ -40,7 +40,7 @@ export function toV1CborValue(input: unknown, field = "value"): CborValue {
   if (prototype !== Object.prototype && prototype !== null) {
     throw new MajikLicenseInputError(`${field} must be a plain object`);
   }
-  const result: Record<string, CborValue> = Object.create(null);
+  const result: Record<string, CborValue> = {};
   for (const key of Reflect.ownKeys(input)) {
     if (typeof key !== "string") {
       throw new MajikLicenseInputError(`${field} must not contain symbol keys`);
