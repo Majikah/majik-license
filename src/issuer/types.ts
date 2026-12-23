@@ -5,7 +5,7 @@ import type { KeyFingerprint, SubjectId } from "../core/types/common.js";
 import type { SubjectEnrollmentChallengeV1 } from "../core/types/subject-enrollment.js";
 import type { GeneratedRecipientKeyIssueResult, RecipientKeyProvisioningProvider } from "../provisioning/types.js";
 
-export interface CreateSubjectEnrollmentChallengeOptions extends IssueOptions {
+export interface CreateSubjectEnrollmentChallengeOptions extends Omit<IssueOptions, "subjectEnrollmentProofs"> {
   /** Subject ID resolved by the publisher's authenticated account context. */
   readonly subjectId: SubjectId;
   readonly keyFingerprint: KeyFingerprint;
