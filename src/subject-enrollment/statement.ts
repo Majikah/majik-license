@@ -8,6 +8,7 @@ import type { DeterministicCborCodec } from "../core/cbor/types.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
 import { toCborValue } from "../core/cbor/value.js";
 import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
+import { MAX_SUBJECT_ENROLLMENT_CHALLENGE_AGE_SECONDS } from "../core/types/subject-enrollment.js";
 import type {
   SubjectEnrollmentChallengeV1,
   SubjectEnrollmentProofV1,
@@ -15,7 +16,7 @@ import type {
 } from "../core/types/subject-enrollment.js";
 import { toLicenseDigest } from "../core/utils/digests.js";
 import { buildSignerDescriptorFromBinding } from "../core/utils/signers.js";
-import { assertCanonicalTimestamp, cloneAndFreezeJsonObject } from "../core/validation/guards.js";
+import { assertCanonicalTimestamp, assertDenseArray, assertString, cloneAndFreezeJsonObject } from "../core/validation/guards.js";
 import { MJKLIC_V1_SUBJECT_ENROLLMENT_DOMAIN } from "../protocol/v1/canonical.js";
 import type { SubjectEnrollmentSigningProvider } from "./types.js";
 
@@ -40,20 +41,27 @@ export function buildSubjectEnrollmentStatementV1(
   if (!cbor || typeof cbor.encode !== "function") {
     throw new MajikLicenseConfigurationError("Subject enrollment requires a deterministic-CBOR codec");
   }
-  if (typeof subjectId !== "string" || subjectId.length === 0 ||
-      typeof keyFingerprint !== "string" || keyFingerprint.length === 0) {
-    throw new MajikLicenseInputError("Subject ID and key fingerprint are required for enrollment");
-  }
-  if (!challenge || typeof challenge.challengeId !== "string" ||
-      challenge.challengeId.length === 0 || challenge.challengeId.length > 256 ||
-      !(challenge.nonce instanceof Uint8Array) || challenge.nonce.byteLength !== 32) {
+  assertString(subjectId, "subjectEnrollment.subjectId", 256);
+  assertString(keyFingerprint, "subjectEnrollment.keyFingerprint", 256);
+  if (!challenge || typeof challenge !== "object") {
     throw new MajikLicenseInputError("Subject enrollment challenge is malformed");
   }
-  if (!Array.isArray(requiredAlgorithms) || requiredAlgorithms.length === 0 ||
-      requiredAlgorithms.length > 32 ||
-      requiredAlgorithms.some((value) => typeof value !== "string" || value.length === 0) ||
-      new Set(requiredAlgorithms).size !== requiredAlgorithms.length) {
-    throw new MajikLicenseInputError("Subject enrollment algorithm set must be non-empty and unique");
+  assertString(challenge.challengeId, "subjectEnrollmentChallenge.challengeId", 256);
+  if (!(challenge.nonce instanceof Uint8Array) || challenge.nonce.byteLength !== 32) {
+    throw new MajikLicenseInputError("Subject enrollment challenge must contain a 32-byte nonce");
+  }
+  assertDenseArray<unknown>(
+    requiredAlgorithms,
+    "subjectEnrollment.requiredAlgorithms",
+    32,
+    1,
+  );
+  for (let index = 0; index < requiredAlgorithms.length; index += 1) {
+    const algorithm = requiredAlgorithms[index];
+    assertString(algorithm, "subjectEnrollment.requiredAlgorithms[" + index + "]", 128);
+  }
+  if (new Set(requiredAlgorithms).size !== requiredAlgorithms.length) {
+    throw new MajikLicenseInputError("Subject enrollment algorithm set must be unique");
   }
   assertCanonicalTimestamp(challenge.issuedAt, "subjectEnrollmentChallenge.issuedAt");
   assertCanonicalTimestamp(challenge.expiresAt, "subjectEnrollmentChallenge.expiresAt");
