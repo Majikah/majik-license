@@ -1,14 +1,16 @@
-import type { DeviceProofRequest, DeviceProofProvider } from "../core/types/device.js";
+import type { DeviceProofRequest } from "../core/types/device.js";
 import type { JsonObject } from "../core/types/common.js";
 import type { AlgorithmId } from "../core/types/algorithm.js";
 import type { IsoDateTime } from "../core/types/common.js";
 
+/** @deprecated Use DeviceProofV1 with DeviceKeyRegistryProvider and DeviceProofStateProvider. */
 export interface DeviceProofVerificationRequest {
   readonly challenge: DeviceProofRequest;
   readonly proof: Uint8Array;
   readonly expectedFingerprint?: string;
 }
 
+/** @deprecated The registered-key verifier now verifies detached V2 records directly. */
 export interface DeviceProofVerifier {
   verify(request: DeviceProofVerificationRequest): Promise<boolean>;
 }
