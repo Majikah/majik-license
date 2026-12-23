@@ -37,9 +37,9 @@ function assertNormalizedJsonUnicode(value: JsonValue, field = "value"): void {
     value.forEach((item, index) => assertNormalizedJsonUnicode(item, `${field}[${index}]`));
     return;
   }
-  for (const [key, item] of Object.entries(value)) {
+  for (const key of Object.keys(value)) {
     assertWellFormedUnicode(key, `${field} key`);
-    assertNormalizedJsonUnicode(item, `${field}.${key}`);
+    assertNormalizedJsonUnicode(value[key], `${field}.${key}`);
   }
 }
 
