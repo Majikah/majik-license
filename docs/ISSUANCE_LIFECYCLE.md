@@ -350,9 +350,9 @@ const result = await issuer.issueWithGeneratedRecipientKey(draft, {
 });
 
 const licenseBytes = result.license.toBytes();
-let mnemonic: string;
+let recoveryMaterial: string;
 try {
-  mnemonic = result.recipientProvisioning.takeRecoveryMaterial();
+  recoveryMaterial = result.recipientProvisioning.takeRecoveryMaterial();
   await deliverThroughSeparateAuthenticatedChannel(recoveryMaterial);
 } finally {
   result.recipientProvisioning.dispose();
