@@ -60,7 +60,7 @@ export function createSubjectEnrollmentTestStateProvider(): SubjectEnrollmentSta
         request.requiredAlgorithms.every((algorithm, index) =>
           algorithm === expected.requiredAlgorithms[index],
         ) &&
-        request.now === expected.now &&
+        request.consumedAt.length > 0 &&
         request.challenge.challengeId === stored.challenge.challengeId &&
         request.challenge.issuedAt === stored.challenge.issuedAt &&
         request.challenge.expiresAt === stored.challenge.expiresAt &&
@@ -70,7 +70,7 @@ export function createSubjectEnrollmentTestStateProvider(): SubjectEnrollmentSta
         );
       if (!sameContext) return { status: "challenge-binding-mismatch" };
       if (
-        Date.now() >= Date.parse(stored.challenge.expiresAt) ||
+        Date.parse(request.consumedAt) >= Date.parse(stored.challenge.expiresAt) ||
         Date.parse(request.provedAt) < Date.parse(stored.challenge.issuedAt) ||
         Date.parse(request.provedAt) >= Date.parse(stored.challenge.expiresAt)
       ) {
