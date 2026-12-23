@@ -108,7 +108,10 @@ describe("validateLicenseDocumentV1", () => {
     expect(signatures).toEqual([{ details: { role: "issuer" } }]);
     expect(Object.isFrozen(validated)).toBe(true);
     expect(Object.isFrozen(signatures)).toBe(true);
-    expect(Object.isFrozen(signatures[0])).toBe(true);
+    if (!Array.isArray(signatures)) throw new Error("Expected normalized signature records to be an array");
+    const firstSignature: import("../../src/core/types/common.js").JsonValue | undefined = signatures[0];
+    if (firstSignature === undefined) throw new Error("Expected one normalized signature record");
+    expect(Object.isFrozen(firstSignature)).toBe(true);
   });
 
 });
