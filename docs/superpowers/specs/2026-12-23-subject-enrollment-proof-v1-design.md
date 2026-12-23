@@ -128,7 +128,7 @@ The SDK defines a `SubjectEnrollmentStateProvider` for issuance-time enrollment 
 - `issueChallenge(request)` persists a fresh, unique challenge with the exact issuer/license/subject/audience/key-set/algorithm bindings.
 - `consumeChallenge(request)` atomically matches the stored challenge and complete proof context, then consumes it after the detached signature has verified.
 
-The state request binds at least issuer ID/key ID, license ID, canonical audience set, subject ID, fingerprint, key-set digest, required algorithms, challenge ID, nonce, issue/expiry times, proof timestamp, and a digest of the complete detached signature record.
+The state request binds at least issuer ID/key ID, license ID, canonical audience set, subject ID, fingerprint, key-set digest, required algorithms, challenge ID, nonce, issue/expiry times, proof timestamp, the issuer-supplied `consumedAt` time, and a digest of the complete detached signature record. Production providers must compare freshness using their authoritative storage clock as well; `consumedAt` is an audit/context value, not a substitute for a database-time expiry check.
 
 The result is a discriminated union with `consumed`, `already-consumed`, `challenge-not-found`, `challenge-expired`, `challenge-binding-mismatch`, and `replay-detected` outcomes. An `already-consumed` outcome is acceptable only for the exact same proof digest and full context, while the challenge remains within its defined freshness/retention policy. A different proof, key set, license, or subject reusing a challenge is replay.
 
