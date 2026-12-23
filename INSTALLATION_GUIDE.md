@@ -396,7 +396,18 @@ const imageEditorLicense = await sdk.issueSingleUserLicense({
 });
 
 // In the image editor, gate the premium export action:
-const export4k = runtime.protect(
+import { MajikLicenseRuntime } from "majik-license";
+
+const imageRuntime = MajikLicenseRuntime.create({
+  license: imageEditorLicense,
+  verifier,
+  verification: {
+    audience: "com.publisher.image-studio",
+    subjectId: "customer-image-001",
+  },
+});
+
+const export4k = imageRuntime.protect(
   (projectId: string) => imageService.export4k(projectId),
   { name: "image.export.4k", subjectId: "customer-image-001" },
 );
@@ -432,7 +443,18 @@ const audioEditorLicense = await sdk.issueSingleUserLicense({
   activationPolicy: { mode: "none" },
 });
 
-const exportLossless = runtime.protect(
+import { MajikLicenseRuntime } from "majik-license";
+
+const audioRuntime = MajikLicenseRuntime.create({
+  license: audioEditorLicense,
+  verifier,
+  verification: {
+    audience: "com.publisher.audio-workbench",
+    subjectId: "customer-audio-001",
+  },
+});
+
+const exportLossless = audioRuntime.protect(
   (sessionId: string) => audioService.exportLossless(sessionId),
   { name: "audio.export.lossless", subjectId: "customer-audio-001" },
 );
@@ -468,7 +490,18 @@ const documentEditorLicense = await sdk.issueSingleUserLicense({
   activationPolicy: { mode: "none" },
 });
 
-const exportPdf = runtime.protect(
+import { MajikLicenseRuntime } from "majik-license";
+
+const documentRuntime = MajikLicenseRuntime.create({
+  license: documentEditorLicense,
+  verifier,
+  verification: {
+    audience: "com.publisher.document-office",
+    subjectId: "customer-docs-001",
+  },
+});
+
+const exportPdf = documentRuntime.protect(
   (documentId: string) => documentService.exportPdf(documentId),
   { name: "document.export.pdf", subjectId: "customer-docs-001" },
 );

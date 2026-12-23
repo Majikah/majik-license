@@ -1,6 +1,6 @@
 # MajikLicense Threat Model
 
-**Status:** Threat-model baseline updated through the repository-level Phase 6 engineering review. This is not an independent cryptographic audit or production-host penetration test; remaining risks and release gates are recorded in [Phase 6 Security Review](PHASE_6_SECURITY_REVIEW.md).
+**Status:** This document describes the SDK's implemented V1 controls and remaining host/deployment risks. It is not an independent cryptographic audit or a production-host penetration test; review the [security policy](../SECURITY.md) before deployment.
 
 ## 1. Assets
 
@@ -115,7 +115,7 @@ A finalized license must not be edited to implement a price change, entitlement 
 
 ### Subject/account key proof of possession
 
-The implemented V1 profile is specified in [the subject-key enrollment design](superpowers/specs/2026-12-23-subject-enrollment-proof-v1-design.md). It binds a one-time challenge to the configured issuer/key, license ID, authenticated subject, exact audience set, complete proposed public-key set and digest, fingerprint, and required algorithms. The proof uses a 32-byte nonce, a maximum five-minute lifetime, and the dedicated `MJKLIC:SUBJECT-ENROLLMENT:V1\0` domain; the issuer consumes state only after signature verification and generates enrollment provenance itself. The design applies to every embedded key binding, not only bindings under `subjectProofPolicy: enrollment`.
+The implemented V1 profile is specified in [the issuance lifecycle guide](ISSUANCE_LIFECYCLE.md). It binds a one-time challenge to the configured issuer/key, license ID, authenticated subject, exact audience set, complete proposed public-key set and digest, fingerprint, and required algorithms. The proof uses a 32-byte nonce, a maximum five-minute lifetime, and the dedicated `MJKLIC:SUBJECT-ENROLLMENT:V1\0` domain; the issuer consumes state only after signature verification and generates enrollment provenance itself. The design applies to every embedded key binding, not only bindings under `subjectProofPolicy: enrollment`.
 
 **Implementation status:** `MajikLicenseIssuerV1Service.issue()` now refuses to sign a new license containing any subject-key binding without a matching detached enrollment proof. It reconstructs the canonical statement from the immutable draft, verifies every issuer-selected algorithm component against the exact embedded public descriptors, consumes challenge state only after signature verification, and writes enrollment provenance itself. Challenge preparation is available through the issuer facade and returns challenge data only. The host still authenticates the account/subject and must provide durable, shared, concurrency-safe challenge state; an in-memory provider is test-only.
 
@@ -157,19 +157,3 @@ Publishers should:
 ## 10. Security review gates
 
 Before stable release, review canonicalization, parser behavior, signer-role policy, trust provisioning, key rotation, device proof, offline validity, revocation freshness, and app integration. Run adversarial tests and independent review of cryptographic integration. Repository tests are necessary but are not a substitute for a cryptographic audit or application penetration test.
-
-
-## 11. Phase 6 engineering review
-
-The Phase 6 review checks the implemented SDK controls against parser, cryptographic, trust, activation, provisioning, runtime, and offline threats. Evidence is mapped to concrete test suites and residual risks in [docs/PHASE_6_SECURITY_REVIEW.md](PHASE_6_SECURITY_REVIEW.md).
-
-The review preserves these distinctions:
-
-- Deterministic, seeded mutation/property tests are regression coverage, not a sustained coverage-guided fuzzing campaign.
-- A process-local activation test provider demonstrates SDK contract outcomes only. It does not prove production database transactionality, multi-worker seat reservation, or crash recovery.
-- SDK recovery-material serialization tests do not verify a publisher's actual mail, reveal-page, logging, analytics, CLI, support, or crash-report integrations.
-- The SDK verifies registered-device session proof and defines the registry/state-provider interfaces, but authenticated device enrollment/registration, production durable registry/replay storage, platform secure-storage adapters, and attestation verification remain host/platform responsibilities. Subject-session proof has the same production shared-state boundary.
-- The repository now publishes versioned RFC 8949 deterministic-CBOR and MJKLIC V1 purpose-domain byte vectors in `test/vectors/phase6-v1-conformance-vectors.json`; these low-level vectors do not replace full canonical-payload/signature vectors or validation against a second independent MJKLIC implementation.
-- Repository tests and source review do not replace independent cryptographic review or deployment penetration testing.
-
-These limitations are release gates, not assumptions that may be inferred away from a passing SDK test.

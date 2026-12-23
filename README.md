@@ -52,6 +52,7 @@ import {
   MajikLicenseIssuerV1Service,
   MajikSignatureV2Adapter,
 } from "majik-license";
+import { writeFile } from "node:fs/promises";
 import { loadPublisherMajikKey } from "./publisher-keys.js";
 
 const cbor = new CborXDeterministicCodec();

@@ -485,4 +485,4 @@ CLI security requirements:
 - CLI JSON output is machine-readable only; it must not imply validity, activation, or successful verification unless those operations actually completed.
 - CLI tests route commands through injected handlers without spawning subprocesses or requiring real signing credentials.
 
-See [docs/CLI.md](CLI.md) for usage examples and implementation status.
+See the root [CLI guide](../CLI_README.md) for commands, provider setup, and implementation boundaries.

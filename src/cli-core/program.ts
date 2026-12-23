@@ -43,7 +43,7 @@ Lifecycle commands:
   mjklic finalize ./collected.mjklic --issuer-key ./issuer.mjkkey --output ./final.mjklic
 
 .mjklic files use deterministic CBOR. JSON is a draft/inspection representation,
-not the normative binary license format. Phase 3 lifecycle handlers use the same SDK
+not the normative binary license format. Lifecycle commands use the same SDK
 issuer/recipient facades and require a configured provider module for local key and
 trust-store resolution. Passphrases and secret key bytes are never CLI arguments.
 `);
