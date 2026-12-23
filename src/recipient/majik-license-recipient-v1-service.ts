@@ -16,7 +16,7 @@ import type {
   MajikSignatureEnvelopeV2Data,
   RecipientAcceptanceStatementV1,
 } from "../core/types/proofs.js";
-import type { SignerDescriptor, SubjectKeyBinding } from "../core/types/key.js";
+import type { PublicKeyDescriptor, SignerDescriptor, SubjectKeyBinding } from "../core/types/key.js";
 import type { SubjectId } from "../core/types/common.js";
 import type { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import { assertCanonicalTimestamp, assertPlainRecord } from "../core/validation/guards.js";
@@ -269,7 +269,8 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
     if (!Array.isArray(localBindings)) {
       throw new MajikLicenseInputError("Local key provider must return an array of subject key bindings");
     }
-    const matchingBindings = localBindings.filter((binding) =>
+    const validatedLocalBindings: readonly SubjectKeyBinding[] = localBindings;
+    const matchingBindings = validatedLocalBindings.filter((binding) =>
       binding?.fingerprint === fingerprint,
     );
     if (matchingBindings.length !== 1) {
@@ -277,8 +278,14 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
         "The local key provider must resolve exactly one key matching the issuer-designated acceptance fingerprint",
       );
     }
+    const matchingBinding = matchingBindings[0];
+    if (!matchingBinding) {
+      throw new MajikLicenseAuthorizationError(
+        "The local key provider must resolve exactly one key matching the issuer-designated acceptance fingerprint",
+      );
+    }
     const localDescriptor = this.#signerDescriptorFromBinding(
-      matchingBindings[0]!,
+      matchingBinding,
       verified.algorithmIds,
     );
     if (!sameSignerSets(
@@ -678,16 +685,17 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
     if (!Array.isArray(trusted.keys)) {
       throw new MajikLicenseTrustError("Trusted issuer key must contain a public-key descriptor array");
     }
-    const keys = Array.from(trusted.keys);
-    const selected: Array<(typeof keys)[number]> = [];
+    const keys: readonly PublicKeyDescriptor[] = Array.from(trusted.keys);
+    const selected: PublicKeyDescriptor[] = [];
     for (const algorithmId of algorithmIds) {
       const matches = keys.filter((key) => key.algorithmId === algorithmId);
-      if (matches.length !== 1) {
+      const matchingKey = matches[0];
+      if (matches.length !== 1 || !matchingKey) {
         throw new MajikLicenseTrustError(
           "The trusted issuer descriptor must contain exactly one public key for algorithm " + algorithmId,
         );
       }
-      selected.push(matches[0]!);
+      selected.push(matchingKey);
     }
     if (selected.some((key) => key.keyId !== key.algorithmId || key.encoding !== "base64url")) {
       throw new MajikLicenseTrustError("Trusted issuer public-key descriptors are not canonical");
