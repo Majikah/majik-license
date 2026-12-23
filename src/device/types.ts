@@ -19,6 +19,7 @@ export interface DeviceProofVerifier {
 /** Local platform/key-handle capability for signing canonical device statements. */
 export interface DeviceProofSigningRequest {
   readonly payload: Uint8Array;
+  readonly domain: "MJKLIC:DEVICE-SESSION:V1\\0";
   readonly requiredAlgorithms: readonly AlgorithmId[];
   readonly timestamp: IsoDateTime;
   readonly validUntil: IsoDateTime;
