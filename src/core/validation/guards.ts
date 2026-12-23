@@ -1,5 +1,5 @@
 import { MajikLicenseInputError, MajikLicenseLimitError } from "../errors/index.js";
-import type { JsonValue } from "../types/common.js";
+import type { JsonObject, JsonValue } from "../types/common.js";
 
 export type DataRecord = Record<string, unknown>;
 
@@ -170,4 +170,19 @@ export function cloneAndFreezeJson(
   } finally {
     ancestors.delete(value);
   }
+}
+
+/** Clone an untrusted plain object into an immutable JSON object with no retained caller references. */
+export function cloneAndFreezeJsonObject(
+  value: unknown,
+  maximumDepth: number,
+  field = "value",
+  maximumStringBytes = 16 * 1024,
+): JsonObject {
+  assertPlainRecord(value, field);
+  const cloned = cloneAndFreezeJson(value, maximumDepth, field, new WeakSet<object>(), 0, maximumStringBytes);
+  if (cloned === null || typeof cloned !== "object" || Array.isArray(cloned)) {
+    throw new MajikLicenseInputError(`${field} must be a JSON object`, { context: { field } });
+  }
+  return cloned;
 }
