@@ -1530,7 +1530,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     ) {
       return "DEVICE_CHALLENGE_INVALID";
     }
-    let signatureRecord;
+    let signatureRecord: ReturnType<typeof cloneAndFreezeJsonObject>;
     try {
       signatureRecord = cloneAndFreezeJsonObject(
         proof.signature,
