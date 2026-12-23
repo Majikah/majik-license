@@ -426,7 +426,13 @@ describe("MajikLicenseIssuerV1Service", () => {
       takeMnemonic: () => "one-time test recovery phrase",
       dispose: () => { disposed = true; },
     };
-    const draft = MajikLicenseFactory.createDraft(makeDraftPayload("none"));
+    const metadata = {
+      software: { name: "Majik Suite" },
+      issuer: { name: "Publisher Display Name" },
+      application: { name: "Desktop App" },
+      "com.example.channel": "stable",
+    };
+    const draft = MajikLicenseFactory.createDraft(makeDraftPayload("none")).withMetadata(metadata);
     const result = await issuer.issueWithGeneratedRecipientKey(draft, {
       subjectId: "subject-001",
       recipientKeyProvisioner: {
@@ -439,6 +445,7 @@ describe("MajikLicenseIssuerV1Service", () => {
     });
 
     expect(result.license.isFinalized).toBe(true);
+    expect(result.license.metadata).toEqual(metadata);
     expect(result.publicKeyBinding).toMatchObject({
       fingerprint: binding!.fingerprint,
       keys: binding!.keys,
