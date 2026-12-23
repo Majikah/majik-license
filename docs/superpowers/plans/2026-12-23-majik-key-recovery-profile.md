@@ -26,11 +26,12 @@ The public API change is limited to the dedicated sensitive provisioning path. T
 
 ## Phase C — Majik Key integration
 
-1. Add a concrete/reference provider example that calls Majik Key's supported mnemonic generation, validation, and account creation APIs.
-2. Use the selected local-at-rest passphrase only for encrypting the generated account; never return or persist it through MajikLicense.
-3. Capture the BIP-39 language, entropy size, profile ID, account fingerprint, and exact required public signing descriptors.
-4. Keep the live account handle scoped to enrollment proof creation. Lock it and release secret buffers as early as the supported Majik Key lifecycle permits.
-5. Keep mnemonic material in the one-time recovery handle only; do not build generic JSON, debugging, or logging paths around it.
+1. Confirm the canonical recovery-profile identifier and descriptor with the Majik Key API/repository. If the profile is not yet exported and documented there, add or coordinate the required Majik Key design/implementation PR before claiming production support in MajikLicense.
+2. Add a concrete/reference provider example that calls Majik Key's supported mnemonic generation, validation, and account creation APIs; do not duplicate its BIP-39 or per-key derivation logic.
+3. Use the selected local-at-rest passphrase only for encrypting the generated account; never return or persist it through MajikLicense.
+4. Capture the BIP-39 language, entropy size, profile ID, account fingerprint, and exact required public signing descriptors.
+5. Keep the live account handle scoped to enrollment proof creation. Lock it and release secret buffers as early as the supported Majik Key lifecycle permits.
+6. Keep mnemonic material in the one-time recovery handle only; do not build generic JSON, debugging, or logging paths around it.
 
 ## Phase D — Recovery and lifecycle tests
 
