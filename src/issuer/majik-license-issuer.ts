@@ -13,7 +13,7 @@ function equalJson(left: unknown, right: unknown): boolean {
   }
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
-    return left.every((value, index) => equalJson(value, right[index]));
+    return left.every((value: unknown, index: number) => equalJson(value, right[index]));
   }
   const leftRecord = left as Record<string, unknown>;
   const rightRecord = right as Record<string, unknown>;
@@ -144,7 +144,10 @@ export class MajikLicenseIssuer {
           "Recovery material must be exposed through takeMnemonic(), not enumerable secret properties",
         );
       }
-      const draftSubject = draft.payload.subjects[0]!;
+      const draftSubject = draft.payload.subjects[0];
+      if (!draftSubject) {
+        throw new MajikLicensePolicyError("Generated-recipient-key issuance requires exactly one draft subject");
+      }
       if (draftSubject.keyBindings?.some((binding) => binding.fingerprint === material.keyFingerprint)) {
         throw new MajikLicensePolicyError(
           "Generated recipient key fingerprint must be new and cannot replace a draft key binding",
