@@ -5,7 +5,9 @@ export function encodeBase64(bytes: Uint8Array): string {
   if (!(bytes instanceof Uint8Array)) {
     throw new MajikLicenseInputError("Base64 encoding input must be Uint8Array");
   }
-  return encodeBase64(bytes);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
 }
 
 /** Encode bytes as canonical unpadded Base64url. */
@@ -42,8 +44,5 @@ export function decodeBase64Url(value: unknown, field = "value"): Uint8Array {
 
 /** Decode canonical Base64url into standard padded Base64. */
 export function decodeBase64UrlToBase64(value: unknown, field = "value"): string {
-  const bytes = decodeBase64Url(value, field);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
+  return encodeBase64(decodeBase64Url(value, field));
 }
