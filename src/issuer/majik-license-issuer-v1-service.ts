@@ -1,4 +1,4 @@
-import { MajikKey, type KeyId } from "@majikah/majik-key";
+import { MajikKey } from "@majikah/majik-key";
 import {
   MajikHash,
   MajikSignatureEnvelopeV2,
@@ -11,7 +11,8 @@ import {
   MajikLicenseInputError,
   MajikLicensePolicyError,
 } from "../core/errors/index.js";
-import { MJKLIC_V1_CBOR_OPTIONS, type CborValue, type DeterministicCborCodec } from "../core/cbor/types.js";
+import { MJKLIC_V1_CBOR_OPTIONS, type DeterministicCborCodec } from "../core/cbor/types.js";
+import { toCborValue } from "../core/cbor/value.js";
 import { MajikLicense } from "../core/model/majik-license.js";
 import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import type { IssueOptions } from "../core/types/options.js";
@@ -31,6 +32,9 @@ import {
 } from "../protocol/v1/canonical.js";
 import { MajikSignatureV2CborWireCodec } from "../adapters/majik-signature/v2-cbor-wire-codec.js";
 import type { MajikSignatureAdapter } from "../adapters/majik-signature/types.js";
+import { toMajikKeyIds } from "../adapters/majik-signature/key-ids.js";
+import { toMajikSignatureEnvelopeV2Data } from "../adapters/majik-signature/sdk-data.js";
+import { assertPlainRecord } from "../core/validation/guards.js";
 import type {
   GeneratedRecipientKeyIssueResult,
   RecipientKeyProvisioningOutput,
@@ -89,7 +93,7 @@ function stableJson(value: unknown): string {
     return encoded === undefined ? "undefined" : encoded;
   }
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  const record = value as Record<string, unknown>;
+  const record = assertPlainRecord(value, "stable JSON value");
   return `{${Object.keys(record).sort().map((key) =>
     `${JSON.stringify(key)}:${stableJson(record[key])}`,
   ).join(",")}}`;
@@ -123,12 +127,23 @@ function sameSignerSets(
 }
 
 function toExpectedSigner(descriptor: SignerDescriptor): ExpectedSignerV2 {
+  const keyIds = toMajikKeyIds(
+    descriptor.keys.map((key) => key.algorithmId),
+    `signer ${descriptor.signerId} algorithms`,
+  );
+  const keys = descriptor.keys.map((key) => {
+    const id = keyIds.find((candidate) => candidate === key.algorithmId);
+    if (!id || key.keyId !== key.algorithmId || key.encoding !== "base64url") {
+      throw new MajikLicenseInputError(`Signer ${descriptor.signerId} has a non-canonical public-key descriptor`);
+    }
+    return Object.freeze({
+      id,
+      publicKey: base64UrlToBase64(key.publicKey, `signer ${descriptor.signerId} public key`),
+    });
+  });
   return Object.freeze({
     signerId: descriptor.signerId,
-    keys: Object.freeze(descriptor.keys.map((key) => Object.freeze({
-      id: key.algorithmId as KeyId,
-      publicKey: base64UrlToBase64(key.publicKey, `signer ${descriptor.signerId} public key`),
-    })).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    keys: Object.freeze(keys.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
   });
 }
 
@@ -365,7 +380,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       ...currentPending.document,
       proofs: {
         ...currentPending.document.proofs,
-        signatureEnvelope: mergedEnvelope.toJSON() as unknown as MajikSignatureEnvelopeV2Data,
+        signatureEnvelope: toMajikSignatureEnvelopeV2Data(mergedEnvelope.toJSON()),
       },
     });
   }
@@ -397,7 +412,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     if (algorithms.length === 0 || new Set(algorithms).size !== algorithms.length) {
       throw new MajikLicensePolicyError("Issuer signature algorithm selection must be non-empty and unique");
     }
-    if (!this.#key.hasKeys(algorithms as KeyId[])) {
+    if (!this.#key.hasKeys(toMajikKeyIds(algorithms))) {
       throw new MajikLicensePolicyError(
         "Issuer MajikKey is missing one or more selected signature keypairs",
         { context: { requiredAlgorithms: algorithms.join(",") } },
@@ -498,18 +513,19 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     key: MajikKey,
     algorithmIds: readonly string[],
   ): SignerDescriptor {
-    if (!key.hasKeys(algorithmIds as KeyId[])) {
+    const keyIds = toMajikKeyIds(algorithmIds);
+    if (!key.hasKeys(keyIds)) {
       throw new MajikLicensePolicyError(
         "MajikKey is missing one or more required signer keypairs",
       );
     }
     return Object.freeze({
       signerId: key.fingerprint,
-      keys: Object.freeze(algorithmIds.map((algorithmId) => Object.freeze({
-        keyId: algorithmId,
-        algorithmId,
+      keys: Object.freeze(keyIds.map((keyId) => Object.freeze({
+        keyId,
+        algorithmId: keyId,
         encoding: "base64url" as const,
-        publicKey: bytesToBase64Url(key.getPublicKey(algorithmId as KeyId)),
+        publicKey: bytesToBase64Url(key.getPublicKey(keyId)),
       }))),
     });
   }
@@ -604,7 +620,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     const canonicalPayload = this.#canonicalizer.encode(payload);
     const now = new Date().toISOString();
     const issuerValid = await this.#signature.verify({
-      envelope: envelope.toJSON() as unknown as MajikSignatureEnvelopeV2Data,
+      envelope: toMajikSignatureEnvelopeV2Data(envelope.toJSON()),
       payload: canonicalPayload,
       domain: MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
       requiredAlgorithms,
@@ -654,11 +670,11 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         canonicalPayload,
       );
       const statementBytes = this.#cbor.encode(
-        statement as unknown as CborValue,
+        toCborValue(statement, "recipientAcceptanceStatement"),
         MJKLIC_V1_CBOR_OPTIONS,
       );
       const valid = await this.#signature.verify({
-        envelope: envelope.toJSON() as unknown as MajikSignatureEnvelopeV2Data,
+        envelope: toMajikSignatureEnvelopeV2Data(envelope.toJSON()),
         payload: statementBytes,
         domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
         requiredAlgorithms,
@@ -737,7 +753,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     }
 
     const sealed = await this.#signature.seal(
-      envelope.toJSON() as unknown as MajikSignatureEnvelopeV2Data,
+      toMajikSignatureEnvelopeV2Data(envelope.toJSON()),
       this.#key.fingerprint,
     );
     const envelopeBytes = this.#cbor.encode(
