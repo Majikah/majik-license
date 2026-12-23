@@ -40,15 +40,6 @@ function requireCanonicalTimestamp(value: unknown, field: string): string {
   return value;
 }
 
-function assertNoUndefinedFields(record: Record<string, unknown>, field: string): void {
-  for (const key of Object.keys(record)) {
-    if (record[key] === undefined) {
-      throw new MajikLicenseInputError(`${field}.${key} must not be undefined`, {
-        context: { field: `${field}.${key}` },
-      });
-    }
-  }
-}
 
 function jsonObjectValue(
   value: unknown,

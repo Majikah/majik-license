@@ -118,8 +118,8 @@ function validateDigest(value: unknown, field: string): LicenseDigest {
   assertExactKeys(digest, ["algorithm", "value"], field);
   assertNoUndefinedFields(digest, field);
   return Object.freeze({
-    algorithm: requireStringdigest.algorithm, `${field}.algorithm`, 128),
-    value: requireStringdigest.value, `${field}.value`, 512),
+    algorithm: requireString(digest.algorithm, `${field}.algorithm`, 128),
+    value: requireString(digest.value, `${field}.value`, 512),
   });
 }
 
@@ -157,7 +157,7 @@ function validateFinalizationAttestation(
 
   assertDenseArray<unknown>(statementRecord.requiredAlgorithms, "finalization.statement.requiredAlgorithms", 64, 1);
   const requiredAlgorithms = statementRecord.requiredAlgorithms.map((algorithm, index) =>
-    requireStringalgorithm, `finalization.statement.requiredAlgorithms[${index}]`, 128),
+    requireString(algorithm, `finalization.statement.requiredAlgorithms[${index}]`, 128),
   );
   if (new Set(requiredAlgorithms).size !== requiredAlgorithms.length) {
     throw new MajikLicenseInputError("Finalization requiredAlgorithms must be unique");
@@ -167,15 +167,15 @@ function validateFinalizationAttestation(
     protocolVersion: 1,
     payloadSchemaVersion: 1,
     containerVersion: 1,
-    licenseId: requireStringstatementRecord.licenseId, "finalization.statement.licenseId", 256),
-    issuerId: requireStringstatementRecord.issuerId, "finalization.statement.issuerId", 256),
+    licenseId: requireString(statementRecord.licenseId, "finalization.statement.licenseId", 256),
+    issuerId: requireString(statementRecord.issuerId, "finalization.statement.issuerId", 256),
     payloadDigest: validateDigest(statementRecord.payloadDigest, "finalization.statement.payloadDigest"),
     sealedEnvelopeDigest: validateDigest(statementRecord.sealedEnvelopeDigest, "finalization.statement.sealedEnvelopeDigest"),
     sealHash: validateDigest(statementRecord.sealHash, "finalization.statement.sealHash"),
-    sealTimestamp: requireCanonicalTimestampstatementRecord.sealTimestamp, "finalization.statement.sealTimestamp"),
-    sealedBy: requireStringstatementRecord.sealedBy, "finalization.statement.sealedBy", 256),
+    sealTimestamp: requireCanonicalTimestamp(statementRecord.sealTimestamp, "finalization.statement.sealTimestamp"),
+    sealedBy: requireString(statementRecord.sealedBy, "finalization.statement.sealedBy", 256),
     requiredAlgorithms: Object.freeze(requiredAlgorithms),
-    finalizedAt: requireCanonicalTimestampstatementRecord.finalizedAt, "finalization.statement.finalizedAt"),
+    finalizedAt: requireCanonicalTimestamp(statementRecord.finalizedAt, "finalization.statement.finalizedAt"),
   });
 
   const issuerSignature = cloneAndFreezeJsonObject(
