@@ -23,6 +23,23 @@ import { MajikLicenseDraft } from "../../src/core/model/majik-license-draft.js";
 import { MajikLicenseInputError } from "../../src/core/errors/index.js";
 import { createFinalizedDocument, createLicenseCodecs, createPendingDocument } from "../fixtures/license.js";
 import type { SignerDescriptor } from "../../src/core/types/key.js";
+import { assertNoUndefinedFields, requireCanonicalTimestamp, requireString } from "../../src/core/validation/guards.js";
+
+describe("shared validation guards", () => {
+  it("validates and returns canonical string values", () => {
+    expect(requireString("issuer", "issuerId", 32)).toBe("issuer");
+    expect(requireCanonicalTimestamp("2026-01-01T00:00:00.000Z", "issuedAt"))
+      .toBe("2026-01-01T00:00:00.000Z");
+    expect(() => requireString("", "issuerId", 32)).toThrow(MajikLicenseInputError);
+    expect(() => requireCanonicalTimestamp("2026-01-01", "issuedAt"))
+      .toThrow(MajikLicenseInputError);
+  });
+
+  it("rejects explicit undefined record properties", () => {
+    expect(() => assertNoUndefinedFields({ optional: undefined }, "payload"))
+      .toThrow(MajikLicenseInputError);
+  });
+});
 
 describe("core utility primitives", () => {
   it("encodes and decodes canonical unpadded Base64url", () => {
@@ -43,6 +60,12 @@ describe("core utility primitives", () => {
     expect(equalStringSets(["a", "b", "a"], ["b", "a"])).toBe(true);
     expect(equalStringSets(["a", "b", "a"], ["b", "a"], { rejectDuplicates: true })).toBe(false);
     expect(equalStringSets(["a", "b"], ["a", "c"])).toBe(false);
+  });
+
+  it("rejects circular values during stable serialization", () => {
+    const cyclic: { self?: unknown } = {};
+    cyclic.self = cyclic;
+    expect(() => stableStringify(cyclic)).toThrow(MajikLicenseInputError);
   });
 
   it("serializes nested JSON objects with stable key ordering", () => {

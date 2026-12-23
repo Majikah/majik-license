@@ -10,6 +10,10 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-core-utils-dry-design.md`
 
+## Execution status
+
+Implementation and documentation changes are committed on `refactor/core-utils-dry`. The focused test file is present, but the RED/GREEN test cycles and the final npm commands have not been executed in this hosted session because this environment has no repository checkout and cannot resolve GitHub for a local clone. Do not treat these tests as passing until they are run from a local checkout. The plan below leaves those verification steps unchecked.
+
 ## Global Constraints
 
 - Preserve all existing public SDK entry points and method behavior.
