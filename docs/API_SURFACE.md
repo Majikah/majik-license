@@ -156,7 +156,7 @@ The SDK separates domain operations from concrete cryptographic and external ser
 | `StrictJsonCodec` | `serialization/json` | Secondary JSON decode/encode; duplicate-key rejection is required |
 | `MajikKeyProvider` | `adapters/majik-key` | Resolve public subject key bindings and sign through local key handles; never exports recovery secrets |
 | `MajikKeyProviderAdapter` | `adapters/majik-key` | Concrete local Majik Key implementation of the provider port |
-| `RecipientKeyProvisioningProvider` | `provisioning` | Explicit recipient key generation and one-time recovery-material handle; deliberately separate from `MajikKeyProvider` |
+| `RecipientKeyProvisioningProvider` | `provisioning` | Explicit recipient key generation, an enrollment signing capability bound to the same generated key handle, and a one-time recovery-material handle; deliberately separate from `MajikKeyProvider` |
 | `ActivationAuthorityTrustProvider` | `activation` | Resolve independently trusted activation-authority public keys and optional issuer scoping |
 | `ActivationReceiptVerifier` | `activation` | Verify detached receipt signature, authority trust, exact license/subject/key binding, validity, and state-provider consumption result |
 | `ActivationStateProvider` | `activation` | Issue bound one-time challenges, reserve seats, atomically consume challenges, enforce configured seat limits, and return idempotent/replay outcomes; production persistence is host supplied |
@@ -165,7 +165,7 @@ The SDK separates domain operations from concrete cryptographic and external ser
 | `MajikSignatureAdapter` | `adapters/majik-signature` | Resolve registered algorithms, sign/append/verify, seal, and sign finalization statements |
 | `MajikSignatureV2Adapter` | `adapters/majik-signature` | Concrete Majik Signature V2 implementation; verification-only instances need only trusted public descriptors and the CBOR codec |
 | `MajikLicenseIssuerPort` | `issuer` | Issue, provision recipient key for dedicated issuance, verify/merge recipient responses, and finalize |
-| `MajikLicenseIssuerV1Service` | `issuer` | Concrete V1 implementation for issuer-side issuance, acceptance collection, and finalization; no recipient-side key secrets leave local providers |
+| `MajikLicenseIssuerV1Service` | `issuer` | Concrete V1 implementation for issuer-side issuance, including mandatory enrollment proof for every embedded subject binding, acceptance collection, and finalization; private key material remains within local signing providers |
 | `MajikLicenseRecipientPort` | `recipient` | Verify issuer authorization, audience, eligibility and existing acceptance proofs, then append acceptance locally |
 | `IssuerTrustProvider` | `core/types/issuer` | Resolve a trusted issuer key independently of an untrusted license document |
 | `MajikLicenseRecipientV1Service` | `recipient` | Concrete V1 implementation of the recipient acceptance port; application supplies the trust provider and recipient-bound signing adapter |
