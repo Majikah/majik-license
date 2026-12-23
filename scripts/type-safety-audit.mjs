@@ -200,12 +200,12 @@ if (config.error) {
     if (checkMode) {
       if (diagnostics.length > 0 || blockingFindings.length > 0) {
         process.stderr.write(
-          `Type-safety audit check failed: ${diagnostics.length} compiler diagnostic(s), ${blockingFindings.length} blocking finding(s).\\n`,
+          `Type-safety audit check failed: ${diagnostics.length} compiler diagnostic(s), ${blockingFindings.length} blocking finding(s).\n`,
         );
         process.exitCode = 1;
       } else {
         process.stdout.write(
-          "Type-safety audit check passed: no explicit/inferred any, double assertions, non-null assertions, or compiler diagnostics.\\n",
+          "Type-safety audit check passed: no explicit/inferred any, double assertions, non-null assertions, or compiler diagnostics.\n",
         );
       }
     }
