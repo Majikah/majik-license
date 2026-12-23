@@ -30,11 +30,15 @@ describe("Phase 3 lifecycle CLI handlers", () => {
 
       const issuer = {
         issue: vi.fn(async () => pending),
+        issueWithGeneratedRecipientKey: vi.fn(async () => {
+          throw new Error("Generated-key issuance is not exercised by this test");
+        }),
         collectAcceptance: vi.fn(async () => pending),
         finalize: vi.fn(async () => finalized),
       } as unknown as MajikLicenseIssuer;
       const keyProvider = {
         getSubjectKeyBindings: vi.fn(async () => []),
+        sign: vi.fn(async () => []),
       } as unknown as MajikKeyProvider;
       const recipient = {
         accept: vi.fn(async (license: MajikLicense) => license),
@@ -200,6 +204,7 @@ describe("Phase 3 lifecycle CLI handlers", () => {
       } as unknown as MajikLicenseRecipient;
       const keyProvider = {
         getSubjectKeyBindings: vi.fn(async () => []),
+        sign: vi.fn(async () => []),
       } as unknown as MajikKeyProvider;
       const handlers = createLifecycleCliHandlers({
         factory,
