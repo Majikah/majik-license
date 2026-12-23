@@ -422,7 +422,10 @@ describe("MajikLicenseIssuerV1Service", () => {
     let disposed = false;
     const recoveryMaterial = {
       keyFingerprint: binding!.fingerprint,
-      recoveryProfileId: "majik-key-v1",
+      recoveryProfileId: "test-provider:recovery:v1",
+      mnemonicLanguage: "en",
+      entropyBits: 128 as const,
+      wordCount: 12 as const,
       takeMnemonic: () => "one-time test recovery phrase",
       dispose: () => { disposed = true; },
     };
@@ -435,12 +438,24 @@ describe("MajikLicenseIssuerV1Service", () => {
     const draft = MajikLicenseFactory.createDraft(makeDraftPayload("none")).withMetadata(metadata);
     const result = await issuer.issueWithGeneratedRecipientKey(draft, {
       subjectId: "subject-001",
+      recoveryProfile: {
+        recoveryProfileId: "test-provider:recovery:v1",
+        mnemonicLanguage: "en",
+        entropyBits: 128,
+      },
       recipientKeyProvisioner: {
-        generateRecipientKey: async () => ({
+        generateRecipientKey: async (request) => {
+          expect(request.recoveryProfile).toEqual({
+            recoveryProfileId: "test-provider:recovery:v1",
+            mnemonicLanguage: "en",
+            entropyBits: 128,
+          });
+          return {
           publicKeyBinding: binding!,
           signingProvider: recipientCrypto,
           recoveryMaterial,
-        }),
+          };
+        },
       },
     });
 
@@ -455,6 +470,12 @@ describe("MajikLicenseIssuerV1Service", () => {
     expect(result.license.payload.subjects[0]?.keyBindings).toContainEqual(result.publicKeyBinding);
     expect(JSON.stringify(result.license.toJSON())).not.toMatch(/one-time test recovery phrase/i);
 
+    expect(result.recipientProvisioning).toMatchObject({
+      recoveryProfileId: "test-provider:recovery:v1",
+      mnemonicLanguage: "en",
+      entropyBits: 128,
+      wordCount: 12,
+    });
     expect(result.recipientProvisioning.takeMnemonic()).toBe("one-time test recovery phrase");
     expect(() => result.recipientProvisioning.takeMnemonic()).toThrow(/only once/i);
     result.recipientProvisioning.dispose();
