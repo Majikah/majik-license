@@ -451,9 +451,9 @@ describe("MajikLicenseIssuerV1Service", () => {
             entropyBits: 128,
           });
           return {
-          publicKeyBinding: binding!,
-          signingProvider: recipientCrypto,
-          recoveryMaterial,
+            publicKeyBinding: binding!,
+            signingProvider: recipientCrypto,
+            recoveryMaterial,
           };
         },
       },
@@ -510,6 +510,44 @@ describe("MajikLicenseIssuerV1Service", () => {
         }),
       },
     })).rejects.toThrow(/wordCount must be 12/i);
+
+    expect(disposed).toBe(true);
+  });
+
+  it("rejects a provider whose returned profile differs from the requested profile", async () => {
+    const keyProvider = new MajikKeyProviderAdapter({
+      resolveKey: () => recipientKey,
+    });
+    const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    let disposed = false;
+    const draft = MajikLicenseFactory.createDraft(makeDraftPayload("none"));
+
+    await expect(issuer.issueWithGeneratedRecipientKey(draft, {
+      subjectId: "subject-001",
+      recoveryProfile: {
+        recoveryProfileId: "test-provider:recovery:v1",
+        mnemonicLanguage: "en",
+        entropyBits: 128,
+      },
+      recipientKeyProvisioner: {
+        generateRecipientKey: async (request) => {
+          expect(request.recoveryProfile?.entropyBits).toBe(128);
+          return {
+            publicKeyBinding: binding!,
+            signingProvider: recipientCrypto,
+            recoveryMaterial: {
+              keyFingerprint: binding!.fingerprint,
+              recoveryProfileId: "test-provider:recovery:v1",
+              mnemonicLanguage: "en",
+              entropyBits: 256,
+              wordCount: 24,
+              takeMnemonic: () => "one-time test recovery phrase",
+              dispose: () => { disposed = true; },
+            },
+          };
+        },
+      },
+    })).rejects.toThrow(/does not match the requested profile/i);
 
     expect(disposed).toBe(true);
   });
