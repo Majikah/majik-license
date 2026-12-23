@@ -1,8 +1,6 @@
-import {
-  MajikLicenseInputError,
-  MajikLicenseParseError,
-} from "../../core/errors/index.js";
+import { MajikLicenseParseError } from "../../core/errors/index.js";
 import { assertPlainRecord } from "../../core/validation/guards.js";
+import { decodeBase64Url, encodeBase64Url } from "../../core/utils/encoding.js";
 import type { CborValue } from "../../core/cbor/types.js";
 import type { LicensePayloadV1 } from "../../core/types/payload.js";
 
@@ -15,35 +13,14 @@ export { toCborValue as toV1CborValue } from "../../core/cbor/value.js";
  * not recursively convert arbitrary metadata strings.
  */
 function base64UrlToBytes(value: unknown, field: string): Uint8Array {
-  if (typeof value !== "string" || value.length === 0 ||
-      !/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) {
-    throw new MajikLicenseInputError(`${field} must be canonical unpadded Base64url`);
-  }
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
-  let binary: string;
-  try {
-    binary = atob(padded);
-  } catch (error) {
-    throw new MajikLicenseInputError(`${field} is not valid Base64url`, { cause: error });
-  }
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  if (bytesToBase64Url(bytes) !== value) {
-    throw new MajikLicenseInputError(`${field} must use canonical unpadded Base64url`);
-  }
-  return bytes;
-}
-
-function bytesToBase64Url(value: Uint8Array): string {
-  let binary = "";
-  for (const byte of value) binary += String.fromCharCode(byte);
-  return btoa(binary).split("+").join("-").split("/").join("_").replace(/=+$/g, "");
+  return decodeBase64Url(value, field);
 }
 
 function base64UrlFromBytes(value: unknown, field: string): string {
   if (!(value instanceof Uint8Array)) {
     throw new MajikLicenseParseError(`${field} must be a CBOR byte string`);
   }
-  return bytesToBase64Url(value);
+  return encodeBase64Url(value);
 }
 
 /** Map the normalized V1 payload to its CBOR-native wire data model. */

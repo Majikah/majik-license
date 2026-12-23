@@ -20,6 +20,10 @@ import type { PublicKeyDescriptor, SignerDescriptor, SubjectKeyBinding } from ".
 import type { SubjectId } from "../core/types/common.js";
 import type { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import { assertCanonicalTimestamp, assertPlainRecord } from "../core/validation/guards.js";
+import { decodeBase64UrlToBase64 } from "../core/utils/encoding.js";
+import { equalStringSets } from "../core/utils/collections.js";
+import { equalSignerSets, toExpectedSignerDescriptor } from "../core/utils/signers.js";
+import { toLicenseDigest } from "../core/utils/digests.js";
 import {
   DeterministicCborV1PayloadCanonicalizer,
   MJKLIC_V1_ACCEPTANCE_DOMAIN,
@@ -30,112 +34,13 @@ import { toMajikKeyIds } from "../adapters/majik-signature/key-ids.js";
 import { toMajikSignatureEnvelopeV2Data } from "../adapters/majik-signature/sdk-data.js";
 import type { MajikLicenseRecipientPort, RecipientAcceptOptions } from "./types.js";
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  return bytesToBase64(bytes)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/g, "");
-}
-
-function base64UrlToBase64(value: unknown, field: string): string {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    !/^[A-Za-z0-9_-]+$/.test(value) ||
-    value.length % 4 === 1
-  ) {
-    throw new MajikLicenseInputError(field + " must be canonical unpadded Base64url");
-  }
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") +
-    "=".repeat((4 - (value.length % 4)) % 4);
-  let binary: string;
-  try {
-    binary = atob(padded);
-  } catch (error) {
-    throw new MajikLicenseInputError(field + " is not valid Base64url", { cause: error });
-  }
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  if (bytesToBase64Url(bytes) !== value) {
-    throw new MajikLicenseInputError(field + " must use canonical unpadded Base64url");
-  }
-  return bytesToBase64(bytes);
-}
-
-function stableJson(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    const encoded = JSON.stringify(value);
-    return encoded === undefined ? "undefined" : encoded;
-  }
-  if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
-  const record = assertPlainRecord(value, "stable JSON value");
-  return "{" + Object.keys(record).sort().map((key) =>
-    JSON.stringify(key) + ":" + stableJson(record[key]),
-  ).join(",") + "}";
-}
-
-function sortedUnique(values: readonly string[]): readonly string[] {
-  return Object.freeze([...new Set(values)].sort((left, right) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  ));
-}
-
-function sameStrings(left: readonly string[], right: readonly string[]): boolean {
-  const a = sortedUnique(left);
-  const b = sortedUnique(right);
-  return a.length === b.length && a.every((value, index) => value === b[index]);
-}
-
-function sameSignerSets(
-  left: readonly ExpectedSignerV2[],
-  right: readonly ExpectedSignerV2[],
-): boolean {
-  const normalize = (signers: readonly ExpectedSignerV2[]) => signers
-    .map((signer) => ({
-      signerId: signer.signerId,
-      keys: [...signer.keys]
-        .map((key) => ({ id: key.id, publicKey: key.publicKey }))
-        .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    }))
-    .sort((a, b) => a.signerId < b.signerId ? -1 : a.signerId > b.signerId ? 1 : 0);
-  return stableJson(normalize(left)) === stableJson(normalize(right));
-}
-
-function toExpectedSigner(descriptor: SignerDescriptor): ExpectedSignerV2 {
-  const keyIds = toMajikKeyIds(
-    descriptor.keys.map((key) => key.algorithmId),
-    `signer ${descriptor.signerId} algorithms`,
-  );
-  const keys = descriptor.keys.map((key) => {
-    const id = keyIds.find((candidate) => candidate === key.algorithmId);
-    if (!id || key.keyId !== key.algorithmId || key.encoding !== "base64url") {
-      throw new MajikLicenseInputError(
-        "Signer " + descriptor.signerId + " has a non-canonical public-key descriptor",
-      );
-    }
-    return Object.freeze({
-      id,
-      publicKey: base64UrlToBase64(key.publicKey, "signer " + descriptor.signerId + " public key"),
-    });
-  });
-  return Object.freeze({
-    signerId: descriptor.signerId,
-    keys: Object.freeze(keys.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-  });
-}
-
-function digestToLicenseValue(bytes: Uint8Array): { readonly algorithm: string; readonly value: string } {
-  const digest = MajikHash.digest(bytes).toJSON();
-  return Object.freeze({
-    algorithm: digest.alg.replace(/^hash:/, ""),
-    value: digest.hash,
-  });
-}
+const base64UrlToBase64 = decodeBase64UrlToBase64;
+const sameStrings = equalStringSets;
+const sameSignerSets = equalSignerSets;
+const toExpectedSigner = (descriptor: SignerDescriptor): ExpectedSignerV2 =>
+  toExpectedSignerDescriptor(descriptor, toMajikKeyIds);
+const digestToLicenseValue = (bytes: Uint8Array) =>
+  toLicenseDigest(MajikHash.digest(bytes).toJSON());
 
 export interface MajikLicenseRecipientV1ServiceOptions {
   readonly factory: MajikLicenseFactory;

@@ -100,6 +100,30 @@ export function assertDenseArray<T>(
   }
 }
 
+
+/** Validate and return a bounded string for use in normalized domain objects. */
+export function requireString(value: unknown, field: string, maximumLength: number): string {
+  assertString(value, field, maximumLength);
+  return value;
+}
+
+/** Validate and return a canonical UTC timestamp string. */
+export function requireCanonicalTimestamp(value: unknown, field: string): string {
+  assertCanonicalTimestamp(value, field);
+  return value;
+}
+
+/** Reject explicit undefined fields in a record before schema-specific parsing. */
+export function assertNoUndefinedFields(record: DataRecord, field: string): void {
+  for (const key of Object.keys(record)) {
+    if (record[key] === undefined) {
+      throw new MajikLicenseInputError(`${field}.${key} must not be undefined`, {
+        context: { field: `${field}.${key}` },
+      });
+    }
+  }
+}
+
 export function assertCanonicalTimestamp(value: unknown, field: string): asserts value is string {
   if (
     typeof value !== "string" ||
