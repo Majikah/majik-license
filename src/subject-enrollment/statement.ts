@@ -7,7 +7,7 @@ import {
 import type { DeterministicCborCodec } from "../core/cbor/types.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
 import { toCborValue } from "../core/cbor/value.js";
-import type { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
+import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import type {
   SubjectEnrollmentChallengeV1,
   SubjectEnrollmentProofV1,
@@ -34,7 +34,7 @@ export function buildSubjectEnrollmentStatementV1(
   options: BuildSubjectEnrollmentStatementV1Options,
 ): SubjectEnrollmentStatementV1 {
   const { draft, challenge, subjectId, keyFingerprint, requiredAlgorithms, provedAt, cbor } = options;
-  if (!(draft instanceof Object) || !draft.payload) {
+  if (!(draft instanceof MajikLicenseDraft)) {
     throw new MajikLicenseInputError("A validated MajikLicenseDraft is required for subject enrollment");
   }
   if (!cbor || typeof cbor.encode !== "function") {
