@@ -1,6 +1,6 @@
 # MajikLicense test scenario matrix
 
-This matrix separates focused unit tests, provider-contract/integration tests, and full lifecycle end-to-end tests. A scenario is marked covered only where a test exists; that label does not imply the test has passed in every environment. Test execution is tracked separately from coverage and recorded through manual maintainer runs.
+This matrix separates focused unit tests, provider-contract/integration tests, and full lifecycle end-to-end tests. A scenario is marked covered only where a test exists; that label does not imply the test has passed in every environment. The maintainer has manually validated the merged SDK implementation batches through PR #50 using the repository's test, typecheck, audit, and build commands. There is no CI workflow; rerun the full set on the release candidate. Host-owned production integration remains unclaimed.
 
 ## Scenario map
 
@@ -42,25 +42,37 @@ This matrix separates focused unit tests, provider-contract/integration tests, a
 
 | Scenario | Expected behavior | Primary test coverage | Validation status |
 |---|---|---|---|
-| Complete public-key set digest is order-independent | Reordering descriptors does not change the digest; any descriptor change does. | `test/unit/activation-enrollment.test.ts` | Added; manual execution pending |
-| Malformed recipient key set | Empty, duplicate-algorithm, or non-canonical descriptors are rejected. | `test/unit/activation-enrollment.test.ts` | Added; manual execution pending |
-| Keyless-subject first-time activation | A 32-byte challenge nonce and exact key-set context are used; the recipient proof verifies under the activation-enrollment domain before the authority signs the existing receipt. | `test/unit/verifier-activation.integration.test.ts` | Added; manual execution pending |
-| Proof challenge substitution | Changing the nonce in the transient proof causes authority-side verification to fail. | `test/unit/verifier-activation.integration.test.ts` | Added; manual execution pending |
-| Key-set substitution | Changing the candidate public descriptors while preserving its fingerprint fails state consumption against the persisted key-set digest. | `test/unit/verifier-activation.integration.test.ts` | Added; manual execution pending |
-| Existing issuer binding behavior | Existing subjects continue to require the exact issuer-signed binding; a mismatch does not fall back to first-time. | `test/unit/activation-receipt-verifier-v1.test.ts`, `test/unit/verifier-activation.integration.test.ts` | Existing coverage; execution pending |
+| Complete public-key set digest is order-independent | Reordering descriptors does not change the digest; any descriptor change does. | `test/unit/activation-enrollment.test.ts` | Implemented in PR #48; maintainer test execution completed before merge |
+| Malformed recipient key set | Empty, duplicate-algorithm, or non-canonical descriptors are rejected. | `test/unit/activation-enrollment.test.ts` | Implemented in PR #48; maintainer test execution completed before merge |
+| Keyless-subject first-time activation | A 32-byte challenge nonce and exact key-set context are used; the recipient proof verifies under the activation-enrollment domain before the authority signs the existing receipt. | `test/unit/verifier-activation.integration.test.ts` | Implemented in PR #48; maintainer test execution completed before merge |
+| Proof challenge substitution | Changing the nonce in the transient proof causes authority-side verification to fail. | `test/unit/verifier-activation.integration.test.ts` | Implemented in PR #48; maintainer test execution completed before merge |
+| Key-set substitution | Changing the candidate public descriptors while preserving its fingerprint fails state consumption against the persisted key-set digest. | `test/unit/verifier-activation.integration.test.ts` | Implemented in PR #48; maintainer test execution completed before merge |
+| Existing issuer binding behavior | Existing subjects continue to require the exact issuer-signed binding; a mismatch does not fall back to first-time. | `test/unit/activation-receipt-verifier-v1.test.ts`, `test/unit/verifier-activation.integration.test.ts` | Existing coverage; maintainer test execution completed on the merged implementation |
 
 ## Phase 3 subject-key enrollment coverage
 
-The SDK enrollment implementation now has real-key unit coverage. Maintainer execution remains pending; production identity-provider, database durability, and multi-worker concurrency scenarios remain host integration work.
+The SDK enrollment implementation has real-key unit coverage, and maintainer execution was completed for the merged SDK implementation. Production identity-provider, database durability, and multi-worker concurrency scenarios remain host integration work.
 
 | Scenario ID | Lifecycle area | Positive/negative scenarios | Primary test coverage | Checklist mapping |
 |---|---|---|---|---|
 | UNIT-11 | Subject-key enrollment statement and issuer gate | Full-algorithm proof; issuer/license/subject/audience/key-set binding; fresh 32-byte nonce; exact purpose-domain verification; missing provider/proof; wrong signer; partial hybrid proof; malformed nonce; forged provenance; exact-proof idempotency and changed-proof replay; multi-subject proof completeness; keyless issuance. | `test/unit/subject-enrollment.test.ts`; `test/helpers/subject-enrollment.ts` | Phase 3 SDK authenticated subject enrollment |
 | INT-13 | Publisher authenticated enrollment integration | Authenticate publisher account before challenge issuance; map identity to authoritative subject ID; persist challenges in durable shared storage; enforce atomic cross-worker consumption, rate limits, and account/session binding. | Planned — publisher identity and production state-provider integration are host-owned. | Phase 3 host enrollment integration |
 
+## Recovery-profile descriptor validation coverage
+
+| Scenario | Expected behavior | Primary test coverage | Validation status |
+|---|---|---|---|
+| Recovery-profile request shape | Accept a canonical opaque provider-declared ID and supported optional language/entropy parameters; reject unknown fields and malformed values. | `test/unit/provisioning-recovery-profile.test.ts` | Implemented in PR #50; merged |
+| Descriptor entropy and word count | Accept 128-bit/12-word and 256-bit/24-word pairs; reject inconsistent metadata. | `test/unit/provisioning-recovery-profile.test.ts`, `test/unit/issuer-lifecycle-v1.test.ts` | Implemented in PR #50; merged |
+| Requested-versus-returned profile match | Reject a provider descriptor that differs from the requested profile, language, or entropy. | `test/unit/provisioning-recovery-profile.test.ts`, `test/unit/issuer-lifecycle-v1.test.ts` | Implemented in PR #50; merged |
+| Recovery metadata remains outside license bytes | Ensure profile metadata and the one-time mnemonic are not serialized into the license document. | `test/unit/issuer-lifecycle-v1.test.ts`, `test/unit/document-serialization.test.ts` | Implemented in PR #50; merged |
+| Handle cleanup on invalid descriptor | Dispose the returned one-time recovery handle when descriptor validation fails. | `test/unit/issuer-lifecycle-v1.test.ts` | Implemented in PR #50; merged |
+
+**Conformance boundary:** PR #50 validates generic provider-declared metadata only. It does not register the proposed profile in Majik Key, prove 12-/24-word recovery round trips, or establish a concrete Majik Key provisioning provider.
+
 ## Phase 5 device-proof coverage
 
-The SDK unit-level proof/verifier and runtime-evidence scenarios below now have tests. Maintainer execution is still required; production-provider, platform, and end-to-end publisher scenarios remain planned.
+The SDK unit-level proof/verifier and runtime-evidence scenarios below have tests, with maintainer execution completed for the merged SDK implementation. Production-provider, platform, and end-to-end publisher scenarios remain planned.
 
 | Scenario ID | Lifecycle area | Positive/negative scenarios | Primary test coverage | Checklist mapping |
 |---|---|---|---|---|
