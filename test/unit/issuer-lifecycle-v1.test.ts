@@ -22,6 +22,10 @@ import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
 import type { SubjectKeyBinding } from "../../src/core/types/key.js";
 import type { JsonValue } from "../../src/core/types/common.js";
 import type { RecipientAcceptanceStatementV1 } from "../../src/core/types/proofs.js";
+import {
+  createSubjectEnrollmentTestStateProvider,
+  issueWithSubjectEnrollment,
+} from "../helpers/subject-enrollment.js";
 
 const PASSPHRASE = "majik-license-issuer-lifecycle-test";
 const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
@@ -113,8 +117,18 @@ async function createIssuerFacade(): Promise<MajikLicenseIssuer> {
     factory,
     cbor,
     signatureAdapter: issuerCrypto,
+    subjectEnrollmentStateProvider: createSubjectEnrollmentTestStateProvider(),
   });
   return new MajikLicenseIssuer(service);
+}
+
+async function issueEnrolled(draft: ReturnType<typeof MajikLicenseFactory.createDraft>) {
+  return issueWithSubjectEnrollment(issuer, draft, cbor, {
+    resolveSubjectKey: (subjectId, fingerprint) =>
+      subjectId === "subject-001" && fingerprint === recipientKey.fingerprint
+        ? recipientKey
+        : undefined,
+  });
 }
 
 type AcceptanceStatementOverrides = Partial<Pick<
@@ -210,7 +224,7 @@ describe("MajikLicenseIssuerV1Service", () => {
 
   it("issues and immediately finalizes an issuer-only license", async () => {
     const draft = MajikLicenseFactory.createDraft(makeDraftPayload("none"));
-    const license = await issuer.issue(draft);
+    const license = await issueEnrolled(draft);
 
     expect(license.isFinalized).toBe(true);
     const envelope = MajikSignatureEnvelopeV2.fromJSON(
@@ -254,7 +268,7 @@ describe("MajikLicenseIssuerV1Service", () => {
     expect(binding).toBeDefined();
 
     const draft = MajikLicenseFactory.createDraft(makeDraftPayload("all", binding));
-    const pending = await issuer.issue(draft);
+    const pending = await issueEnrolled(draft);
     expect(pending.isPending).toBe(true);
     expect(pending.document.proofs.finalizationAttestation).toBeUndefined();
 
@@ -381,14 +395,20 @@ describe("MajikLicenseIssuerV1Service", () => {
       recipientKeyProvisioner: {
         generateRecipientKey: async () => ({
           publicKeyBinding: binding!,
+          signingProvider: recipientCrypto,
           recoveryMaterial,
         }),
       },
     });
 
     expect(result.license.isFinalized).toBe(true);
-    expect(result.publicKeyBinding).toEqual(binding);
-    expect(result.license.payload.subjects[0]?.keyBindings).toContainEqual(binding);
+    expect(result.publicKeyBinding).toMatchObject({
+      fingerprint: binding!.fingerprint,
+      keys: binding!.keys,
+      enrollmentProofId: expect.any(String),
+      enrolledAt: expect.any(String),
+    });
+    expect(result.license.payload.subjects[0]?.keyBindings).toContainEqual(result.publicKeyBinding);
     expect(JSON.stringify(result.license.toJSON())).not.toMatch(/one-time test recovery phrase/i);
 
     expect(result.recipientProvisioning.takeMnemonic()).toBe("one-time test recovery phrase");
@@ -433,7 +453,7 @@ describe("MajikLicenseIssuerV1Service", () => {
     });
     const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
     if (!binding) throw new Error("Expected a subject-001 acceptance-key binding");
-    const pending = await issuer.issue(
+    const pending = await issueEnrolled(
       MajikLicenseFactory.createDraft(makeDraftPayload("all", binding)),
     );
     const originalPending = JSON.stringify(pending.toJSON());
