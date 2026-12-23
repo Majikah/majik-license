@@ -7,8 +7,10 @@ const steps = [
   ["Complete Vitest regression suite", ["test"]],
   ["Dedicated seeded parser mutation suite", ["run", "test:fuzz"]],
   ["V8 coverage report", ["run", "test:coverage"]],
+  ["Full dependency audit", ["audit", "--audit-level=high"]],
   ["Production dependency audit", ["audit", "--omit=dev", "--audit-level=high"]],
   ["Production TypeScript build", ["run", "build"]],
+  ["Packed package dry run", ["pack", "--dry-run"]],
   ["Packed package install/import/CLI smoke test", ["run", "package:smoke"]],
 ];
 
