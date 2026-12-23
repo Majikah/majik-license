@@ -33,6 +33,14 @@ This matrix separates focused unit tests, provider-contract/integration tests, a
 | INT-08 | V1 verifier tampering matrix | Reject major issuer-signed claim mutation including subject identity/proof policy, issuer identity/key substitution, trusted and recipient public-key substitution, raw signature corruption, acceptance-policy threshold substitution, stripped/duplicate/unexpected recipient records, and recomputed seals without a matching finalization attestation. | `test/unit/verifier-v1.test.ts` | Phase 4 verifier integrity; Phase 6 adversarial hardening |
 | CLI-01 | CLI lifecycle and filesystem | Issue/accept/collect/finalize handler delegation, no-overwrite behavior, inspect, verify, and entitlement gating. | `test/cli/lifecycle.test.ts`; `test/cli/verification.test.ts`; `test/cli/program.test.ts`; `test/cli/provider.test.ts` | Phase 3/4 CLI handlers |
 
+| CLI-02 | CLI trust-boundary validation | Reject non-function provider exports, incomplete issuer/recipient resolver facades, and malformed detached activation-receipt JSON before calling the verifier. | `test/cli/provider.test.ts`; `test/cli/lifecycle.test.ts`; `test/cli/verification.test.ts` | Phase 3/4 provider integration; Issue #20 CLI/filesystem coverage; Issue #23 public provider contracts |
+
+## Issue #20 coverage crosswalk
+
+The ten lifecycle areas in Issue #20 are represented by the scenario IDs above: draft/document validation (UNIT-01), issuance and acceptance (E2E-01/02/06 and INT-02/03), response collection (INT-03/06), finalization (INT-05/08), JSON/CBOR/container handling (UNIT-02/04/05/06), verification/validity/revocation (E2E-04/05/08 and UNIT-03/07, INT-04/05/08/10), activation state (INT-01), runtime and entitlement gates (E2E-03/07/08), and CLI/filesystem/provider boundaries (CLI-01/02).
+
+Coverage labels mean a corresponding test exists; they do not assert that it has passed in the maintainer's environment. No CI/GitHub Actions workflow is added: the type-safety workstream and current project validation process remain manual.
+
 ## Explicitly unclaimed coverage
 
 The SDK does not currently ship production implementations for the following host responsibilities, so a passing fake-provider test must not be represented as production-system validation:
