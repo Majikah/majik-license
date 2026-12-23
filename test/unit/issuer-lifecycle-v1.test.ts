@@ -482,6 +482,36 @@ describe("MajikLicenseIssuerV1Service", () => {
     expect(disposed).toBe(true);
   });
 
+  it("rejects inconsistent provider recovery metadata and disposes the one-time handle", async () => {
+    const keyProvider = new MajikKeyProviderAdapter({
+      resolveKey: () => recipientKey,
+    });
+    const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
+    let disposed = false;
+    const draft = MajikLicenseFactory.createDraft(makeDraftPayload("none"));
+
+    await expect(issuer.issueWithGeneratedRecipientKey(draft, {
+      subjectId: "subject-001",
+      recipientKeyProvisioner: {
+        generateRecipientKey: async () => ({
+          publicKeyBinding: binding!,
+          signingProvider: recipientCrypto,
+          recoveryMaterial: {
+            keyFingerprint: binding!.fingerprint,
+            recoveryProfileId: "test-provider:recovery:v1",
+            mnemonicLanguage: "en",
+            entropyBits: 128,
+            wordCount: 24,
+            takeMnemonic: () => "one-time test recovery phrase",
+            dispose: () => { disposed = true; },
+          },
+        }),
+      },
+    })).rejects.toThrow(/wordCount must be 12/i);
+
+    expect(disposed).toBe(true);
+  });
+
   it("rejects a draft whose issuer identity does not match the configured signing identity", async () => {
     const draftPayload = makeDraftPayload("none");
     const invalidDraft = MajikLicenseFactory.createDraft({
