@@ -27,6 +27,10 @@ export class MajikLicenseRuntime {
     const dynamicOptions = this.#options.verificationOptionsProvider
       ? await this.#options.verificationOptionsProvider()
       : undefined;
+    if (dynamicOptions !== undefined &&
+        (typeof dynamicOptions !== "object" || dynamicOptions === null || Array.isArray(dynamicOptions))) {
+      throw new MajikLicenseInputError("verificationOptionsProvider must return a verification options object");
+    }
     const verification = Object.freeze({
       ...(this.#options.verification ?? {}),
       ...(dynamicOptions ?? {}),
