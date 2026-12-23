@@ -266,3 +266,11 @@ Potential follow-on work:
 - [ ] Additional runtimes/language implementations.
 - [ ] License renewal, transfer, reassignment, and seat management workflows.
 - [ ] Additional platform device-attestation adapters.
+
+## Developer ergonomics — license creation profiles
+
+- [x] Add typed root/factory helpers for a single end user, multiple end users, and perpetual validity with no `expiresAt`.
+- [x] Expose one-call issue helpers through an explicitly injected issuer facade; keep signing and lifecycle operations in the issuer service.
+- [x] Document explicit policy requirements and clarify that an issued result may remain pending recipient acceptance.
+- [ ] Complete maintainer-run typecheck, type-safety audit, unit test, and build validation for the new API.
+

@@ -36,9 +36,9 @@ The same entry point exports pure helpers for canonical Base64url encoding/decod
 | Class | Responsibility | Important boundary |
 |---|---|---|
 | `MajikLicenseDraft` | Validated unsigned issuer input | Has no issuer proof and grants no rights |
-| `MajikLicense` | Protocol-aware root SDK orchestrator for version detection, parsing, dispatch, and draft creation | Requires injected codecs; dispatches the declared protocol/schema/container tuple and never falls back |
+| `MajikLicense` | Protocol-aware root SDK orchestrator for version detection, parsing, dispatch, profile draft creation, and optional issue delegation | Requires injected codecs; an issuer facade is optional; dispatches the declared protocol/schema/container tuple and never falls back |
 | `MajikLicenseDocumentV1` / `MajikLicenseRecordV1` | Immutable V1 normalized document model | Structural validation only; parsing is not cryptographic verification |
-| `MajikLicenseFactory` | Creates drafts and parses JSON/CBOR/MJKLIC documents | Requires injected strict JSON and deterministic-CBOR codecs |
+| `MajikLicenseFactory` | Creates validated generic, single-user, multi-user, and perpetual drafts; parses JSON/CBOR/MJKLIC documents | Requires injected strict JSON and deterministic-CBOR codecs |
 | `MajikLicenseIssuer` | `issue`, `issueWithGeneratedRecipientKey`, `collectAcceptance`, and `finalize` facade contracts | Generated-key issuance is guarded to a single-subject draft with acceptance mode `none` and subject proof omitted/`none`; it preserves every claim and returns a separate sensitive provisioning result |
 | `MajikLicenseIssuerV1Service` | Concrete V1 issuer port implementation | Signs canonical payloads, creates pending/finalized documents, verifies/merges one new recipient proof, revalidates acceptance policy, seals and signs finalization attestations; depends on configured local issuer identity and injected providers |
 | `MajikLicenseRecipient` | `accept` facade for recipient-side acceptance | Requires the authenticated subject, exact application audience, and local key capability |
@@ -98,6 +98,75 @@ The current default is `MajikLicense.currentProtocolVersion === 1`. The `v1` nam
 Each `MajikLicenseDocumentModel` carries the `MAJIK_LICENSE_DOCUMENT_MODEL` runtime brand and an immutable, frozen `protocolDescriptor`. The root validates that model descriptor against the source tuple after `createModel()` returns. New handlers implement the shared `ProtocolHandler` contract and provide `createModel()` for their own version-specific immutable model; handler methods are snapshotted when registered. A future protocol therefore does not need to reuse the V1 document type.
 
 The old V1 document model is exported explicitly as `MajikLicenseDocumentV1` and `MajikLicenseRecordV1`; `MajikLicense` at the package root is now the orchestrator.
+
+### License profile shortcuts
+
+The root orchestrator and its explicit `v1` facade expose three validated creation helpers:
+
+- `createSingleUserLicenseDraft({ ..., subject })` creates a draft containing exactly one subject.
+- `createMultiUserLicenseDraft({ ..., subjects })` requires at least two subjects; V1 validation enforces unique subject IDs and the configured maximum.
+- `createPerpetualLicenseDraft({ ..., subjects, validity })` creates a one-or-many-subject draft whose validity contains `issuedAt` and optional `notBefore`, but no `expiresAt`.
+
+Each helper requires the issuer identity, audience, entitlements, validity, recipient-acceptance policy, and activation policy to be supplied explicitly. It does not invent IDs, dates, default entitlements, expiry windows, or security policy. All constructed payloads pass through the same V1 payload validator and limits as `createDraft()`.
+
+The root can optionally receive an already configured issuer facade:
+
+```ts
+const issuingSdk = new MajikLicense({
+  codecs: {
+    cbor: new CborXDeterministicCodec(),
+    json: new StrictJsonCodecV1(),
+  },
+  issuer: configuredIssuer, // MajikLicenseIssuer facade configured by the host
+});
+
+const singleDraft = issuingSdk.createSingleUserLicenseDraft({
+  licenseId: "license-user-001",
+  issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
+  audience: ["com.publisher.desktop"],
+  subject: { subjectId: "user-001" },
+  entitlements: [{ name: "feature.pro", scope: { kind: "license" } }],
+  validity: { issuedAt: "2026-12-23T00:00:00.000Z", expiresAt: "2027-12-23T00:00:00.000Z" },
+  acceptancePolicy: { mode: "none" },
+  activationPolicy: { mode: "none" },
+});
+
+const multiDraft = issuingSdk.createMultiUserLicenseDraft({
+  licenseId: "license-team-001",
+  issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
+  audience: ["com.publisher.desktop"],
+  subjects: [{ subjectId: "user-001" }, { subjectId: "user-002" }],
+  entitlements: [],
+  validity: { issuedAt: "2026-12-23T00:00:00.000Z" },
+  acceptancePolicy: { mode: "none" },
+  activationPolicy: { mode: "none" },
+});
+
+const perpetualDraft = issuingSdk.createPerpetualLicenseDraft({
+  licenseId: "license-perpetual-001",
+  issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
+  audience: ["com.publisher.desktop"],
+  subjects: [{ subjectId: "user-001" }],
+  entitlements: [],
+  validity: { issuedAt: "2026-12-23T00:00:00.000Z" },
+  acceptancePolicy: { mode: "none" },
+  activationPolicy: { mode: "none" },
+});
+
+// One-call creation + issue variants use the same validated draft builders.
+const issued = await issuingSdk.issueSingleUserLicense({
+  licenseId: "license-user-002",
+  issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
+  audience: ["com.publisher.desktop"],
+  subject: { subjectId: "user-002" },
+  entitlements: [],
+  validity: { issuedAt: "2026-12-23T00:00:00.000Z" },
+  acceptancePolicy: { mode: "none" },
+  activationPolicy: { mode: "none" },
+});
+```
+
+The matching one-call methods are `issueSingleUserLicense()`, `issueMultiUserLicense()`, and `issuePerpetualLicense()`; generic `issue(draft, options?)` remains available. Issue shortcuts require `MajikLicenseOptions.issuer` and delegate to its `issue()` method. The returned document may be pending or finalized according to the signed recipient-acceptance policy: `none` can finalize immediately, while `all` and `threshold` require the remaining acceptance/collection/finalization lifecycle. A perpetual license is an unexpired validity claim, not a promise of irrevocable access; revocation, activation, audience, device, and other signed or runtime policies still apply.
 
 ### Phase 2 serialization components
 

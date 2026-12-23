@@ -3,7 +3,12 @@ import { resolveLicenseLimits, type LicenseLimits } from "../core/limits.js";
 import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import { MajikLicense } from "../core/model/majik-license.js";
 import type { FactoryOptions, SerializationOptions } from "../core/types/options.js";
-import type { LicenseDocumentCodecs } from "./types.js";
+import type {
+  LicenseDocumentCodecs,
+  MultiUserLicenseDraftOptions,
+  PerpetualLicenseDraftOptions,
+  SingleUserLicenseDraftOptions,
+} from "./types.js";
 import type { MjklicDocumentV1 } from "../core/types/document.js";
 import { MajikLicenseV1CborWireCodec } from "../protocol/v1/cbor-wire-codec.js";
 
@@ -27,6 +32,57 @@ export class MajikLicenseFactory {
 
   static createDraft(input: unknown, options: FactoryOptions = {}): MajikLicenseDraft {
     return MajikLicenseDraft.create(input, options.limits);
+  }
+
+  createDraft(input: unknown): MajikLicenseDraft {
+    return MajikLicenseFactory.createDraft(input, { limits: this.#limits });
+  }
+
+  createSingleUserLicenseDraft(input: SingleUserLicenseDraftOptions): MajikLicenseDraft {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw new MajikLicenseInputError("Single-user license options must be an object");
+    }
+    const { subject, ...claims } = input;
+    return this.createDraft({
+      ...claims,
+      schema: "MJKLIC-PAYLOAD",
+      schemaVersion: 1,
+      subjects: [subject],
+    });
+  }
+
+  createMultiUserLicenseDraft(input: MultiUserLicenseDraftOptions): MajikLicenseDraft {
+    if (!input || typeof input !== "object" || Array.isArray(input) ||
+        !Array.isArray(input.subjects) || input.subjects.length < 2) {
+      throw new MajikLicenseInputError("Multi-user license options must include at least two subjects");
+    }
+    const { subjects, ...claims } = input;
+    return this.createDraft({
+      ...claims,
+      schema: "MJKLIC-PAYLOAD",
+      schemaVersion: 1,
+      subjects,
+    });
+  }
+
+  createPerpetualLicenseDraft(input: PerpetualLicenseDraftOptions): MajikLicenseDraft {
+    if (!input || typeof input !== "object" || Array.isArray(input) ||
+        !input.validity || typeof input.validity !== "object" || Array.isArray(input.validity)) {
+      throw new MajikLicenseInputError("Perpetual license options must include a validity object");
+    }
+    if (Object.prototype.hasOwnProperty.call(input.validity, "expiresAt")) {
+      throw new MajikLicenseInputError("Perpetual license validity must not include expiresAt");
+    }
+    const { validity, ...claims } = input;
+    return this.createDraft({
+      ...claims,
+      schema: "MJKLIC-PAYLOAD",
+      schemaVersion: 1,
+      validity: {
+        issuedAt: validity.issuedAt,
+        ...(validity.notBefore !== undefined ? { notBefore: validity.notBefore } : {}),
+      },
+    });
   }
 
   fromJSON(input: unknown): MajikLicense {

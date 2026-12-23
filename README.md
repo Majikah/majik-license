@@ -163,6 +163,50 @@ Inspection reports only structural fields and whether a finalization attestation
 
 No automatic migration/upgrade function is offered for V1-to-V1 documents. There is no later schema/protocol target, and mutating a signed payload invalidates its issuer signature and finalization attestation. A future upgrade must define its target-version mapping and require the appropriate issuer re-issuance/re-signing workflow.
 
+### Quick license creation profiles
+
+The root orchestrator includes typed helpers for common license shapes. The helpers create validated unsigned drafts; required issuer, audience, entitlement, validity, acceptance, and activation claims are still supplied by the publisher:
+
+```ts
+const singleUserDraft = sdk.createSingleUserLicenseDraft({
+  licenseId: "license-user-001",
+  issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
+  audience: ["com.publisher.desktop"],
+  subject: { subjectId: "user-001" },
+  entitlements: [{ name: "feature.pro", scope: { kind: "license" } }],
+  validity: {
+    issuedAt: "2026-12-23T00:00:00.000Z",
+    expiresAt: "2027-12-23T00:00:00.000Z",
+  },
+  acceptancePolicy: { mode: "none" },
+  activationPolicy: { mode: "none" },
+});
+
+const multiUserDraft = sdk.createMultiUserLicenseDraft({
+  licenseId: "license-team-001",
+  issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
+  audience: ["com.publisher.desktop"],
+  subjects: [{ subjectId: "user-001" }, { subjectId: "user-002" }],
+  entitlements: [],
+  validity: { issuedAt: "2026-12-23T00:00:00.000Z" },
+  acceptancePolicy: { mode: "none" },
+  activationPolicy: { mode: "none" },
+});
+
+const perpetualDraft = sdk.createPerpetualLicenseDraft({
+  licenseId: "license-perpetual-001",
+  issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
+  audience: ["com.publisher.desktop"],
+  subjects: [{ subjectId: "user-001" }],
+  entitlements: [],
+  validity: { issuedAt: "2026-12-23T00:00:00.000Z" },
+  acceptancePolicy: { mode: "none" },
+  activationPolicy: { mode: "none" },
+});
+```
+
+For one-call creation and issuance, configure the root with an existing `MajikLicenseIssuer` facade using `MajikLicenseOptions.issuer`, then call `issueSingleUserLicense()`, `issueMultiUserLicense()`, or `issuePerpetualLicense()`. These delegate to the issuer's ordinary `issue()` method. The result is pending or finalized according to the signed acceptance policy; a perpetual license omits expiry but remains subject to revocation, activation, and all other applicable policies.
+
 ## CLI
 
 The package exposes the `mjklic` and `majik-license` executable aliases. The Phase 3 `issue`, `accept`, `collect`, and `finalize` handlers are operational when configured with a trusted ESM provider module through `MJKLIC_CLI_PROVIDER_MODULE`. The provider resolves local Majik Key handles and independent issuer trust; the CLI itself never receives private-key bytes or passphrases.
