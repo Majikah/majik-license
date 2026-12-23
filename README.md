@@ -2,6 +2,18 @@
 
 **A provider-neutral software licensing SDK and command-line tool.**
 
+[![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
+
+![npm](https://img.shields.io/npm/v/@majikah/majik-license) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-license) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-license)](https://badge.socket.dev/npm/package/@majikah/majik-license) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
+
+[![IANA MJKSIG](https://img.shields.io/badge/IANA-vnd.majikah.mjklic-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjklic)
+
+**Majik Signature** is an algorithm-agile TypeScript SDK for signing and verifying content. Its V2 protocol combines classical **Ed25519** with post-quantum **ML-DSA-87 (FIPS 204)** by default, while allowing applications to select other registered signature algorithms.
+
+Sign raw content or streams, embed signatures into supported file formats, or keep them in portable detached envelopes. The SDK also provides multi-party signing, signer policies, envelope sealing, revision chains, batch manifests, and optional trusted-timestamp integration.
+
+[![Click here for the full API reference](https://img.shields.io/badge/Click_here_for_the_full_API_reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
+
 MajikLicense helps software publishers create, issue, distribute, inspect, and verify cryptographically authenticated software licenses. It supports licenses for one end user or multiple end users, configurable feature rights, recipient acceptance, activation requirements, and runtime entitlement checks.
 
 The portable license file uses the **`.mjklic`** extension. MJKLIC V1 uses deterministic CBOR for its binary representation; JSON is used for draft input and inspection.
@@ -37,6 +49,9 @@ npm install majik-license
 ```
 
 The SDK includes the `mjklic` and `majik-license` executable aliases. It also depends on `@majikah/majik-key` and `@majikah/majik-signature` for the first-party key and signature adapters.
+
+[![Full CLI guide](https://img.shields.io/badge/Read_the_Full_CLI_Guide-EA7F05?style=for-the-badge)](./CLI_README.md)
+
 
 ## Quick start
 
@@ -136,6 +151,27 @@ The repository provides the MJKLIC V1 SDK, lifecycle facades, first-party Majik 
 
 The host application must still provide the production identity, key custody, issuer trust, activation and revocation sources, durable state, device registry, and platform attestation integrations that apply to its product. The MJKLIC document specification is maintained separately in [MJKLIC_SPEC.md](MJKLIC_SPEC.md). Review its status and the [security notes](SECURITY.md) before adopting the format as an interoperability standard.
 
+---
+
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+[Apache-2.0](LICENSE) — free for personal and commercial use.
+
+---
+
+## Author
+
+Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https://majikah.solutions/about)
+
+**Developer**: [Josef Elijah Fabian](https://github.com/jedlsf)
+**GitHub**: [https://github.com/Majikah](https://github.com/Majikah)
+**Project Repository**: [https://github.com/Majikah/majik-license](https://github.com/Majikah/majik-license)
+
+---
+
+## Contact
+
+- **Business Email**: [business@majikah.solutions](mailto:business@majikah.solutions)
+- **Official Website**: [https://www.thezelijah.world](https://www.thezelijah.world)
+- **Majikah Ecosystem**: [https://majikah.solutions](https://majikah.solutions)
+
