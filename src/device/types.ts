@@ -1,4 +1,7 @@
 import type { DeviceProofRequest, DeviceProofProvider } from "../core/types/device.js";
+import type { JsonObject } from "../core/types/common.js";
+import type { AlgorithmId } from "../core/types/algorithm.js";
+import type { IsoDateTime } from "../core/types/common.js";
 
 export interface DeviceProofVerificationRequest {
   readonly challenge: DeviceProofRequest;
@@ -10,3 +13,19 @@ export interface DeviceProofVerifier {
   verify(request: DeviceProofVerificationRequest): Promise<boolean>;
 }
 
+
+/** Local platform/key-handle capability for signing canonical device statements. */
+export interface DeviceProofSigningRequest {
+  readonly payload: Uint8Array;
+  readonly requiredAlgorithms: readonly AlgorithmId[];
+  readonly timestamp: IsoDateTime;
+  readonly validUntil: IsoDateTime;
+}
+
+/**
+ * A platform adapter may use a non-exportable device key and must return a
+ * detached signature record without exposing private key material.
+ */
+export interface DeviceProofSigningProvider {
+  signDetached(request: DeviceProofSigningRequest): Promise<JsonObject>;
+}
