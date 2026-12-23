@@ -47,15 +47,19 @@ function base64UrlToBytes(value: string): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-function signerDescriptor(key: MajikKey, algorithms: readonly KeyId[] = ALGORITHMS): SignerDescriptor {
+function signerDescriptor(key: MajikKey, algorithms: readonly string[] = ALGORITHMS): SignerDescriptor {
   return {
     signerId: key.fingerprint,
-    keys: algorithms.map((algorithmId) => ({
-      keyId: algorithmId,
-      algorithmId,
-      encoding: "base64url",
-      publicKey: bytesToBase64Url(key.getPublicKey(algorithmId)),
-    })),
+    keys: algorithms.map((algorithmId) => {
+      const keyId = toMajikKeyIds([algorithmId])[0];
+      if (keyId === undefined) throw new Error(`No MajikKey identifier resolved for ${algorithmId}`);
+      return {
+        keyId,
+        algorithmId,
+        encoding: "base64url",
+        publicKey: bytesToBase64Url(key.getPublicKey(keyId)),
+      };
+    }),
   };
 }
 
