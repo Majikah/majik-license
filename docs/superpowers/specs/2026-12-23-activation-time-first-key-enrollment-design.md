@@ -1,6 +1,6 @@
 # MJKLIC V1 Activation-Time First-Key Enrollment Design
 
-> Status: proposed Phase 4 design. This document defines how an activation authority may authenticate a subject and bind a first recipient key when the finalized license contains no subject key binding. It does not claim that this flow is implemented.
+> Status: approved Phase 4 design (merged in PR #47). Its SDK implementation is being delivered in the activation-time first-key enrollment draft PR; host identity and durable-state services remain deployment responsibilities.
 
 ## 1. Purpose and current gap
 

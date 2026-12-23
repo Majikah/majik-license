@@ -8,6 +8,7 @@ import type {
   KeyFingerprint,
   LicenseId,
   SubjectId,
+  JsonObject,
 } from "../core/types/common.js";
 import type { LicenseDigest } from "../core/types/proofs.js";
 import type { AlgorithmId } from "../core/types/algorithm.js";
@@ -36,8 +37,7 @@ export interface ActivationAuthorityTrustProvider {
   ): Promise<TrustedActivationAuthority | undefined>;
 }
 
-/** Verifier-derived context; values must come from the finalized license and trusted caller/device context. */
-export interface ActivationReceiptVerificationContext {
+interface ActivationReceiptVerificationContextBase {
   readonly licenseId: LicenseId;
   readonly finalizedLicenseDigest: LicenseDigest;
   readonly issuerId: IssuerId;
@@ -46,23 +46,27 @@ export interface ActivationReceiptVerificationContext {
   readonly licenseExpiresAt?: IsoDateTime;
   readonly subjectId: SubjectId;
   readonly recipientKeyFingerprint: KeyFingerprint;
-  /** The issuer-signed binding for pre-enrolled subjects; first-time enrollment is a separate flow. */
-  readonly expectedSubjectKeyBinding: SubjectKeyBinding;
   /** Must come from the local device-key resolver, never copied from the untrusted receipt. */
   readonly deviceKeyFingerprint?: KeyFingerprint;
   readonly now: IsoDateTime;
 }
 
-/**
- * Request to issue a server-side, single-use activation challenge.
- *
- * The caller must supply values derived from an authenticated subject and a
- * verified finalized license. The provider generates the unpredictable ID,
- * persists the challenge, applies its configured seat policy, and reserves a
- * seat when that policy requires one. Seat limits are service configuration;
- * they must never be accepted from receipt fields or this request.
- */
-export interface ActivationChallengeRequest {
+/** Verifier-derived mode; first-time is selected only from the issuer-signed payload. */
+export type ActivationReceiptVerificationContext =
+  ActivationReceiptVerificationContextBase & (
+    | {
+        readonly recipientKeyEnrollment?: "pre-enrolled";
+        /** Exact issuer-signed binding for a pre-enrolled subject. */
+        readonly expectedSubjectKeyBinding: SubjectKeyBinding;
+      }
+    | {
+        readonly recipientKeyEnrollment: "first-time";
+        readonly expectedSubjectKeyBinding?: never;
+      }
+  );
+
+/** Common, verifier-derived context required to issue a trusted activation challenge. */
+interface ActivationChallengeRequestBase {
   readonly activationAuthority: ActivationAuthorityDescriptor;
   readonly licenseId: LicenseId;
   readonly finalizedLicenseDigest: LicenseDigest;
@@ -77,8 +81,24 @@ export interface ActivationChallengeRequest {
   readonly activationScope?: string;
 }
 
-/** Opaque challenge issued by the state provider; copy its seat/scope fields into the signed receipt. */
-export interface ActivationChallengeV1 {
+/**
+ * Request to issue a server-side, single-use activation challenge.
+ * The host must authenticate the account and derive subjectId before calling.
+ * In first-time mode, the provider generates and persists the 32-byte nonce
+ * and all key-set bindings before returning the challenge. It must cap the
+ * challenge lifetime at 300 seconds and never expire after the license.
+ */
+export type ActivationChallengeRequest = ActivationChallengeRequestBase & (
+  | { readonly recipientKeyEnrollment?: "pre-enrolled" }
+  | {
+      readonly recipientKeyEnrollment: "first-time";
+      readonly recipientKeyBindingDigest: LicenseDigest;
+      /** Exact recipient proof algorithm set in canonical sorted order. */
+      readonly recipientKeyAlgorithms: readonly AlgorithmId[];
+    }
+);
+
+interface ActivationChallengeV1Base {
   readonly challengeId: string;
   readonly issuedAt: IsoDateTime;
   readonly expiresAt: IsoDateTime;
@@ -86,12 +106,47 @@ export interface ActivationChallengeV1 {
   readonly activationScope?: string;
 }
 
+/** Opaque challenge issued by the state provider; copy seat/scope fields into the signed receipt. */
+export type ActivationChallengeV1 = ActivationChallengeV1Base & (
+  | { readonly recipientKeyEnrollment?: "pre-enrolled" }
+  | {
+      readonly recipientKeyEnrollment: "first-time";
+      /** Exactly 32 cryptographically random bytes generated and persisted by the state provider. */
+      readonly nonce: Uint8Array;
+      readonly recipientKeyFingerprint: KeyFingerprint;
+      readonly recipientKeyBindingDigest: LicenseDigest;
+      /** Exact recipient proof algorithm set in canonical sorted order. */
+      readonly recipientKeyAlgorithms: readonly AlgorithmId[];
+    }
+);
+
+/** Transient proof response; it is never serialized in ActivationReceiptV1 or the license. */
+export interface ActivationRecipientKeyProofV1 {
+  readonly challenge: ActivationChallengeV1;
+  readonly provedAt: IsoDateTime;
+  readonly signature: JsonObject;
+}
+
+/** Fixed-purpose local signing request for activation-time recipient-key possession. */
+export interface ActivationEnrollmentSigningRequest {
+  readonly payload: Uint8Array;
+  readonly domain: "MJKLIC:ACTIVATION-ENROLLMENT:V1\0";
+  readonly requiredAlgorithms: readonly AlgorithmId[];
+  readonly allowExperimental?: boolean;
+  readonly timestamp: IsoDateTime;
+  readonly validUntil: IsoDateTime;
+}
+
+/** A local/non-exporting key provider used to produce the transient recipient proof. */
+export interface ActivationEnrollmentSigningProvider {
+  signDetached(request: ActivationEnrollmentSigningRequest): Promise<JsonObject>;
+}
+
 export type ActivationChallengeIssueResult =
   | { readonly status: "issued"; readonly challenge: ActivationChallengeV1 }
   | { readonly status: "seat-limit-exceeded" };
 
-/** Exact receipt bindings presented for atomic challenge consumption and seat activation. */
-export interface ActivationStateConsumptionRequest {
+interface ActivationStateConsumptionRequestBase {
   readonly activationAuthority: ActivationAuthorityDescriptor;
   readonly challengeId: string;
   readonly activationId: string;
@@ -100,6 +155,7 @@ export interface ActivationStateConsumptionRequest {
   readonly issuerId: IssuerId;
   readonly subjectId: SubjectId;
   readonly recipientKeyFingerprint: KeyFingerprint;
+  /** Algorithms used by the activation authority to sign ActivationReceiptV1. */
   readonly requiredAlgorithms: readonly AlgorithmId[];
   readonly deviceKeyFingerprint?: KeyFingerprint;
   readonly activatedAt: IsoDateTime;
@@ -107,6 +163,17 @@ export interface ActivationStateConsumptionRequest {
   readonly seatReference?: string;
   readonly activationScope?: string;
 }
+
+/** Exact receipt bindings presented for atomic challenge consumption and seat activation. */
+export type ActivationStateConsumptionRequest = ActivationStateConsumptionRequestBase & (
+  | { readonly recipientKeyEnrollment?: "pre-enrolled" }
+  | {
+      readonly recipientKeyEnrollment: "first-time";
+      readonly recipientKeyBindingDigest: LicenseDigest;
+      /** Exact recipient proof algorithm set persisted when the challenge was issued, canonically sorted. */
+      readonly recipientKeyAlgorithms: readonly AlgorithmId[];
+    }
+);
 
 export type ActivationStateConsumptionResult =
   | { readonly status: "consumed" }
@@ -122,25 +189,24 @@ export type ActivationStateConsumptionResult =
 
 /**
  * Durable, transactional activation challenge and seat-state boundary.
- *
  * Production implementations must use shared durable storage and atomic
- * transactions/unique constraints. An in-memory set or process-local mutex
- * is not sufficient when multiple workers or service instances can verify.
+ * transactions/unique constraints. A process-local set or mutex is not enough.
  */
 export interface ActivationStateProvider {
   /**
    * Persist a high-entropy challenge and atomically reserve a configured seat.
-   * Expired, unconsumed reservations must be reclaimable.
+   * First-time challenges must also persist enrollment mode, candidate
+   * fingerprint, key-set digest, recipient algorithms, nonce, and context.
+   * First-time expiry is at most 300 seconds and no later than license expiry.
    */
   issueChallenge(
     request: ActivationChallengeRequest,
   ): Promise<ActivationChallengeIssueResult>;
 
   /**
-   * Atomically compare every binding, consume the one-time challenge, enforce
-   * activationId uniqueness, and commit its seat reservation. Repeating the
-   * exact same still-active activation may return already-active; any changed
-   * binding or second activation for the challenge must fail.
+   * Atomically compare every persisted binding, consume the one-time challenge,
+   * enforce activationId uniqueness, and commit its seat reservation. Exact
+   * retries may return already-active only for the complete same activation tuple.
    */
   consumeChallenge(
     request: ActivationStateConsumptionRequest,
@@ -155,8 +221,8 @@ export interface ActivationReceiptVerificationResult {
 
 /**
  * Independent activation-authority trust and receipt verification boundary.
- * Implementations verify the receipt signature, authority trust, exact
- * license/subject/key binding, validity, and durable challenge/seat state.
+ * It verifies the trusted receipt signature, exact license/subject/key binding,
+ * validity, and durable challenge/seat state.
  */
 export interface ActivationReceiptVerifier {
   verify(

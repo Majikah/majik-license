@@ -38,6 +38,17 @@ This matrix separates focused unit tests, provider-contract/integration tests, a
 
 | INT-11 | Subject session challenge and replay state | Fresh challenge issued only after non-session checks; full detached proof verifies against the unique issuer-authenticated key and exact required algorithms; exact same proof is idempotent; changed proof using the same challenge is rejected. Production shared database concurrency remains host-owned. | `test/unit/subject-session-proof.test.ts` | Phase 4 ongoing session proof-of-possession |
 
+## Activation-time first-key enrollment coverage
+
+| Scenario | Expected behavior | Primary test coverage | Validation status |
+|---|---|---|---|
+| Complete public-key set digest is order-independent | Reordering descriptors does not change the digest; any descriptor change does. | `test/unit/activation-enrollment.test.ts` | Added; manual execution pending |
+| Malformed recipient key set | Empty, duplicate-algorithm, or non-canonical descriptors are rejected. | `test/unit/activation-enrollment.test.ts` | Added; manual execution pending |
+| Keyless-subject first-time activation | A 32-byte challenge nonce and exact key-set context are used; the recipient proof verifies under the activation-enrollment domain before the authority signs the existing receipt. | `test/unit/verifier-activation.integration.test.ts` | Added; manual execution pending |
+| Proof challenge substitution | Changing the nonce in the transient proof causes authority-side verification to fail. | `test/unit/verifier-activation.integration.test.ts` | Added; manual execution pending |
+| Key-set substitution | Changing the candidate public descriptors while preserving its fingerprint fails state consumption against the persisted key-set digest. | `test/unit/verifier-activation.integration.test.ts` | Added; manual execution pending |
+| Existing issuer binding behavior | Existing subjects continue to require the exact issuer-signed binding; a mismatch does not fall back to first-time. | `test/unit/activation-receipt-verifier-v1.test.ts`, `test/unit/verifier-activation.integration.test.ts` | Existing coverage; execution pending |
+
 ## Phase 3 subject-key enrollment coverage
 
 The SDK enrollment implementation now has real-key unit coverage. Maintainer execution remains pending; production identity-provider, database durability, and multi-worker concurrency scenarios remain host integration work.

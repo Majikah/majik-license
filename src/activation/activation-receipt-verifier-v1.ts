@@ -22,7 +22,8 @@ import {
 import { equalLicenseDigests } from "../core/utils/digests.js";
 import { equalStringSets, hasUniqueStrings } from "../core/utils/collections.js";
 import { stableStringify } from "../core/utils/serialization.js";
-import { buildSignerDescriptorFromTrustedKey } from "../core/utils/signers.js";
+import { buildSignerDescriptorFromBinding, buildSignerDescriptorFromTrustedKey } from "../core/utils/signers.js";
+import { computeActivationRecipientKeyBindingDigestV1 } from "./enrollment.js";
 import type { MajikSignatureAdapter, ResolvedSignatureAlgorithms } from "../adapters/majik-signature/types.js";
 import {
   encodeActivationReceiptStatementV1,
@@ -373,14 +374,69 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
       ) {
         return invalid("ACTIVATION_RECEIPT_CONTEXT_MISMATCH");
       }
-      if (!context.expectedSubjectKeyBinding) {
-        return invalid("ACTIVATION_SUBJECT_KEY_BINDING_REQUIRED");
-      }
-      if (
-        context.expectedSubjectKeyBinding.fingerprint !== context.recipientKeyFingerprint ||
-        stableBinding(statement.recipientKeyBinding) !== stableBinding(context.expectedSubjectKeyBinding)
-      ) {
-        return invalid("ACTIVATION_RECIPIENT_KEY_BINDING_MISMATCH");
+      let firstTimeEnrollment:
+        | {
+            readonly recipientKeyEnrollment: "first-time";
+            readonly recipientKeyBindingDigest: LicenseDigest;
+            readonly recipientKeyAlgorithms: readonly string[];
+          }
+        | undefined;
+      if (context.recipientKeyEnrollment === "first-time") {
+        if (context.expectedSubjectKeyBinding !== undefined) {
+          return invalid("ACTIVATION_CONTEXT_INVALID");
+        }
+        if (
+          statement.recipientKeyBinding.enrolledAt !== undefined ||
+          statement.recipientKeyBinding.enrollmentProofId !== undefined
+        ) {
+          return invalid("ACTIVATION_FIRST_TIME_BINDING_HAS_ISSUER_PROVENANCE");
+        }
+        let recipientKeyBindingDigest: LicenseDigest;
+        try {
+          recipientKeyBindingDigest = computeActivationRecipientKeyBindingDigestV1(
+            statement.recipientKeyBinding,
+            this.#cbor,
+          );
+        } catch {
+          return invalid("ACTIVATION_RECIPIENT_KEY_BINDING_INVALID");
+        }
+        const recipientKeyAlgorithms = statement.recipientKeyBinding.keys
+          .map((key) => key.algorithmId)
+          .sort();
+        let recipientAlgorithms: ResolvedSignatureAlgorithms;
+        try {
+          recipientAlgorithms = this.#signature.resolveAlgorithms({
+            requested: recipientKeyAlgorithms,
+            allowExperimental: this.#allowExperimental,
+          });
+        } catch {
+          return invalid("ACTIVATION_RECIPIENT_KEY_ALGORITHM_UNSUPPORTED");
+        }
+        if (!sameStrings(recipientKeyAlgorithms, recipientAlgorithms.algorithmIds)) {
+          return invalid("ACTIVATION_RECIPIENT_KEY_ALGORITHM_SET_INVALID");
+        }
+        const recipientSigner = buildSignerDescriptorFromBinding(
+          statement.recipientKeyBinding,
+          recipientAlgorithms.algorithmIds,
+        );
+        if (!recipientSigner.success) {
+          return invalid("ACTIVATION_RECIPIENT_KEY_BINDING_INVALID");
+        }
+        firstTimeEnrollment = {
+          recipientKeyEnrollment: "first-time",
+          recipientKeyBindingDigest,
+          recipientKeyAlgorithms: Object.freeze([...recipientKeyAlgorithms]),
+        };
+      } else {
+        if (!context.expectedSubjectKeyBinding) {
+          return invalid("ACTIVATION_SUBJECT_KEY_BINDING_REQUIRED");
+        }
+        if (
+          context.expectedSubjectKeyBinding.fingerprint !== context.recipientKeyFingerprint ||
+          stableBinding(statement.recipientKeyBinding) !== stableBinding(context.expectedSubjectKeyBinding)
+        ) {
+          return invalid("ACTIVATION_RECIPIENT_KEY_BINDING_MISMATCH");
+        }
       }
       if (
         statement.deviceKeyFingerprint !== context.deviceKeyFingerprint ||
@@ -499,7 +555,7 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
 
       let stateResult: ActivationStateConsumptionResult;
       try {
-        stateResult = await this.#state.consumeChallenge({
+        const consumptionBase = {
           activationAuthority: statement.activationAuthority,
           challengeId: statement.challengeId,
           activationId: statement.activationId,
@@ -516,7 +572,10 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
           ...(statement.expiresAt !== undefined ? { expiresAt: statement.expiresAt } : {}),
           ...(statement.seatReference !== undefined ? { seatReference: statement.seatReference } : {}),
           ...(statement.activationScope !== undefined ? { activationScope: statement.activationScope } : {}),
-        });
+        } as const;
+        stateResult = firstTimeEnrollment
+          ? await this.#state.consumeChallenge({ ...consumptionBase, ...firstTimeEnrollment })
+          : await this.#state.consumeChallenge(consumptionBase);
       } catch {
         return invalid("ACTIVATION_STATE_UNAVAILABLE");
       }

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { randomBytes } from "node:crypto";
 import { MajikKey, type KeyId } from "@majikah/majik-key";
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
@@ -14,6 +15,11 @@ import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-
 import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
 import { MajikLicenseVerifierV1Service } from "../../src/verifier/majik-license-verifier-v1-service.js";
 import { MajikLicenseActivationReceiptVerifierV1 } from "../../src/activation/activation-receipt-verifier-v1.js";
+import {
+  computeActivationRecipientKeyBindingDigestV1,
+  createActivationRecipientKeyProofV1,
+  verifyActivationRecipientKeyProofV1,
+} from "../../src/activation/enrollment.js";
 import { encodeActivationReceiptStatementV1 } from "../../src/protocol/v1/activation-receipt.js";
 import { MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN } from "../../src/protocol/v1/canonical.js";
 import type { ActivationReceiptV1, ActivationReceiptStatementV1 } from "../../src/core/types/activation.js";
@@ -124,16 +130,26 @@ function memoryActivationStateProvider(maxActiveSeats = 1): ActivationStateProvi
 
       const issuedAt = new Date(now).toISOString();
       const policyExpiry = request.licenseExpiresAt === undefined
-        ? now + 10 * 60 * 1_000
-        : Math.min(now + 10 * 60 * 1_000, Date.parse(request.licenseExpiresAt));
+        ? now + 5 * 60 * 1_000
+        : Math.min(now + 5 * 60 * 1_000, Date.parse(request.licenseExpiresAt));
       if (policyExpiry <= now) return { status: "seat-limit-exceeded" };
-      const challenge: ActivationChallengeV1 = Object.freeze({
+      const challengeBase = {
         challengeId: "challenge-" + (++challengeSequence),
         issuedAt,
         expiresAt: new Date(policyExpiry).toISOString(),
         seatReference: "seat-" + challengeSequence,
         activationScope: request.activationScope ?? "default",
-      });
+      } as const;
+      const challenge: ActivationChallengeV1 = request.recipientKeyEnrollment === "first-time"
+        ? Object.freeze({
+            ...challengeBase,
+            recipientKeyEnrollment: "first-time",
+            nonce: Uint8Array.from(randomBytes(32)),
+            recipientKeyFingerprint: request.recipientKeyFingerprint,
+            recipientKeyBindingDigest: request.recipientKeyBindingDigest,
+            recipientKeyAlgorithms: Object.freeze([...request.recipientKeyAlgorithms]),
+          })
+        : Object.freeze(challengeBase);
       challenges.set(challenge.challengeId, { request, challenge });
       return { status: "issued", challenge };
     },
@@ -164,7 +180,12 @@ function memoryActivationStateProvider(maxActiveSeats = 1): ActivationStateProvi
         request.recipientKeyFingerprint !== expected.recipientKeyFingerprint ||
         request.deviceKeyFingerprint !== expected.deviceKeyFingerprint ||
         request.activationScope !== stored.challenge.activationScope ||
-        request.seatReference !== stored.challenge.seatReference
+        request.seatReference !== stored.challenge.seatReference ||
+        (expected.recipientKeyEnrollment === "first-time"
+          ? request.recipientKeyEnrollment !== "first-time" ||
+            JSON.stringify(request.recipientKeyBindingDigest) !== JSON.stringify(expected.recipientKeyBindingDigest) ||
+            JSON.stringify(request.recipientKeyAlgorithms) !== JSON.stringify(expected.recipientKeyAlgorithms)
+          : request.recipientKeyEnrollment === "first-time")
       ) {
         return { status: "challenge-binding-mismatch" };
       }
@@ -530,6 +551,216 @@ describe("V1 activation receipt integration", () => {
       secondRecipientKey.lock();
     }
   });
+  it("supports activation-time first-key enrollment for a keyless subject with authority-verified proof", async () => {
+    const firstTimeRecipientKey = await createKey("MJKLIC activation-time first recipient");
+    try {
+      const keyProvider = new MajikKeyProviderAdapter({
+        resolveKey: (subjectId) => subjectId === "subject-001" ? firstTimeRecipientKey : undefined,
+      });
+      const [firstTimeBinding] = await keyProvider.getSubjectKeyBindings("subject-001");
+      if (!firstTimeBinding) throw new Error("Expected first-time recipient public-key binding");
+
+      const nowMs = Date.now();
+      const issuedAt = new Date(nowMs - 2_000).toISOString();
+      const licenseExpiresAt = new Date(nowMs + 24 * 60 * 60 * 1_000).toISOString();
+      const payload: LicensePayloadV1 = {
+        schema: "MJKLIC-PAYLOAD",
+        schemaVersion: 1,
+        licenseId: "license-activation-first-key",
+        issuer: {
+          issuerId: ISSUER_ID,
+          keyId: ISSUER_KEY_ID,
+          signerId: issuerKey.fingerprint,
+        },
+        audience: [AUDIENCE],
+        subjects: [{ subjectId: "subject-001", keyBindings: [] }],
+        entitlements: [{
+          name: "feature.premium",
+          scope: { kind: "license" },
+          quantity: 5,
+        }],
+        validity: { issuedAt, expiresAt: licenseExpiresAt },
+        acceptancePolicy: { mode: "none" },
+        activationPolicy: { mode: "required" },
+      };
+      const issuerService = new MajikLicenseIssuerV1Service({
+        issuerId: ISSUER_ID,
+        issuerKeyId: ISSUER_KEY_ID,
+        signingKey: issuerKey,
+        factory,
+        cbor,
+        signatureAdapter: new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor }),
+        subjectEnrollmentStateProvider: createSubjectEnrollmentTestStateProvider(),
+      });
+      const issuer = new MajikLicenseIssuer(issuerService);
+      const license = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+      expect(license.isFinalized).toBe(true);
+      expect(license.payload.subjects[0]?.keyBindings ?? []).toHaveLength(0);
+
+      const digest = MajikHash.digest(license.toBytes()).toJSON();
+      const finalizedLicenseDigest = {
+        algorithm: digest.alg.replace(/^hash:/, ""),
+        value: digest.hash,
+      };
+      const recipientKeyBindingDigest = computeActivationRecipientKeyBindingDigestV1(firstTimeBinding, cbor);
+      const recipientKeyAlgorithms = firstTimeBinding.keys.map((key) => key.algorithmId).sort();
+      const stateProvider = memoryActivationStateProvider(1);
+      const issued = await stateProvider.issueChallenge({
+        activationAuthority: { authorityId: AUTHORITY_ID, keyId: AUTHORITY_KEY_ID },
+        licenseId: payload.licenseId,
+        finalizedLicenseDigest,
+        issuerId: ISSUER_ID,
+        licenseIssuedAt: issuedAt,
+        licenseExpiresAt,
+        subjectId: "subject-001",
+        recipientKeyFingerprint: firstTimeBinding.fingerprint,
+        recipientKeyEnrollment: "first-time",
+        recipientKeyBindingDigest,
+        recipientKeyAlgorithms,
+      });
+      expect(issued.status).toBe("issued");
+      if (issued.status !== "issued" || issued.challenge.recipientKeyEnrollment !== "first-time") {
+        throw new Error("Expected a first-time activation challenge");
+      }
+      expect(issued.challenge.nonce).toHaveLength(32);
+
+      const provedAt = new Date().toISOString();
+      const localSigningAdapter = new MajikSignatureV2Adapter({ signingKey: firstTimeRecipientKey, cbor });
+      const proof = await createActivationRecipientKeyProofV1({
+        license,
+        subjectId: "subject-001",
+        activationAuthority: { authorityId: AUTHORITY_ID, keyId: AUTHORITY_KEY_ID },
+        recipientKeyBinding: firstTimeBinding,
+        challenge: issued.challenge,
+        provedAt,
+        cbor,
+        signingProvider: {
+          signDetached: (request) => localSigningAdapter.signDetached(request),
+        },
+      });
+      const proofVerifier = new MajikSignatureV2Adapter({ cbor });
+      await expect(verifyActivationRecipientKeyProofV1({
+        license,
+        subjectId: "subject-001",
+        activationAuthority: { authorityId: AUTHORITY_ID, keyId: AUTHORITY_KEY_ID },
+        recipientKeyBinding: firstTimeBinding,
+        expectedChallenge: issued.challenge,
+        proof,
+        signatureAdapter: proofVerifier,
+        now: provedAt,
+        cbor,
+      })).resolves.toBe(true);
+
+      if (proof.challenge.recipientKeyEnrollment !== "first-time") {
+        throw new Error("Expected first-time enrollment proof challenge shape");
+      }
+      const tamperedProof = {
+        ...proof,
+        challenge: {
+          ...proof.challenge,
+          nonce: Uint8Array.from([...proof.challenge.nonce].map((byte, index) =>
+            index === 0 ? byte ^ 0xff : byte,
+          )),
+        },
+      };
+      await expect(verifyActivationRecipientKeyProofV1({
+        license,
+        subjectId: "subject-001",
+        activationAuthority: { authorityId: AUTHORITY_ID, keyId: AUTHORITY_KEY_ID },
+        recipientKeyBinding: firstTimeBinding,
+        expectedChallenge: issued.challenge,
+        proof: tamperedProof,
+        signatureAdapter: proofVerifier,
+        now: provedAt,
+        cbor,
+      })).resolves.toBe(false);
+
+      // The activation authority signs the existing receipt only after verifying the transient proof above.
+      const activatedAt = new Date().toISOString();
+      const receiptExpiresAt = new Date(Date.now() + 60 * 60 * 1_000).toISOString();
+      const activationVerifier = new MajikLicenseActivationReceiptVerifierV1({
+        cbor,
+        signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+        authorityTrustProvider: activationAuthorityTrustProvider(),
+        activationStateProvider: stateProvider,
+      });
+      const verifier = new MajikLicenseVerifierV1Service({
+        factory,
+        cbor,
+        signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+        issuerTrustProvider: issuerTrustProvider(),
+        activationReceiptVerifier: activationVerifier,
+      });
+
+      const alternateRecipientKey = await createKey("MJKLIC activation alternate key set");
+      try {
+        const alternateProvider = new MajikKeyProviderAdapter({
+          resolveKey: (subjectId) => subjectId === "subject-001" ? alternateRecipientKey : undefined,
+        });
+        const [alternateBinding] = await alternateProvider.getSubjectKeyBindings("subject-001");
+        if (!alternateBinding) throw new Error("Expected alternate recipient public-key binding");
+        const mismatchedBinding: SubjectKeyBinding = {
+          ...alternateBinding,
+          fingerprint: firstTimeBinding.fingerprint,
+        };
+        const mismatchedReceipt = await signActivationReceipt(
+          payload.licenseId,
+          ISSUER_ID,
+          finalizedLicenseDigest,
+          activatedAt,
+          receiptExpiresAt,
+          issued.challenge,
+          "activation-keyset-mismatch",
+          "subject-001",
+          mismatchedBinding,
+        );
+        const mismatchedResult = await verifier.verifyDetailed(license, {
+          audience: AUDIENCE,
+          subjectId: "subject-001",
+          activationReceipt: mismatchedReceipt,
+          now: new Date().toISOString(),
+        });
+        expect(mismatchedResult).toMatchObject({
+          valid: true,
+          activationStatus: "invalid",
+          usable: false,
+        });
+        expect(mismatchedResult.issues.map((issue) => issue.code))
+          .toContain("ACTIVATION_CHALLENGE_BINDING_MISMATCH");
+      } finally {
+        alternateRecipientKey.lock();
+      }
+
+      const receipt = await signActivationReceipt(
+        payload.licenseId,
+        ISSUER_ID,
+        finalizedLicenseDigest,
+        activatedAt,
+        receiptExpiresAt,
+        issued.challenge,
+        "activation-first-key",
+        "subject-001",
+        firstTimeBinding,
+      );
+      expect(receipt.statement).not.toHaveProperty("recipientKeyProof");
+      const result = await verifier.verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        activationReceipt: receipt,
+        now: new Date().toISOString(),
+      });
+      expect(result).toMatchObject({
+        valid: true,
+        finalized: true,
+        activationStatus: "activated",
+        usable: true,
+      });
+      expect(result.checks.activation).toBe(true);
+    } finally {
+      firstTimeRecipientKey.lock();
+    }
+  });
+
   it("makes a finalized activation-required license usable only after trusted receipt verification", async () => {
     const nowMs = Date.now();
     const issuedAt = new Date(nowMs - 2_000).toISOString();
@@ -658,6 +889,42 @@ describe("V1 activation receipt integration", () => {
       usable: true,
     });
     expect(result.checks.activation).toBe(true);
+
+    // An existing issuer binding never falls back to activation-time enrollment.
+    const alternateRecipientKey = await createKey("MJKLIC activation alternate recipient");
+    try {
+      const alternateProvider = new MajikKeyProviderAdapter({
+        resolveKey: (subjectId) => subjectId === "subject-001" ? alternateRecipientKey : undefined,
+      });
+      const [alternateBinding] = await alternateProvider.getSubjectKeyBindings("subject-001");
+      if (!alternateBinding) throw new Error("Expected alternate recipient public-key binding");
+      const mismatchedReceipt = await signActivationReceipt(
+        payload.licenseId,
+        ISSUER_ID,
+        finalizedLicenseDigest,
+        activatedAt,
+        receiptExpiresAt,
+        challengeResult.challenge,
+        "activation-wrong-recipient-key",
+        "subject-001",
+        alternateBinding,
+      );
+      const mismatchedResult = await verifier.verifyDetailed(license, {
+        audience: AUDIENCE,
+        subjectId: "subject-001",
+        activationReceipt: mismatchedReceipt,
+        now: new Date().toISOString(),
+      });
+      expect(mismatchedResult).toMatchObject({
+        valid: true,
+        activationStatus: "invalid",
+        usable: false,
+      });
+      expect(mismatchedResult.issues.map((issue) => issue.code))
+        .toContain("ACTIVATION_RECEIPT_BINDING_INVALID");
+    } finally {
+      alternateRecipientKey.lock();
+    }
 
     // Challenge expiry closes the issuance window, not an already committed activation.
     stateProvider.expireChallenge(challengeResult.challenge.challengeId);
