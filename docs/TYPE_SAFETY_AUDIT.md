@@ -183,6 +183,36 @@ The CLI handler signatures and runtime lifecycle policy are intended to remain u
 The intended protocol bytes, payload schema, signature domains, signer policy, acceptance/finalization rules, and public lifecycle method signatures are unchanged. No CI or GitHub Actions workflow is added.
 
 **Validation status:** not executed in this environment. The maintainer must regenerate `docs/TYPE_SAFETY_AUDIT_AST.md` from this branch, run the manual gates listed below, and commit the generated post-remediation report before closing Issue #23. Issue #20 also remains open until the maintainer records the full test/build results.
+### Follow-up from maintainer validation feedback
+
+The maintainer supplied an intermediate compiler-backed report from this close-out branch before the follow-up fixes below:
+
+| Measure | Intermediate result |
+|---|---:|
+| TypeScript source files scanned | 106 |
+| Compiler diagnostics | 1 |
+| Total findings | 264 |
+| Explicit `any` | 0 |
+| Explicit `unknown` | 184 |
+| Inferred `any` | 1 |
+| Type assertions | 65 |
+| Double assertions | 0 |
+| Non-null assertions | 0 |
+| Index signatures | 3 |
+| Broad records | 11 |
+
+The one source diagnostic was the JSON Unicode traversal callback receiving `unknown` rather than the declared `JsonValue` array element type. The source now uses an explicit `isJsonArrayValue` guard and traverses the narrowed readonly JSON array.
+
+The maintainer also reported errors from `typecheck:test` in fixtures and tests. Follow-up commits on this branch address those reported sites by:
+- Normalizing SDK signature-record JSON through `toMajikSignatureRecordJsonObject` and explicitly typing fixture subjects as `LicenseSubject[]`.
+- Typing CBOR codec mocks with the actual encode/decode port parameters.
+- Expressing async contracts through `ReturnType` and `Awaited` result types; matching the required activation binding contract.
+- Resolving algorithm strings through the registered Majik Signature-to-MajikKey identifier mapper before key lookup.
+- Narrowing JSON objects/arrays through runtime guards and using the dense-array validator for the frozen-signature test.
+- Narrowing root-facade results to the concrete V1 model before using V1-only serialization methods, and using a complete verification-result fixture in the error test.
+
+This is a record of fixes applied to the branch, **not a claim that the follow-up typecheck, tests, audit, or build have passed**. The maintainer must rerun the commands after the latest PR commits. The 264-finding snapshot is intermediate; regenerate the report from the final branch and commit the post-remediation AST report before sign-off.
+
 ## 4. Close-out review and remaining manual gates
 
 The prior batches establish the implementation baseline: PRs #31–#34 remediated validation, wire, crypto-adapter, and lifecycle service boundaries; PR #35 completed the detached activation-receipt parser, CLI/provider contract validation, public CLI type tests, compiler-backed inventory runner, and the remaining Issue #20 CLI/concurrency coverage.
