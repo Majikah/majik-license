@@ -5,6 +5,7 @@ import { MajikLicense } from "../core/model/majik-license.js";
 import type { VerificationResult } from "../core/types/result.js";
 import type { LicenseVerificationInput, MajikLicenseVerifierPort } from "./types.js";
 import type { SubjectSessionChallengeV1 } from "../core/types/subject-proof.js";
+import type { DeviceProofChallengeV1, RequiredProofChallengesV1 } from "../core/types/device.js";
 
 const PENDING_LICENSE_RESULT: VerificationResult = Object.freeze({
   valid: false,
@@ -62,7 +63,7 @@ export class MajikLicenseVerifier {
 
   createSubjectSessionChallenge(
     input: LicenseVerificationInput,
-    options: Omit<VerificationOptions, "subjectSessionProof">,
+    options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
   ): Promise<SubjectSessionChallengeV1> {
     if (typeof this.#port.createSubjectSessionChallenge !== "function") {
       throw new MajikLicenseConfigurationError(
@@ -70,6 +71,30 @@ export class MajikLicenseVerifier {
       );
     }
     return this.#port.createSubjectSessionChallenge(input, options);
+  }
+
+  createDeviceProofChallenge(
+    input: LicenseVerificationInput,
+    options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
+  ): Promise<DeviceProofChallengeV1> {
+    if (typeof this.#port.createDeviceProofChallenge !== "function") {
+      throw new MajikLicenseConfigurationError(
+        "Configured verifier does not support registered-device challenge issuance",
+      );
+    }
+    return this.#port.createDeviceProofChallenge(input, options);
+  }
+
+  createRequiredProofChallenges(
+    input: LicenseVerificationInput,
+    options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
+  ): Promise<RequiredProofChallengesV1> {
+    if (typeof this.#port.createRequiredProofChallenges !== "function") {
+      throw new MajikLicenseConfigurationError(
+        "Configured verifier does not support combined proof challenge issuance",
+      );
+    }
+    return this.#port.createRequiredProofChallenges(input, options);
   }
 
   async verify(input: LicenseVerificationInput, options?: VerificationOptions): Promise<boolean> {
