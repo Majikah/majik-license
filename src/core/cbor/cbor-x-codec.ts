@@ -90,7 +90,7 @@ function assertWellFormedUnicode(value: string, field: string): void {
 }
 
 function ownDataEntries(value: object, field: string): Array<[string, unknown]> {
-  const prototype = Object.getPrototypeOf(value);
+  const prototype: object | null = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) {
     throw new MajikLicenseInputError(`${field} must be a plain object`);
   }
@@ -257,7 +257,7 @@ function normalizeDecoded(
   }
   if (value instanceof Uint8Array) return Uint8Array.from(value);
   if (Array.isArray(value)) {
-    return value.map((item, index) =>
+    return value.map((item: unknown, index: number) =>
       normalizeDecoded(item, limits, `${path}[${index}]`, depth + 1, budget));
   }
   if (value instanceof Map) {
@@ -339,7 +339,7 @@ export class CborXDeterministicCodec implements DeterministicCborCodec {
     const limits = effectiveLimits(this.#limits, options.limits);
     assertDeterministicCbor(bytes, limits);
     try {
-      const decoded = this.#decoder.decode(bytes);
+      const decoded: unknown = this.#decoder.decode(bytes);
       return normalizeDecoded(decoded, limits);
     } catch (error) {
       if (error instanceof MajikLicenseInputError || error instanceof MajikLicenseLimitError) throw error;
