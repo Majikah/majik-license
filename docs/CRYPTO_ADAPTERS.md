@@ -12,7 +12,7 @@ The provider's `sign()` returns raw components for the generic local-proof port.
 
 ## MajikSignatureV2Adapter
 
-The adapter wraps the installed Majik Signature V2 registry, signature-record, policy, and envelope APIs. A signing instance is bound to one local `MajikKey`; a verification-only instance needs only the strict deterministic-CBOR codec:
+The adapter wraps the installed Majik Signature V2 registry, signature-record, policy, and envelope APIs. In addition to the envelope lifecycle, the concrete adapter supports `signDetached()` for one purpose-specific record without mutating a license envelope; the method uses the same configured algorithm registry and local Majik Key handle. A signing instance is bound to one local `MajikKey`; a verification-only instance needs only the strict deterministic-CBOR codec:
 
 ```ts
 const signer = new MajikSignatureV2Adapter({
@@ -26,7 +26,7 @@ const verifier = new MajikSignatureV2Adapter({
 
 When `signingKey` is omitted, public-key verification and seal-integrity checks are available. Signing, appending, sealing, and finalization-attestation methods fail with a configuration error. A verifier therefore does not need an issuer's private key merely to validate a document.
 
-The adapter resolves algorithms from Majik Signature's live registry, defaulting to Hybrid Standard (Ed25519 + ML-DSA-87). Experimental algorithms require explicit opt-in when signing; verification also requires a separate `allowExperimental: true` decision from the verifier. It creates the V2 policy with a complete signer allowlist and `algorithms.mode: "issuer"`; the issuer's first signature commits to the exact algorithm set. Inputs are prefixed with the caller-supplied MJKLIC purpose domain, which must end in a NUL separator. The adapter appends records only for exact issuer-authorized descriptors, rejects sealed envelopes, checks that required algorithms and expiry agree with the issuer record, and supports seal and finalization-attestation operations. `verifyDetached()` validates a detached V2 record—such as the finalization attestation—against an external expected signer, exact algorithm set, timestamp, expiry, and domain-separated canonical statement bytes.
+The adapter resolves algorithms from Majik Signature's live registry, defaulting to Hybrid Standard (Ed25519 + ML-DSA-87). Experimental algorithms require explicit opt-in when signing; verification also requires a separate `allowExperimental: true` decision from the verifier. It creates the V2 policy with a complete signer allowlist and `algorithms.mode: "issuer"`; the issuer's first signature commits to the exact algorithm set. Inputs are prefixed with the caller-supplied MJKLIC purpose domain, which must end in a NUL separator. The adapter appends records only for exact issuer-authorized descriptors, rejects sealed envelopes, checks that required algorithms and expiry agree with the issuer record, and supports seal and finalization-attestation operations. `signDetached()` and `verifyDetached()` create and validate detached V2 records—used for finalization attestations and subject session proofs—against the exact domain-separated canonical statement bytes, timestamp, expiry, and expected signer/algorithm set.
 
 ## Example: issuer and recipient records
 

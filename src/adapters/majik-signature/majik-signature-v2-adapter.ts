@@ -40,6 +40,7 @@ import type {
   MajikSignatureSealResult,
   MajikSignatureSignRequest,
   MajikSignatureVerifyRequest,
+  MajikSignatureDetachedSignRequest,
   MajikSignatureDetachedVerifyRequest,
   ResolveSignatureAlgorithmsRequest,
   ResolvedSignatureAlgorithms,
@@ -622,6 +623,48 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
       return parsed.isSealed && parsed.verifySeal().valid;
     } catch {
       return false;
+    }
+  }
+
+  async signDetached(request: MajikSignatureDetachedSignRequest): Promise<JsonObject> {
+    const signingKey = this.#requireSigningKey();
+    const algorithmIds = normalizeAlgorithms(
+      request?.requiredAlgorithms,
+      request?.allowExperimental === true,
+    );
+    if (!request || !(request.payload instanceof Uint8Array) || request.payload.byteLength === 0) {
+      throw new MajikLicenseInputError("Detached signature payload must be a non-empty Uint8Array");
+    }
+    assertCanonicalTimestamp(request.timestamp, "detachedSignature.timestamp");
+    if (request.validUntil !== undefined) {
+      assertCanonicalTimestamp(request.validUntil, "detachedSignature.validUntil");
+      if (Date.parse(request.validUntil) <= Date.parse(request.timestamp)) {
+        throw new MajikLicenseInputError("Detached signature validUntil must be later than its timestamp");
+      }
+    }
+    if (signingKey.isLocked) {
+      throw new MajikLicenseCryptoError("The local MajikKey is locked");
+    }
+    if (!signingKey.hasKeys(algorithmIds)) {
+      throw new MajikLicensePolicyError(
+        "The local MajikKey is missing one or more required detached-signature algorithms",
+        { context: { requiredAlgorithms: algorithmIds.join(",") } },
+      );
+    }
+    let content: Uint8Array | undefined;
+    try {
+      content = joinDomainAndPayload(request.domain, request.payload);
+      const record = await MajikSignatureRecordV2.sign(content, signingKey, {
+        algorithms: algorithmIds,
+        timestamp: request.timestamp,
+        ...(request.validUntil !== undefined ? { validUntil: request.validUntil } : {}),
+      });
+      return toMajikSignatureRecordJsonObject(record.toJSON());
+    } catch (error) {
+      if (error instanceof MajikLicenseError) throw error;
+      throw new MajikLicenseCryptoError("Unable to create the detached MJKLIC V2 signature record", { cause: error });
+    } finally {
+      content?.fill(0);
     }
   }
 

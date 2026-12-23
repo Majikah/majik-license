@@ -1,6 +1,6 @@
 # MajikLicense Issuance and Recipient-Acceptance Lifecycle
 
-This document defines the expected end-to-end usage and lifecycle for issuing a .mjklic document, collecting recipient acceptance, provisioning a recipient key where explicitly requested, and returning a finalized license. The SDK includes concrete issuer-side V1 `issue()`, `collectAcceptance()`, `finalize()`, restricted generated-recipient-key orchestration, recipient-side `accept()` through an injected independent `IssuerTrustProvider`, the concrete V1 verifier, stateful activation receipt verification, and provider-backed lifecycle CLI handlers. Publisher trust stores, durable activation database, secure generated-key provider/delivery, authenticated enrollment, and online device/session proof remain host/application responsibilities.
+This document defines the expected end-to-end usage and lifecycle for issuing a .mjklic document, collecting recipient acceptance, provisioning a recipient key where explicitly requested, and returning a finalized license. The SDK includes concrete issuer-side V1 `issue()`, `collectAcceptance()`, `finalize()`, restricted generated-recipient-key orchestration, recipient-side `accept()` through an injected independent `IssuerTrustProvider`, the concrete V1 verifier, stateful activation receipt verification, and provider-backed lifecycle CLI handlers. Publisher trust stores, durable activation/session replay-state databases, secure generated-key provider/delivery, authenticated first-time enrollment, and online device proof remain host/application responsibilities. The SDK verifies subject-session proofs through an injected state-provider contract.
 
 ## 1. Lifecycle at a glance
 
@@ -119,6 +119,14 @@ payloadDigest is computed from the exact canonical issuer-signed payload. accept
 If the payload has validity.expiresAt, the recipient signature record's validUntil must equal that exact canonical timestamp. If the payload has no expiry, the record omits validUntil, matching the issuer record. Acceptance statements never contain private or secret material.
 
 Recipient acceptance is an agreement proof. It is distinct from enrollment proof of possession, activation, and ongoing session proof. A required activation is controlled by activationPolicy and produces a separate activation receipt; subjectProofPolicy controls additional session proof requirements. None is implied by accepting the license.
+
+### Ongoing subject session proof
+
+When the issuer sets `subjectProofPolicy: { mode: "session", maxAgeSeconds }`, the application must authenticate the subject and request a fresh challenge through `MajikLicenseVerifier.createSubjectSessionChallenge(license, { subjectId, audience })`. Challenge issuance verifies the finalized document and every non-session gate first. The challenge-state provider must create a fresh 32-byte nonce, bind it to the exact license/issuer/subject/audience/key/algorithm context, and persist it in shared durable storage.
+
+The subject application constructs the canonical statement with `buildSubjectSessionProofStatement()`, encodes it with `encodeSubjectSessionProofStatement()`, and signs those bytes with a local `MajikSignatureV2Adapter.signDetached()` call using `MJKLIC_V1_SUBJECT_SESSION_DOMAIN`. It passes the resulting `{ challenge, provedAt, signature }` in `VerificationOptions.subjectSessionProof`. The verifier selects the signing key only from the issuer-authenticated subject key binding, checks the exact hybrid algorithm set, signature timestamp/expiry and freshness, then consumes the challenge. A missing provider, expired challenge, invalid signature, or replay fails closed. Exact-proof repeat verification may be accepted only when the provider confirms the same proof digest and context remain active.
+
+Session proof proves current control of the enrolled signing key; it is not a legal-identity assertion, recipient acceptance, activation receipt, or device-key proof. The publisher must still authenticate the subject and protect the durable state provider against multi-worker races.
 
 ## 6. SDK API and implementation status
 

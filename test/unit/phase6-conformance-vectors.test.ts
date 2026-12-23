@@ -8,6 +8,7 @@ import {
   MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
   MJKLIC_V1_FINALIZATION_DOMAIN,
   MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+  MJKLIC_V1_SUBJECT_SESSION_DOMAIN,
 } from "../../src/protocol/v1/canonical.js";
 
 interface CborVector {
@@ -154,6 +155,7 @@ describe("Phase 6 published MJKLIC V1 conformance vectors", () => {
       ["recipient-acceptance", MJKLIC_V1_ACCEPTANCE_DOMAIN],
       ["finalization", MJKLIC_V1_FINALIZATION_DOMAIN],
       ["activation-receipt", MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN],
+      ["subject-session", MJKLIC_V1_SUBJECT_SESSION_DOMAIN],
     ]);
     const payloadBytes = new TextEncoder().encode(vectors.payloadUtf8);
     const ids = new Set<string>();

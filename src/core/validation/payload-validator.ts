@@ -27,6 +27,7 @@ import type { LicenseValidity } from "../types/validity.js";
 import type { RecipientAcceptancePolicy, SubjectProofPolicy } from "../types/acceptance.js";
 import type { LicenseActivationPolicyV1 } from "../types/activation.js";
 import type { DeviceBindingPolicy } from "../types/device.js";
+import { MAX_SUBJECT_SESSION_PROOF_AGE_SECONDS } from "../limits.js";
 import type { LicenseRelationship, RevocationReference } from "../types/revocation.js";
 import type { LicenseExtension } from "../types/extensions.js";
 import type { JsonObject } from "../types/common.js";
@@ -310,8 +311,9 @@ function validateProofPolicy(value: unknown): SubjectProofPolicy | undefined {
     assertExactKeys(policy, ["mode", "maxAgeSeconds"], "subjectProofPolicy");
     assertNoUndefinedFields(policy, "subjectProofPolicy");
     const maxAgeSeconds = policy.maxAgeSeconds;
-    if (typeof maxAgeSeconds !== "number" || !Number.isSafeInteger(maxAgeSeconds) || maxAgeSeconds <= 0) {
-      throw new MajikLicenseInputError("subjectProofPolicy.maxAgeSeconds must be a positive safe integer");
+    if (typeof maxAgeSeconds !== "number" || !Number.isSafeInteger(maxAgeSeconds) ||
+        maxAgeSeconds <= 0 || maxAgeSeconds > MAX_SUBJECT_SESSION_PROOF_AGE_SECONDS) {
+      throw new MajikLicenseInputError(`subjectProofPolicy.maxAgeSeconds must be a positive safe integer no greater than ${MAX_SUBJECT_SESSION_PROOF_AGE_SECONDS}`);
     }
     return Object.freeze({ mode: "session", maxAgeSeconds });
   }

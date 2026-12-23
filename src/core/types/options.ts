@@ -1,6 +1,7 @@
 import type { SignatureAlgorithmPolicy } from "./algorithm.js";
 import type { LicenseLimits } from "../limits.js";
 import type { ActivationReceiptV1 } from "./activation.js";
+import type { SubjectSessionProofV1 } from "./subject-proof.js";
 
 export interface IssueOptions {
   readonly signaturePolicy?: SignatureAlgorithmPolicy;
@@ -27,6 +28,8 @@ export interface VerificationOptions {
   readonly maximumRevocationStatusAgeSeconds?: number;
   /** Detached receipt for licenses whose signed activation policy is required. */
   readonly activationReceipt?: ActivationReceiptV1;
+  /** Detached proof of current control of the issuer-enrolled subject key. */
+  readonly subjectSessionProof?: SubjectSessionProofV1;
 }
 
 export interface SerializationOptions {

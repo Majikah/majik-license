@@ -1,9 +1,10 @@
-import { MajikLicenseVerificationError } from "../core/errors/index.js";
+import { MajikLicenseConfigurationError, MajikLicenseVerificationError } from "../core/errors/index.js";
 import type { VerificationOptions } from "../core/types/options.js";
 import type { VerificationIssue } from "../core/types/result.js";
 import { MajikLicense } from "../core/model/majik-license.js";
 import type { VerificationResult } from "../core/types/result.js";
 import type { LicenseVerificationInput, MajikLicenseVerifierPort } from "./types.js";
+import type { SubjectSessionChallengeV1 } from "../core/types/subject-proof.js";
 
 const PENDING_LICENSE_RESULT: VerificationResult = Object.freeze({
   valid: false,
@@ -57,6 +58,18 @@ export class MajikLicenseVerifier {
       return Promise.resolve(PENDING_LICENSE_RESULT);
     }
     return this.#port.verifyDetailed(input, options);
+  }
+
+  createSubjectSessionChallenge(
+    input: LicenseVerificationInput,
+    options: Omit<VerificationOptions, "subjectSessionProof">,
+  ): Promise<SubjectSessionChallengeV1> {
+    if (typeof this.#port.createSubjectSessionChallenge !== "function") {
+      throw new MajikLicenseConfigurationError(
+        "Configured verifier does not support subject session challenge issuance",
+      );
+    }
+    return this.#port.createSubjectSessionChallenge(input, options);
   }
 
   async verify(input: LicenseVerificationInput, options?: VerificationOptions): Promise<boolean> {

@@ -26,6 +26,9 @@ export const HARD_LICENSE_LIMITS: LicenseLimits = Object.freeze({
 
 export const DEFAULT_LICENSE_LIMITS: LicenseLimits = HARD_LICENSE_LIMITS;
 
+/** Maximum signed subject-session proof age permitted by MJKLIC V1. */
+export const MAX_SUBJECT_SESSION_PROOF_AGE_SECONDS = 24 * 60 * 60;
+
 export function resolveLicenseLimits(
   overrides: Partial<LicenseLimits> = {},
 ): LicenseLimits {

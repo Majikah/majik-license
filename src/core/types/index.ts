@@ -17,3 +17,5 @@ export * from "./document.js";
 export * from "./algorithm.js";
 export * from "./options.js";
 export * from "./result.js";
+
+export * from "./subject-proof.js";
