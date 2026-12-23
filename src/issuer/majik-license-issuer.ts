@@ -6,6 +6,11 @@ import type { LicensePayloadV1 } from "../core/types/payload.js";
 import type { SubjectEnrollmentChallengeV1 } from "../core/types/subject-enrollment.js";
 import type { CreateSubjectEnrollmentChallengeOptions } from "./types.js";
 import type { GeneratedRecipientKeyIssueResult } from "../provisioning/types.js";
+import {
+  assertRecipientKeyRecoveryProfileDescriptor,
+  assertRecipientKeyRecoveryProfileMatches,
+  assertRecipientKeyRecoveryProfileRequest,
+} from "../provisioning/recovery-profile.js";
 import type { IssueWithGeneratedRecipientKeyOptions, MajikLicenseIssuerPort } from "./types.js";
 
 function equalJson(left: unknown, right: unknown): boolean {
@@ -110,6 +115,9 @@ export class MajikLicenseIssuer {
     if (typeof options.recipientKeyProvisioner?.generateRecipientKey !== "function") {
       throw new MajikLicenseConfigurationError("A dedicated RecipientKeyProvisioningProvider is required");
     }
+    if (options.recoveryProfile !== undefined) {
+      assertRecipientKeyRecoveryProfileRequest(options.recoveryProfile);
+    }
 
     const result = await this.#port.issueWithGeneratedRecipientKey(draft, options);
     const material = result?.recipientProvisioning;
@@ -145,11 +153,12 @@ export class MajikLicenseIssuer {
       }
       if (!material ||
           typeof material.keyFingerprint !== "string" || material.keyFingerprint.length === 0 ||
-          typeof material.recoveryProfileId !== "string" || material.recoveryProfileId.length === 0 ||
           typeof material.takeMnemonic !== "function" ||
           typeof material.dispose !== "function") {
         throw new MajikLicenseConfigurationError("Provisioning result must expose a valid one-time recovery-material handle");
       }
+      assertRecipientKeyRecoveryProfileDescriptor(material);
+      assertRecipientKeyRecoveryProfileMatches(options.recoveryProfile, material);
       if (typeof (material as { toJSON?: unknown }).toJSON === "function") {
         throw new MajikLicenseConfigurationError(
           "Recovery material must not expose a generic toJSON method",
@@ -229,6 +238,9 @@ export class MajikLicenseIssuer {
       const guardedProvisioningMaterial = Object.freeze({
         keyFingerprint: material.keyFingerprint,
         recoveryProfileId: material.recoveryProfileId,
+        mnemonicLanguage: material.mnemonicLanguage,
+        entropyBits: material.entropyBits,
+        wordCount: material.wordCount,
         takeMnemonic: (): string => {
           if (disposed) {
             throw new MajikLicenseAuthorizationError("Recipient recovery material has already been disposed");
