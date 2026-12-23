@@ -196,6 +196,44 @@ const pendingBytes = issued.toBytes();
 // Deliver pendingBytes to the intended recipient through the publisher's transport.
 ~~~
 
+### 6.1.1 Pre-issuance subject-key enrollment
+
+Every public `SubjectKeyBinding` in a new license must be proved before the issuer signs it, even when the signed `subjectProofPolicy` is `none`. The host first authenticates the account and maps it to the authoritative subject ID. Configure the issuer service with a `SubjectEnrollmentStateProvider`; production implementations must persist challenges in durable shared storage and atomically consume them across workers.
+
+For each subject/key binding, the issuer prepares a fresh challenge. The client signs the SDK-generated statement with the local key handle; the issuer then verifies the detached signature and all required algorithm components before consuming the challenge.
+
+~~~typescript
+const challenge = await issuer.createSubjectEnrollmentChallenge(draft, {
+  subjectId: authenticatedSubjectId,
+  keyFingerprint: recipientKeyBinding.fingerprint,
+  signaturePolicy: { algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
+});
+
+const proof = await createSubjectEnrollmentProofV1({
+  draft,
+  challenge,
+  subjectId: authenticatedSubjectId,
+  keyFingerprint: recipientKeyBinding.fingerprint,
+  requiredAlgorithms: ["classic:ed25519", "pq:ml-dsa-87"],
+  provedAt: new Date().toISOString(),
+  cbor,
+  signingProvider: recipientEnrollmentSigningProvider,
+});
+
+const issued = await issuer.issue(draft, {
+  signaturePolicy: { algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
+  subjectEnrollmentProofs: [{
+    subjectId: authenticatedSubjectId,
+    keyFingerprint: recipientKeyBinding.fingerprint,
+    proof,
+  }],
+});
+~~~
+
+Supply one proof for each embedded binding; multi-subject and multi-binding drafts use separate challenges and proofs. The issuer ignores no binding and rejects missing, duplicate, unexpected, stale, mismatched, or invalid proofs. It adds `enrolledAt` and `enrollmentProofId` only after the proof passes. The original draft remains unchanged. A draft with no subject-key bindings does not require an enrollment provider. This proof does not replace acceptance, activation, or ongoing subject-session/device-session proofs.
+
+The SDK supplies challenge and verification contracts, not account authentication or a production database. An in-memory state provider is suitable for tests only.
+
 The issuer key and its private material remain on trusted publisher infrastructure. `recipientEnrolledKeyBinding` contains public descriptors only; it is not an unlocked key export. The service builds the signer allowlist from the issuer and the exact designated acceptance binding for each eligible subject. It resolves required algorithms from Majik Signature and maps payload `validity.expiresAt` to every signature record's `validUntil`.
 
 ### 6.2 Recipient application
