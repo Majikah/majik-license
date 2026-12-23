@@ -1,6 +1,6 @@
 # MajikLicense TypeScript Type-Safety Audit — Baseline
 
-**Status:** Baseline inventory complete. Batch 1 (validated domain construction) was merged in PR #31. Batch 2 (serialization and protocol wire mappings) was merged in PR #32. Batch 3 (cryptographic adapter boundaries) is in progress on `refactor/type-safety-crypto-adapters`; maintainer-run validation is pending.  
+**Status:** Baseline inventory complete. Batches 1–3 were merged in PRs #31–#33. Batch 4 (issuer, recipient, activation, and verifier lifecycle service contracts) is in progress on `refactor/type-safety-lifecycle-services`; maintainer-run validation is pending.  
 **Tracking:** [Issue #23](https://github.com/Majikah/majik-license/issues/23).  
 **Baseline:** `main` at `9eab77b898a65331996f0476fbfebed63929ba5a132183c5c54e1dd8e3c97388` (after Phase 6 PR #29 was merged).
 
@@ -72,7 +72,7 @@ The exact line references may move as the audit proceeds. A double assertion is 
 
 ### Batch 1 — Validated domain construction
 
-**Implementation:** Committed on `refactor/type-safety-validation-domain-construction`; proposed as a focused PR. The changes cover:
+**Implementation:** Merged in PR #31. The changes cover:
 
 - `src/core/validation/payload-validator.ts`: parse issuer, subjects, key bindings, entitlements, constraints, policies, validity, revocation, relationships, and extensions into explicit immutable domain objects. The validator no longer returns untrusted records through double assertions or repeats primitive casts after validation.
 - `src/core/validation/document-validator.ts`: construct finalization statements/digests and the proof bundle explicitly; clone and freeze signature-envelope and signature JSON objects before exposing them as domain data.
@@ -83,12 +83,12 @@ The public domain shape and protocol semantics are intended to remain unchanged.
 
 **Regression coverage added:** payload nested-value detachment/freezing, document signature-envelope detachment/freezing, and rejection of inherited properties on activation-receipt signature data.
 
-**Validation status:** PR #31 was merged by the maintainer after their manual validation. Batch 2 changes have not been executed by the assistant; the maintainer must run the repository manual validation commands before merge and report actual results.
+**Validation status:** PR #31 was merged by the maintainer after their manual validation.
 
 
 ### Batch 2 — Serialization and protocol wire mappings
 
-**Implementation in progress:** proposed on `refactor/type-safety-protocol-wire-mapping`.
+**Implementation:** merged in PR #32.
 
 - `src/protocol/v1/payload-wire.ts`: introduce a recursive, runtime-checked conversion from validated JSON-shaped/domain values to `CborValue`; explicitly clone byte strings and preserve string-keyed CBOR maps. Remove the payload wire mapper's domain-to-CBOR double assertions.
 - `src/protocol/v1/wire.ts`: route finalization/document wire objects through the checked CBOR-value builder. Decoded payload/document values remain `unknown` until `validateLicenseDocumentV1` constructs the domain object; remove the wire mapper's payload/document/finalization double assertions.
@@ -102,7 +102,7 @@ This batch is intentionally limited to local serialization and protocol mapping.
 
 ### Batch 3 — Cryptographic adapter boundaries
 
-**Implementation in progress:** proposed on `refactor/type-safety-crypto-adapters`.
+**Implementation:** merged in PR #33.
 
 - `src/core/cbor/value.ts`: add a shared recursive converter from unknown external SDK values to `CborValue`. It validates safe integer and string bounds, plain-object/data-property shape, dense arrays, text-only map keys, supported byte strings, cycle/depth/node bounds, and copies byte arrays.
 - `src/protocol/v1/payload-wire.ts`: reuse the shared CBOR converter rather than maintaining a protocol-local implementation.
@@ -113,6 +113,21 @@ This batch is intentionally limited to local serialization and protocol mapping.
 - `test/unit/crypto-adapters.test.ts`: cover JSON detachment/freezing, V2 version enforcement, accessor rejection, CBOR byte-array detachment, text-only maps, cycle rejection, and safe-integer enforcement.
 
 The external SDK remains the owner of its V2 cryptographic object schemas. The local adapter now validates JSON/CBOR representations before returning them to the MJKLIC domain, instead of assuming the SDK's inferred return types satisfy local contracts. No algorithm selection, signing bytes, domain separation, key handling, or protocol wire semantics are intentionally changed.
+
+**Validation status:** Merged by the maintainer in PR #33. This report does not claim execution of commands whose results were not explicitly recorded.
+
+
+### Batch 4 — Lifecycle service contracts
+
+**Implementation in progress:** proposed on `refactor/type-safety-lifecycle-services`.
+
+- `src/adapters/majik-signature/key-ids.ts`: add one checked conversion from public algorithm identifier strings to the `KeyId` union returned by the Majik Signature registry. Empty, unsupported, and duplicate identifiers fail rather than being asserted into the key type.
+- `src/issuer/majik-license-issuer-v1-service.ts`: use checked algorithm identifiers for MajikKey operations and expected-signer construction; replace SDK envelope `toJSON()` double assertions with detached, validated V2 envelope snapshots; convert acceptance statements through the shared CBOR value mapper; remove unchecked stable-record and array/index assertions.
+- `src/recipient/majik-license-recipient-v1-service.ts`: apply the same checked signer/key/envelope/CBOR conversions; remove the trusted-issuer non-null assertion and guard the mandatory issuer record explicitly.
+- `src/verifier/majik-license-verifier-v1-service.ts`: construct expected signer types through registry-resolved KeyIds; validate SDK envelope JSON and narrow seal/hash fields explicitly; keep finalization attestation types from the validated document contract; remove repeated casts and subject/binding/index non-null assertions.
+- `test/unit/lifecycle-type-safety.test.ts`: prove registry-backed identifier mapping retains requested order and rejects empty, duplicate, and unregistered values.
+
+The changes are service-boundary typing and explicit invariant checks only. The existing issuer trust, exact signer allowlist, algorithm-set, acceptance-counting, timestamp/expiry, signature verification, seal, finalization, and activation decision rules are intended to remain unchanged. No public service-port signature or protocol semantics are intentionally changed.
 
 **Validation status:** The assistant has not run TypeScript, Vitest, or build. Maintainer-run validation remains pending.
 

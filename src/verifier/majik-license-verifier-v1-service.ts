@@ -3,7 +3,6 @@ import {
   MajikSignatureEnvelopeV2,
   type ExpectedSignerV2,
 } from "@majikah/majik-signature";
-import type { KeyId } from "@majikah/majik-key";
 import {
   MajikLicenseConfigurationError,
   MajikLicenseError,
@@ -28,9 +27,7 @@ import {
   type RevocationProvider,
 } from "../core/types/revocation.js";
 import type {
-  FinalizationAttestationV1,
   LicenseDigest,
-  MajikLicenseFinalizationStatementV1,
   MajikSignatureEnvelopeV2Data,
   RecipientAcceptanceStatementV1,
 } from "../core/types/proofs.js";
@@ -43,12 +40,15 @@ import type {
   CriticalExtensionEvaluator,
   CriticalExtensionEvaluationContext,
 } from "../core/types/extensions.js";
-import type { CborValue, DeterministicCborCodec } from "../core/cbor/types.js";
+import type { DeterministicCborCodec } from "../core/cbor/types.js";
+import { toCborValue } from "../core/cbor/value.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
-import { assertCanonicalTimestamp } from "../core/validation/guards.js";
+import { assertCanonicalTimestamp, isJsonObjectValue } from "../core/validation/guards.js";
 import type { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import type { MajikSignatureAdapter } from "../adapters/majik-signature/types.js";
 import { MajikSignatureV2CborWireCodec } from "../adapters/majik-signature/v2-cbor-wire-codec.js";
+import { toMajikKeyIds } from "../adapters/majik-signature/key-ids.js";
+import { toMajikSignatureEnvelopeV2Data } from "../adapters/majik-signature/sdk-data.js";
 import {
   DeterministicCborV1PayloadCanonicalizer,
   MJKLIC_V1_ACCEPTANCE_DOMAIN,
@@ -139,13 +139,24 @@ function sameSignerSets(
 }
 
 function toExpectedSigner(descriptor: SignerDescriptor): ExpectedSignerV2 {
+  const keyIds = toMajikKeyIds(
+    descriptor.keys.map((key) => key.algorithmId),
+    `signer ${descriptor.signerId} algorithms`,
+  );
+  const keys = descriptor.keys.map((key) => {
+    const id = keyIds.find((candidate) => candidate === key.algorithmId);
+    if (!id || key.keyId !== key.algorithmId || key.encoding !== "base64url") {
+      throw new Error("Signer " + descriptor.signerId + " has a non-canonical public-key descriptor");
+    }
+    return Object.freeze({
+      id,
+      publicKey: base64UrlToBase64(key.publicKey, "signer public key"),
+    });
+  });
   return Object.freeze({
     signerId: descriptor.signerId,
-    keys: Object.freeze(descriptor.keys.map((key) => Object.freeze({
-      id: key.algorithmId as KeyId,
-      publicKey: base64UrlToBase64(key.publicKey, "signer public key"),
-    })).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-  }) as ExpectedSignerV2;
+    keys: Object.freeze(keys.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+  });
 }
 
 function descriptorFromTrustedKey(
@@ -158,7 +169,8 @@ function descriptorFromTrustedKey(
     if (matches.length !== 1) {
       throw new Error("Trusted issuer must contain exactly one key for " + algorithmId);
     }
-    const key = matches[0]!;
+    const key = matches[0];
+    if (!key) throw new Error("Trusted issuer must contain exactly one key for " + algorithmId);
     if (key.keyId !== key.algorithmId || key.encoding !== "base64url") {
       throw new Error("Trusted issuer public-key descriptor is not canonical");
     }
@@ -468,7 +480,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       }
       return finish(true, activationRequired ? "required" : "not-required");
     }
-    const envelopeData = envelope.toJSON() as unknown as MajikSignatureEnvelopeV2Data;
+    const envelopeData = toMajikSignatureEnvelopeV2Data(envelope.toJSON());
     const policy = envelope.policy;
     if (!policy || policy.version !== 1 ||
         policy.signers.mode !== "allowlist" ||
@@ -482,12 +494,17 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       return finish(true, activationRequired ? "required" : "not-required");
     }
 
-    const issuerRecords = envelope.signatures.filter((record) => record.signerId === trusted!.signerId);
+    const trustedSignerId = trusted.signerId;
+    const issuerRecords = envelope.signatures.filter((record) => record.signerId === trustedSignerId);
     if (issuerRecords.length !== 1) {
       addIssue("issuer-signature", "ISSUER_SIGNATURE_COUNT", "Envelope must contain exactly one issuer signature record.");
       return finish(true, activationRequired ? "required" : "not-required");
     }
-    const issuerRecord = issuerRecords[0]!;
+    const issuerRecord = issuerRecords[0];
+    if (!issuerRecord) {
+      addIssue("issuer-signature", "ISSUER_SIGNATURE_COUNT", "Envelope must contain exactly one issuer signature record.");
+      return finish(true, activationRequired ? "required" : "not-required");
+    }
     const suppliedAlgorithms = Array.from(issuerRecord.algorithms);
     let algorithmIds: readonly string[];
     try {
@@ -518,7 +535,9 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
           if (!fingerprint) throw new Error("Subject " + subject.subjectId + " has no designated acceptance key");
           const matches = subject.keyBindings?.filter((binding) => binding.fingerprint === fingerprint) ?? [];
           if (matches.length !== 1) throw new Error("Subject " + subject.subjectId + " acceptance-key binding is missing or ambiguous");
-          signerDescriptors.push(descriptorFromBinding(matches[0]!, algorithmIds));
+          const binding = matches[0];
+          if (!binding) throw new Error("Subject " + subject.subjectId + " acceptance-key binding is missing");
+          signerDescriptors.push(descriptorFromBinding(binding, algorithmIds));
         }
       }
       if (new Set(signerDescriptors.map((item) => item.signerId)).size !== signerDescriptors.length) {
@@ -568,9 +587,21 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     const signerSubjects = new Map<string, { subjectId: string; descriptor: SignerDescriptor; binding: SubjectKeyBinding }>();
     if (payload.acceptancePolicy.mode !== "none") {
       for (const subject of payload.subjects) {
-        const fingerprint = subject.acceptanceKeyBindingFingerprint!;
-        const binding = subject.keyBindings!.find((candidate) => candidate.fingerprint === fingerprint)!;
-        const descriptor = signerDescriptors.find((candidate) => candidate.signerId === fingerprint)!;
+        const fingerprint = subject.acceptanceKeyBindingFingerprint;
+        const binding = fingerprint === undefined
+          ? undefined
+          : subject.keyBindings?.find((candidate) => candidate.fingerprint === fingerprint);
+        const descriptor = fingerprint === undefined
+          ? undefined
+          : signerDescriptors.find((candidate) => candidate.signerId === fingerprint);
+        if (!fingerprint || !binding || !descriptor) {
+          addIssue(
+            "recipient-acceptance",
+            "RECIPIENT_SIGNER_BINDING_INVALID",
+            "A subject is missing its issuer-designated acceptance-key binding or signer descriptor.",
+          );
+          return finish(true, activationRequired ? "required" : "not-required");
+        }
         signerSubjects.set(fingerprint, { subjectId: subject.subjectId, descriptor, binding });
       }
     }
@@ -618,7 +649,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
         requiredAlgorithms: Object.freeze([...algorithmIds]),
         acceptedAt: recordJson.timestamp,
       });
-      const statementBytes = this.#cbor.encode(statement as unknown as CborValue, MJKLIC_V1_CBOR_OPTIONS);
+      const statementBytes = this.#cbor.encode(toCborValue(statement, "recipientAcceptanceStatement"), MJKLIC_V1_CBOR_OPTIONS);
       let acceptanceValid = false;
       try {
         acceptanceValid = await this.#signature.verify({
@@ -655,32 +686,39 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     }
     checks["recipient-acceptance"] = true;
 
-    const envelopeJson = envelope.toJSON() as unknown as {
-      seal?: {
-        hash?: { alg?: string; hash?: string };
-        timestamp?: string;
-        sealedBy?: string;
-      };
-    };
-    const seal = envelopeJson.seal;
-    if (!envelope.isSealed || !seal ||
-        typeof seal.hash?.alg !== "string" ||
-        typeof seal.hash.hash !== "string" ||
-        typeof seal.timestamp !== "string" ||
-        typeof seal.sealedBy !== "string" ||
-        seal.sealedBy !== trusted.signerId) {
+    const seal = envelopeData.seal;
+    if (!envelope.isSealed || seal === undefined || !isJsonObjectValue(seal)) {
+      addIssue("seal", "ENVELOPE_SEAL_INVALID", "Finalized license must have a seal created by its independently trusted issuer.");
+      return finish(true, activationRequired ? "required" : "not-required");
+    }
+    const sealHash = seal.hash;
+    if (sealHash === undefined || !isJsonObjectValue(sealHash)) {
+      addIssue("seal", "ENVELOPE_SEAL_INVALID", "Finalized license seal hash is malformed.");
+      return finish(true, activationRequired ? "required" : "not-required");
+    }
+    const sealAlgorithm = sealHash.alg;
+    const sealHashValue = sealHash.hash;
+    const sealTimestamp = seal.timestamp;
+    const sealedBy = seal.sealedBy;
+    if (
+      typeof sealAlgorithm !== "string" ||
+      typeof sealHashValue !== "string" ||
+      typeof sealTimestamp !== "string" ||
+      typeof sealedBy !== "string" ||
+      sealedBy !== trusted.signerId
+    ) {
       addIssue("seal", "ENVELOPE_SEAL_INVALID", "Finalized license must have a seal created by its independently trusted issuer.");
       return finish(true, activationRequired ? "required" : "not-required");
     }
     try {
-      assertCanonicalTimestamp(seal.timestamp, "envelope.seal.timestamp");
+      assertCanonicalTimestamp(sealTimestamp, "envelope.seal.timestamp");
     } catch {
       addIssue("seal", "ENVELOPE_SEAL_TIMESTAMP_INVALID", "Envelope seal timestamp is malformed.");
       return finish(true, activationRequired ? "required" : "not-required");
     }
-    if (Date.parse(seal.timestamp) > nowMs ||
-        Date.parse(seal.timestamp) < issuedAtMs ||
-        (expiresAtMs !== undefined && Date.parse(seal.timestamp) >= expiresAtMs)) {
+    if (Date.parse(sealTimestamp) > nowMs ||
+        Date.parse(sealTimestamp) < issuedAtMs ||
+        (expiresAtMs !== undefined && Date.parse(sealTimestamp) >= expiresAtMs)) {
       addIssue("seal", "ENVELOPE_SEAL_TIME_INVALID", "Envelope seal timestamp is outside the license validity window.");
       return finish(true, activationRequired ? "required" : "not-required");
     }
@@ -696,19 +734,19 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     }
     checks.seal = true;
 
-    const attestation = license.document.proofs.finalizationAttestation as FinalizationAttestationV1 | undefined;
+    const attestation = license.document.proofs.finalizationAttestation;
     if (!attestation) {
       addIssue("finalization-attestation", "FINALIZATION_ATTESTATION_MISSING", "Finalized license is missing its issuer finalization attestation.");
       return finish(true, activationRequired ? "required" : "not-required");
     }
-    const statement = attestation.statement as MajikLicenseFinalizationStatementV1;
+    const statement = attestation.statement;
     let finalizationValid = false;
     try {
       assertCanonicalTimestamp(statement.finalizedAt, "finalization.finalizedAt");
       const statementSealHash = statement.sealHash;
       const actualSealHash = {
-        algorithm: seal.hash.alg.replace(/^hash:/, ""),
-        value: seal.hash.hash,
+        algorithm: sealAlgorithm.replace(/^hash:/, ""),
+        value: sealHashValue,
       };
       const payloadDigest = digestBytes(canonicalPayload);
       const sealedEnvelopeBytes = this.#cbor.encode(
@@ -725,14 +763,14 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
         sameDigest(statement.payloadDigest, payloadDigest) &&
         sameDigest(statement.sealedEnvelopeDigest, sealedEnvelopeDigest) &&
         sameDigest(statementSealHash, actualSealHash) &&
-        statement.sealTimestamp === seal.timestamp &&
+        statement.sealTimestamp === sealTimestamp &&
         statement.sealedBy === trusted.signerId &&
         sameStrings(statement.requiredAlgorithms, algorithmIds) &&
-        Date.parse(statement.finalizedAt) >= Date.parse(seal.timestamp) &&
+        Date.parse(statement.finalizedAt) >= Date.parse(sealTimestamp) &&
         Date.parse(statement.finalizedAt) <= nowMs;
       if (expectedStatementValid && typeof this.#signature.verifyDetached === "function") {
         const statementBytes = this.#cbor.encode(
-          statement as unknown as CborValue,
+          toCborValue(statement, "finalizationStatement"),
           MJKLIC_V1_CBOR_OPTIONS,
         );
         finalizationValid = await this.#signature.verifyDetached({
@@ -854,6 +892,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
           const matches = subject?.keyBindings?.filter((binding) =>
             binding.fingerprint === receiptStatement.recipientKeyFingerprint,
           ) ?? [];
+          const matchedBinding = matches[0];
           const exactLicenseDigest = digestBytes(license.toBytes());
           const receiptDigest = receiptStatement.finalizedLicenseDigest;
           const receiptDigestWellFormed = Boolean(
@@ -870,6 +909,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
             typeof receiptStatement.activationAuthority.authorityId !== "string" ||
             typeof receiptStatement.activationAuthority.keyId !== "string" ||
             !subject ||
+            !matchedBinding ||
             matches.length !== 1 ||
             receiptStatement.recipientKeyBinding?.fingerprint !== receiptStatement.recipientKeyFingerprint ||
             receiptStatement.licenseId !== payload.licenseId ||
@@ -887,8 +927,8 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
                 finalizedLicenseDigest: exactLicenseDigest,
                 issuerId: payload.issuer.issuerId,
                 subjectId: options.subjectId,
-                recipientKeyFingerprint: matches[0]!.fingerprint,
-                expectedSubjectKeyBinding: matches[0]!,
+                recipientKeyFingerprint: matchedBinding.fingerprint,
+                expectedSubjectKeyBinding: matchedBinding,
                 licenseIssuedAt: payload.validity.issuedAt,
                 ...(payload.validity.notBefore !== undefined
                   ? { licenseNotBefore: payload.validity.notBefore }
