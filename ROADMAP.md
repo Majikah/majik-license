@@ -36,7 +36,7 @@ Add optional `metadata` to the outer `MjklicDocumentV1`, following MajikTicket's
 - [x] Preserve metadata through draft, issuance, recipient acceptance, collection, generated-key issuance, finalization, and JSON/CBOR serialization.
 - [x] Prove metadata changes/removal do not alter payload signatures/digests, envelope seals, finalization attestations, or authorization outcomes.
 - [x] Document that metadata is untrusted display data and MUST NOT drive issuer trust, audience matching, entitlement, or authorization decisions.
-- [ ] Complete maintainer-run typecheck, test suite, and build validation before marking the PR ready to merge.
+- [ ] Complete maintainer-run typecheck, type-safety audit, test suite, and build validation before marking the PR ready to merge.
 
 See [LicenseMetadata V1 design proposal](docs/superpowers/specs/2026-12-23-license-metadata-v1-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-license-metadata-v1.md). The field is optional on the outer document; existing MJKLIC V1 documents without metadata remain valid. Strict older readers may reject a document containing the new outer field.
 
