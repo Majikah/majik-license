@@ -1039,7 +1039,7 @@ describe("MajikLicenseVerifierV1Service", () => {
       binding,
     });
     const issuer = createIssuer();
-    const pending = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+    const pending = await issueWithEnrollment(issuer, MajikLicenseFactory.createDraft(payload));
     const { provider } = trustProvider();
     const recipient = new MajikLicenseRecipient(new MajikLicenseRecipientV1Service({
       factory,
@@ -1288,7 +1288,7 @@ describe("MajikLicenseVerifierV1Service", () => {
       binding,
     });
     const issuer = createIssuer();
-    const pending = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+    const pending = await issueWithEnrollment(issuer, MajikLicenseFactory.createDraft(payload));
     const { provider } = trustProvider();
     const recipient = new MajikLicenseRecipient(new MajikLicenseRecipientV1Service({
       factory,
@@ -1479,7 +1479,7 @@ describe("MajikLicenseVerifierV1Service", () => {
       binding,
     });
     const issuer = createIssuer();
-    const pending = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+    const pending = await issueWithEnrollment(issuer, MajikLicenseFactory.createDraft(payload));
     const { trusted, provider } = trustProvider();
     const recipient = new MajikLicenseRecipient(new MajikLicenseRecipientV1Service({
       factory,
