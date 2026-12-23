@@ -1,5 +1,5 @@
 import { validateLicensePayloadV1 } from "../validation/payload-validator.js";
-import type { LicenseLimits } from "../limits.js";
+import { resolveLicenseLimits, type LicenseLimits } from "../limits.js";
 import type { LicensePayloadV1 } from "../types/payload.js";
 import type { LicenseMetadata } from "../types/license-metadata.js";
 import { validateLicenseMetadata } from "../validation/license-metadata-validator.js";
@@ -8,22 +8,39 @@ import { validateLicenseMetadata } from "../validation/license-metadata-validato
 export class MajikLicenseDraft {
   readonly payload: LicensePayloadV1;
   readonly metadata?: LicenseMetadata;
+  readonly #limits: LicenseLimits;
 
-  private constructor(payload: LicensePayloadV1, metadata?: LicenseMetadata) {
+  private constructor(
+    payload: LicensePayloadV1,
+    limits: LicenseLimits,
+    metadata?: LicenseMetadata,
+  ) {
     this.payload = payload;
+    this.#limits = limits;
     if (metadata !== undefined) this.metadata = metadata;
     Object.freeze(this);
   }
 
-  static create(input: unknown, limits?: Partial<LicenseLimits>): MajikLicenseDraft {
-    return new MajikLicenseDraft(validateLicensePayloadV1(input, limits));
+  static create(input: unknown, overrides?: Partial<LicenseLimits>): MajikLicenseDraft {
+    const limits = resolveLicenseLimits(overrides);
+    return new MajikLicenseDraft(validateLicensePayloadV1(input, limits), limits);
+  }
+
+  /** Return a new unsigned draft with replacement validated claims, retaining its metadata and limits. */
+  withPayload(input: unknown): MajikLicenseDraft {
+    return new MajikLicenseDraft(
+      validateLicensePayloadV1(input, this.#limits),
+      this.#limits,
+      this.metadata,
+    );
   }
 
   /** Return a new draft with replacement display metadata; undefined removes it. */
   withMetadata<TMetadata extends LicenseMetadata>(metadata: TMetadata | undefined): MajikLicenseDraft {
     return new MajikLicenseDraft(
       this.payload,
-      metadata === undefined ? undefined : validateLicenseMetadata(metadata),
+      this.#limits,
+      metadata === undefined ? undefined : validateLicenseMetadata(metadata, this.#limits),
     );
   }
 
