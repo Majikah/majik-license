@@ -19,3 +19,4 @@ export * from "./options.js";
 export * from "./result.js";
 
 export * from "./subject-proof.js";
+export * from "./subject-enrollment.js";
