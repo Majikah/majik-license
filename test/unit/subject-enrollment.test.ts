@@ -248,9 +248,14 @@ describe("MJKLIC V1 subject-key enrollment proof-of-possession", () => {
     const state = createTrackedStateProvider();
     const issuer = createIssuer(state.provider);
     const draft = createDraft("license-subject-enrollment-bad-nonce");
-    const proof = await createProof(issuer, draft, {
-      nonce: new Uint8Array(31).fill(0x44),
-    });
+    const validProof = await createProof(issuer, draft);
+    const proof = {
+      ...validProof,
+      challenge: {
+        ...validProof.challenge,
+        nonce: new Uint8Array(31).fill(0x44),
+      },
+    };
     await expect(issuer.issue(draft, {
       subjectEnrollmentProofs: [{
         subjectId: SUBJECT_ID,
