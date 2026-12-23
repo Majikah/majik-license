@@ -3,24 +3,24 @@ import type { SignerDescriptor } from "../types/key.js";
 import { decodeBase64UrlToBase64 } from "./encoding.js";
 import { stableStringify } from "./serialization.js";
 
-export interface ExpectedSignerDescriptor {
+export interface ExpectedSignerDescriptor<TKeyId extends string = string> {
   readonly signerId: string;
   readonly keys: readonly {
-    readonly id: string;
+    readonly id: TKeyId;
     readonly publicKey: string;
   }[];
 }
 
-export type KeyIdResolver = (
+export type KeyIdResolver<TKeyId extends string = string> = (
   algorithmIds: readonly string[],
   field?: string,
-) => readonly string[];
+) => readonly TKeyId[];
 
 /** Convert a domain signer descriptor to Majik Signature's expected-signer shape. */
-export function toExpectedSignerDescriptor(
+export function toExpectedSignerDescriptor<TKeyId extends string>(
   descriptor: SignerDescriptor,
-  resolveKeyIds: KeyIdResolver,
-): ExpectedSignerDescriptor {
+  resolveKeyIds: KeyIdResolver<TKeyId>,
+): ExpectedSignerDescriptor<TKeyId> {
   const keyIds = resolveKeyIds(
     descriptor.keys.map((key) => key.algorithmId),
     `signer ${descriptor.signerId} algorithms`,
@@ -47,9 +47,9 @@ export function toExpectedSignerDescriptor(
 }
 
 /** Compare expected signer sets independent of signer/key ordering. */
-export function equalSignerSets(
-  left: readonly ExpectedSignerDescriptor[],
-  right: readonly ExpectedSignerDescriptor[],
+export function equalSignerSets<TKeyId extends string>(
+  left: readonly ExpectedSignerDescriptor<TKeyId>[],
+  right: readonly ExpectedSignerDescriptor<TKeyId>[],
 ): boolean {
   const normalize = (signers: readonly ExpectedSignerDescriptor[]) => signers
     .map((signer) => ({

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Consolidate repeated logic under `src/core` and add a safe, typed `@majikah/majik-license/utils` developer API without changing existing SDK behavior.
+**Goal:** Consolidate repeated logic under `src/core` and add a safe, typed `majik-license/utils` developer API without changing existing SDK behavior.
 
 **Architecture:** Keep protocol, lifecycle and adapter boundaries intact. Extract pure cross-cutting helpers into focused `src/core/utils` modules, reuse common validation guards, and expose validated builder/parser/inspection helpers through a dedicated barrel and package export.
 
