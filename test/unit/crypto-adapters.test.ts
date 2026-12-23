@@ -19,6 +19,7 @@ import { toMajikSignatureEnvelopeV2Data, toMajikSignatureRecordJsonObject } from
 import type { SignerDescriptor } from "../../src/core/types/key.js";
 import type { MajikLicenseFinalizationStatementV1, MajikSignatureEnvelopeV2Data } from "../../src/core/types/proofs.js";
 import type { JsonObject, JsonValue } from "../../src/core/types/common.js";
+import { isJsonObjectValue } from "../../src/core/validation/guards.js";
 
 const passphrase = "majik-license-adapter-test-passphrase";
 const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
@@ -45,7 +46,7 @@ function base64UrlToBytes(value: string): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-function signerDescriptor(key: MajikKey, algorithms: readonly string[] = ALGORITHMS): SignerDescriptor {
+function signerDescriptor(key: MajikKey, algorithms: readonly KeyId[] = ALGORITHMS): SignerDescriptor {
   return {
     signerId: key.fingerprint,
     keys: algorithms.map((algorithmId) => ({
@@ -58,7 +59,7 @@ function signerDescriptor(key: MajikKey, algorithms: readonly string[] = ALGORIT
 }
 
 function asJsonObject(value: JsonValue | undefined, field: string): JsonObject {
-  if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) {
+  if (value === undefined || !isJsonObjectValue(value)) {
     throw new Error(field + " must be a JSON object");
   }
   return value;
@@ -553,7 +554,7 @@ describe("concrete Majik crypto adapters", () => {
 
     for (const candidate of detachedRecords) {
       await expect(verifier.verifyDetached({
-        record: candidate.record,
+        record: toMajikSignatureRecordJsonObject(candidate.record),
         payload: candidate.payload,
         domain: candidate.domain,
         requiredAlgorithms: algorithms,
@@ -564,7 +565,7 @@ describe("concrete Majik crypto adapters", () => {
       for (const otherDomain of domains) {
         if (otherDomain === candidate.domain) continue;
         await expect(verifier.verifyDetached({
-          record: candidate.record,
+          record: toMajikSignatureRecordJsonObject(candidate.record),
           payload: candidate.payload,
           domain: otherDomain,
           requiredAlgorithms: algorithms,
