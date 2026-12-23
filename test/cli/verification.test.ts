@@ -116,6 +116,28 @@ describe("Phase 4 verification CLI handlers", () => {
     }
   });
 
+  it("rejects malformed detached activation receipt JSON before verification", async () => {
+    const harness = await createHarness();
+    try {
+      const receiptPath = join(harness.directory, "activation-receipt.json");
+      await writeFile(receiptPath, JSON.stringify({
+        format: "MJKLIC-ACTIVATION-RECEIPT",
+        version: 1,
+        statement: {},
+        authoritySignature: {},
+      }), "utf8");
+
+      await expect(harness.handlers.verify({
+        inputPath: harness.inputPath,
+        trustStorePath: "./trust/publishers.json",
+        activationReceiptPath: receiptPath,
+      })).rejects.toThrow();
+      expect(harness.verifyDetailed).not.toHaveBeenCalled();
+    } finally {
+      await rm(harness.directory, { recursive: true, force: true });
+    }
+  });
+
   it("fails closed when the host has not configured a verifier resolver", async () => {
     const directory = await mkdtemp(join(tmpdir(), "majik-license-cli-no-verifier-"));
     try {
