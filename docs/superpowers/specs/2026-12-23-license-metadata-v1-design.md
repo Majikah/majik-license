@@ -1,53 +1,58 @@
-# LicenseMetadata V1 — design proposal
+# LicenseMetadata V1 — corrected design proposal
 
-**Status:** Proposed design for the next SDK implementation batch. The decisions below are intended to guide implementation; they are not yet a frozen MJKLIC wire specification.
+**Status:** Corrected proposal for the next SDK implementation batch. This document supersedes the earlier signed-payload placement proposal. `LicenseMetadata` is purely presentational and is deliberately outside every authenticated MJKLIC V1 claim and digest scope.
 
 ## 1. Goal
 
-Add an optional, typed `LicenseMetadata` property to an MJKLIC V1 license. It carries descriptive information about the licensed software, issuer/publisher, target application, and platform. Applications may extend it with their own required and optional fields.
+Add an optional, typed `LicenseMetadata` property to the outer MJKLIC V1 document. It carries display information about the licensed software, issuer/publisher, target application, and platform. Applications may extend it with their own required and optional fields.
 
 The shape follows the reusable domain-type, immutable-value, strict-validation, and generic extension pattern used by MajikTicket's `TicketMetadata` / `EventMetadata`:
 
 - [MajikTicket metadata domain types](https://github.com/Majikah/majik-ticket/blob/main/src/domain/metadata.ts)
 - [MajikTicket metadata validation](https://github.com/Majikah/majik-ticket/blob/main/src/validation/metadata.ts)
-- [MajikTicket metadata encoding](https://github.com/Majikah/majik-ticket/blob/main/src/protocol/v1/metadata-codec.ts)
+- [MajikTicket metadata codec](https://github.com/Majikah/majik-ticket/blob/main/src/protocol/v1/metadata-codec.ts)
 - [MajikTicket metadata design notes](https://github.com/Majikah/majik-ticket/blob/main/docs/DISPLAY_METADATA.md)
+- [MajikTicket document model and withMetadata()](https://github.com/Majikah/majik-ticket/blob/main/src/domain/ticket-document.ts)
 
-MajikTicket's metadata is explicitly unsigned display data on the outer ticket document. MajikLicense should not copy that trust placement for publisher/software identity: license metadata will be **inside the issuer-authenticated payload**.
+The defining behavior is the same as TicketMetadata: metadata is optional, display-only, unsigned, independently replaceable, and excluded from authenticated data and digest scopes.
 
 ## 2. Placement and trust semantics
 
-The new property is:
+The property belongs on the outer document, alongside `payload` and `proofs`:
 
 ```ts
-interface LicensePayloadV1 {
-  // Existing fields...
-  readonly metadata?: LicenseMetadata;
+interface MjklicDocumentV1 {
+  format: "MJKLIC";
+  protocolVersion: 1;
+  containerVersion: 1;
+  payload: LicensePayloadV1;       // issuer-authenticated claims
+  proofs: LicenseProofBundleV1;    // cryptographic evidence
+  metadata?: LicenseMetadata;      // unsigned display-only information
 }
 ```
 
-It MUST be placed at `payload.metadata`, not at the outer `MjklicDocumentV1` level.
+It MUST NOT be added to `LicensePayloadV1`, the canonical payload map, the issuer signature input, or any finalization-attestation statement/digest.
 
-Reasons:
+Consequences:
 
-1. Software, issuer-display, application, and platform descriptions are expected to be presented as information supplied by the issuer.
-2. Putting metadata in the canonical payload means the existing issuer signature, payload digest, finalization attestation, and deterministic-CBOR pipeline cover it automatically.
-3. A mutation to metadata after issuance MUST invalidate issuer-payload verification.
-4. The SDK MUST NOT introduce an unsigned metadata override that can replace the issuer-authenticated value.
+1. Adding, changing, or removing metadata MUST NOT change canonical payload bytes/digest or the issuer signature.
+2. Adding, changing, or removing metadata MUST NOT invalidate the envelope seal or finalization attestation.
+3. `MajikLicense.withMetadata()` MUST return a new immutable document with the same payload and proof bundle and replacement metadata. Passing `undefined` removes it.
+4. JSON and deterministic-CBOR serialization include metadata as an ordinary outer-document field, but parsing/serialization MUST NOT promote it into authenticated claims.
+5. Metadata may be supplied before issuance and carried through issuance/acceptance/finalization, or attached/replaced after issuance. It remains equally untrusted in either case.
 
-The nested `metadata.issuer` object is descriptive only. The cryptographic issuer identity continues to come from `payload.issuer.issuerId`, `keyId`, and `signerId`, checked against independently provisioned issuer trust. Likewise, `payload.audience` remains the authoritative application audience. Metadata MUST NOT replace issuer trust, audience checks, entitlements, constraints, validity, activation, acceptance, or proof policy.
+The SDK MUST clearly document that metadata can be modified by anyone holding the file. It is a presentation hint, not evidence that a software name, publisher display name, application label, or platform claim is true. A UI may display it with an “unverified/presentational” trust posture. It MUST NOT be used for issuer trust, audience matching, entitlement decisions, validity checks, subject identity, activation, acceptance, enrollment, session/device proof, revocation, or any authorization decision.
 
-Metadata is immutable after issuance. A metadata update requires a newly issued license and, where applicable, the existing signed supersession relationship. The verifier and runtime MUST NOT make authorization decisions from metadata.
+The authoritative cryptographic issuer remains `payload.issuer`, independently checked against verifier-configured trust. The authoritative audience remains `payload.audience`. The descriptive `metadata.issuer` block is not a trust anchor and may differ from the cryptographic issuer descriptor without changing verification.
 
 ## 3. Proposed public type pattern
 
-The intended public types are exported from the core type barrel and package root:
+The public types should be exported from `src/core/types/index.ts` and the package root.
 
 ```ts
 export type LicenseMetadataValue = JsonValue;
 export type LicenseMetadataJSON = JsonObject;
 
-/** Core required software identity and optional descriptive properties. */
 export type LicenseSoftwareMetadata = Readonly<{
   name: string;
   identifier?: string;
@@ -58,7 +63,6 @@ export type LicenseSoftwareMetadata = Readonly<{
   logoUrl?: string;
 }>;
 
-/** Display information for the issuer; it does not establish issuer trust. */
 export type LicenseIssuerMetadata = Readonly<{
   name: string;
   websiteUrl?: string;
@@ -67,7 +71,6 @@ export type LicenseIssuerMetadata = Readonly<{
   termsOfServiceUrl?: string;
 }>;
 
-/** Descriptive identity of the application covered by the license audience. */
 export type LicenseApplicationMetadata = Readonly<{
   name: string;
   identifier?: string;
@@ -78,7 +81,6 @@ export type LicenseApplicationMetadata = Readonly<{
   iconUrl?: string;
 }>;
 
-/** Optional platform detail; if present, name is required. */
 export type LicensePlatformMetadata = Readonly<{
   name: string;
   version?: string;
@@ -87,14 +89,9 @@ export type LicensePlatformMetadata = Readonly<{
   runtimeVersion?: string;
 }>;
 
-/**
- * Custom fields are flattened beside the built-in fields, as in EventMetadata.
- * TRequired and TOptional let a publisher describe its own required/optional
- * compile-time fields without changing the SDK's base contract.
- */
 export type LicenseMetadata<
-  TRequired extends object = Record<never, never>,
-  TOptional extends object = Readonly<Record<string, JsonValue>>,
+  TRequired extends Record<string, JsonValue> = Record<never, never>,
+  TOptional extends Record<string, JsonValue> = Record<never, never>,
 > = Readonly<{
   software: LicenseSoftwareMetadata;
   issuer: LicenseIssuerMetadata;
@@ -104,76 +101,94 @@ export type LicenseMetadata<
 } & TRequired & Partial<TOptional>>;
 ```
 
-The exact type aliases and field names should be finalized during implementation, but these semantics are the intended contract:
+The intended semantics are:
 
-- If `metadata` is present, `software`, `issuer`, and `application` are required objects.
+- If metadata is present, `software`, `issuer`, and `application` are required objects.
 - `software.name`, `issuer.name`, and `application.name` are required non-empty strings.
-- Their identifiers, versions, vendor, descriptions, URLs, build, and channel fields are optional.
-- `platform` is optional so a license may target multiple or platform-neutral audiences. When present, `platform.name` is required; version, architecture, and runtime details are optional.
-- Custom fields are flattened into the metadata object. The generic's required and optional type parameters allow applications to declare their own compile-time contract.
+- Identifiers, versions, vendor, descriptive text, and URLs are optional.
+- `platform` is optional; when present, `platform.name` is required. Version, architecture, and runtime details are optional.
+- `TRequired` and `TOptional` describe application-specific flattened custom fields at compile time. Required custom properties are required by the TypeScript type; optional custom properties are optional.
 - Built-in field names are reserved and custom fields MUST NOT collide with them.
-- Applications SHOULD use reverse-DNS or otherwise stable namespaced custom field names to reduce cross-vendor collisions.
+- Publishers SHOULD use stable reverse-DNS names or another collision-resistant naming convention for custom fields.
 
-The SDK can validate the generic JSON shape of arbitrary custom fields, but it cannot infer an application's generic type when parsing an untyped document. A publisher that requires runtime presence/semantics for its own custom fields MUST apply its own schema validation after parsing. Custom fields MUST NOT be treated as critical authorization rules. Policy extensions that must fail closed when unknown continue to use `LicenseExtension` and `CriticalExtensionEvaluator`.
+The generic parameters cannot be recovered from an untyped parsed file. The SDK validates custom values as safe bounded JSON, while applications that require runtime presence or semantics for their own custom fields MUST run their own schema validator. Custom metadata is never a critical policy mechanism. Continue using `LicenseExtension` and `CriticalExtensionEvaluator` for policy extensions that must fail closed when unknown.
 
-## 4. Value and validation rules
+## 4. Draft, document, and lifecycle API
 
-V1 metadata is JSON-compatible data only. It does not accept `MajikMoney`, `Uint8Array`, opaque class instances, functions, symbols, dates, or implicit binary/image payloads. Use bounded absolute URLs for logos/icons rather than embedding arbitrary binary data.
+Follow the immutable snapshot semantics of MajikTicket while fitting the current MajikLicense draft/document model:
+
+- `MajikLicenseDraft` exposes optional `metadata` and an immutable `withMetadata(metadata | undefined)` method. This stores presentation data separately from `draft.payload`.
+- Draft construction remains backward-compatible for payload-only input. Metadata may be supplied through an explicit metadata option or attached through `draft.withMetadata()`; do not wrap or rename the existing payload input shape.
+- Issuance copies draft metadata to the resulting outer `MjklicDocumentV1.metadata` without passing it to the canonical payload builder.
+- Recipient acceptance preserves the incoming document metadata.
+- `collectAcceptance(currentPending, recipientResponse)` preserves the current pending document's metadata; a recipient response MUST NOT overwrite it as a side effect of collecting signatures.
+- `finalize(pending)` preserves pending metadata.
+- Generated-recipient-key issuance preserves draft metadata.
+- `MajikLicense` exposes a safe `metadata` getter and immutable `withMetadata(metadata | undefined)` replacement method. Metadata can be changed or removed without resigning.
+- The document's JSON/CBOR representations include metadata at the outer level. No metadata is inserted into `MajikLicenseDraft.payload`.
+
+The exact factory option name and overload should be selected to preserve existing call sites and avoid overloading `LicenseLimits` with display data.
+
+## 5. Value and validation rules
+
+V1 metadata is JSON-compatible data only. It does not accept `MajikMoney`, `Uint8Array`, opaque class instances, functions, symbols, dates, or implicit binary/image payloads. Use bounded HTTP(S) URLs for logo/icon references; parsing and verification MUST NOT fetch them.
 
 The validator MUST:
 
-- Require a plain object with enumerable own data properties only; reject getters, setters, symbols, inherited members, explicit `undefined`, cycles, and sparse arrays.
-- Require all three core objects and their required `name` fields when `metadata` is present.
-- Validate optional string fields as trimmed, non-empty, bounded, well-formed Unicode strings.
-- Validate URLs as absolute HTTP(S) URLs with no embedded credentials. Parsing and verification MUST NOT dereference/fetch metadata URLs.
-- Validate platform and custom nested objects with exact built-in keys plus bounded custom JSON fields.
-- Reject unsafe/prototype-sensitive keys, reserved built-in collisions, and secret-bearing field names using the existing document-level secret scan.
-- Preserve the V1 safe-integer-only numeric model; floats, NaN, and infinities are invalid.
-- Reuse configured maximum nesting, per-string, and aggregate node/document/payload bounds. Add a dedicated metadata entry/byte ceiling only if it can be enforced consistently at construction, JSON parse, and CBOR parse boundaries.
-- Deep-clone and freeze the normalized metadata so caller-owned objects cannot mutate a draft or parsed document after validation.
+- Require plain objects with enumerable own data properties only; reject getters, setters, symbols, inherited members, explicit `undefined`, cycles, sparse arrays, and opaque class instances.
+- Require the three core metadata objects and their required `name` fields when metadata is present.
+- Validate optional string values as non-empty where provided, trimmed, bounded, and well-formed Unicode.
+- Validate URLs as absolute HTTP(S) URLs without embedded credentials. Never dereference them.
+- Validate platform and nested objects with exact built-in keys plus bounded custom JSON fields.
+- Reject unsafe/prototype-sensitive keys, built-in name collisions, and secret-bearing field names. Reuse the document-level secret scan over outer metadata.
+- Preserve the MJKLIC V1 safe-integer-only value model; floating-point numbers, NaN, and infinities are invalid.
+- Enforce top-level entry, collection, depth, per-string, aggregate node, and document byte bounds. Introduce a metadata-specific byte ceiling only when it is consistently enforced in construction, JSON parsing, and CBOR parsing.
+- Deep-clone and freeze plain nested objects/arrays so caller-owned mutations cannot change a draft/document snapshot.
+- Return detached metadata snapshots when mutable byte-like values are ever supported; the recommended V1 contract avoids byte arrays entirely.
 
-Validation MUST occur in `validateLicensePayloadV1()` and therefore apply consistently to drafts, JSON parsing, CBOR parsing, issuer input, and canonicalization. No validation-only path may accept a shape that the canonical payload path rejects.
+Validation occurs at document construction/parsing, not payload validation. Payload canonicalization remains unchanged and must ignore document metadata.
 
-## 5. Encoding and cryptographic behavior
+## 6. Encoding and cryptographic behavior
 
-All metadata values are ordinary JSON-compatible payload values. The current `v1PayloadToCborWire()` mapping converts only schema-defined public-key/signature byte fields; metadata strings and values remain ordinary CBOR text, integers, arrays, maps, booleans, and null. No metadata URL fetch, Base64 heuristic, custom CBOR tag, or non-JSON in-memory type is introduced.
+The existing generic JSON and deterministic-CBOR outer document codecs carry the optional metadata map as ordinary JSON-compatible data. The V1 wire mapper adds/removes it only at the document level. It MUST NOT modify `v1PayloadToCborWire()` or `DeterministicCborV1PayloadCanonicalizer` to include metadata.
 
-Because `payload.metadata` is part of the canonical payload map:
+Cryptographic behavior MUST be demonstrably unchanged:
 
-- It is included in the issuer's canonical payload signature and payload digest.
-- It is included in the finalization-attestation payload digest.
-- JSON and deterministic-CBOR representations MUST round-trip to the same normalized metadata.
-- Changing, removing, or replacing metadata after issuance MUST result in issuer-payload signature failure.
-- The metadata is authenticated as issuer-supplied descriptive content, but metadata values are not independent trust anchors and do not authorize code execution or entitlements.
+- Canonical payload bytes and payload digest are identical for the same payload/proofs regardless of metadata presence or contents.
+- Issuer payload verification succeeds after metadata is changed or removed.
+- Envelope seal and finalization-attestation verification succeed after metadata is changed or removed.
+- JSON/CBOR round trips preserve metadata and the signed payload/proofs unchanged.
+- Updating metadata changes serialized document bytes, but does not change signed claims or cryptographic verification results.
 
-## 6. Versioning and compatibility
+## 7. Versioning and compatibility
 
-The repository's V1 schema is still an implementation candidate and has not been frozen. Add `metadata` now as an optional field in the V1 payload schema before that freeze.
+The new field is on the outer MJKLIC V1 document, not the V1 payload schema. Existing payload schema, canonical payload encoding, signature domain, finalization statement, and crypto vectors remain unchanged.
 
-New SDK versions MUST continue to accept existing V1 payloads without `metadata`. Strict older SDK versions that do not recognize the new property may reject newly issued payloads containing it as an unsupported field; they MUST fail closed rather than ignore an unknown signed top-level claim. This is a one-way reader-compatibility boundary, not a reason to relax exact-key validation.
+The document validator will accept the optional `metadata` key and continue accepting existing documents that omit it. Strict older SDK versions that do not recognize outer metadata may reject documents containing it; they MUST fail closed rather than silently treating an unknown field as trusted data. This reader-compatibility limitation must be documented.
 
-After MJKLIC V1 is frozen/released, additions to the signed payload schema require an explicit new payload schema version or protocol decision. Do not silently add further top-level fields to a frozen V1 schema.
-
-## 7. Tests
+## 8. Tests
 
 Required coverage:
 
 - Valid core metadata with only the required nested names.
-- Every optional built-in field independently and in combination.
-- Optional `platform`, including required `platform.name` when present.
-- Generic required/optional custom type contracts and accepted arbitrary JSON custom values.
-- Rejection of missing core objects/names, unsupported built-in keys, reserved-key collisions, malformed URLs, credentials in URLs, explicit undefined, accessors, symbols, inherited/prototype-sensitive keys, secret-like names, cycles, sparse arrays, floats, malformed Unicode, excessive depth/string/entry/aggregate size.
-- Draft and parsed document immutability after source-object mutation.
-- JSON and CBOR round-trip equivalence.
-- Real issuer signature verification succeeds with metadata and fails after metadata mutation/removal/substitution.
-- Legacy payloads without metadata remain accepted by the new SDK.
-- Existing verifier/runtime decisions remain unchanged by metadata presence or values.
+- Each optional built-in field independently and in combination.
+- Optional platform; if present, `platform.name` is required.
+- Compile-time custom required/optional metadata types.
+- Safe custom JSON fields and rejection of unsupported built-in keys, reserved collisions, malformed URLs, credential-bearing URLs, explicit undefined, accessors, symbols, inherited/prototype-sensitive keys, secret-like names, cycles, sparse arrays, floats, malformed Unicode, and excessive depth/string/entry/aggregate size.
+- Draft/document metadata snapshot immutability and metadata getter detachment.
+- `withMetadata()` replacement/removal preserves the exact payload and proof bundle.
+- Issuance, recipient acceptance, acceptance collection, generated-key issuance, and finalization preserve metadata according to the lifecycle rules.
+- JSON and CBOR outer-document round-trip equivalence.
+- Canonical payload bytes/digest and finalization evidence remain identical when only metadata changes.
+- A finalized license remains cryptographically valid after metadata modification/removal.
+- Legacy documents without metadata remain accepted.
+- Verifier/runtime authorization outcomes are unaffected by metadata contents.
 
 No CI workflows or GitHub Actions are introduced by this feature.
 
-## 8. Deferred decisions
+## 9. Deferred decisions
 
-- A publisher-specific runtime metadata schema registry is not part of the first SDK implementation. Applications can validate their custom generic fields at their own boundary.
-- Metadata is not a policy/entitlement engine, app update mechanism, download manifest, license refresh endpoint, or source of platform compatibility enforcement.
-- Embedded logos/icons, MIME sniffing, image codecs, metadata networking, and unsigned outer-document metadata are out of scope for V1.
-- The first iteration models one optional platform descriptor. Multiple platform targets can be represented by custom fields or added in a separately versioned schema once concrete requirements exist.
+- A publisher-specific runtime metadata schema registry is not part of the SDK's first implementation. Applications validate their custom required fields at their own boundary.
+- Metadata is not an update manifest, download descriptor, refresh endpoint, compatibility policy, or entitlement engine.
+- Embedded logos/icons, MIME sniffing, image codecs, metadata networking, and non-JSON binary values are out of scope.
+- The first iteration models one optional platform descriptor. Multiple platform targets may be represented through custom fields or added in a separately versioned design if concrete requirements emerge.
