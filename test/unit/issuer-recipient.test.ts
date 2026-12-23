@@ -39,11 +39,7 @@ const createProvisionedFinalizedLicense = (keyFingerprint: string) => {
 
 const createProvisioningMaterial = (keyFingerprint = "provisioned-key-fingerprint") => ({
   keyFingerprint,
-  recoveryProfileId: "majik-key-recovery-v1-test",
-  mnemonicLanguage: "en",
-  entropyBits: 128 as const,
-  wordCount: 12 as const,
-  takeMnemonic: vi.fn(() => "TEST-ONLY-NOT-A-REAL-RECOVERY-PHRASE"),
+  takeRecoveryMaterial: vi.fn(() => "TEST-ONLY-PROVIDER-RECOVERY-MATERIAL"),
   dispose: vi.fn(),
 });
 
@@ -177,24 +173,18 @@ describe("MajikLicenseIssuer facade", () => {
     expect(result.publicKeyBinding).toEqual(createProvisioningBinding(material.keyFingerprint));
     expect(result.recipientProvisioning).not.toBe(material);
     expect(result.recipientProvisioning.keyFingerprint).toBe(material.keyFingerprint);
-    expect(result.recipientProvisioning).toMatchObject({
-      recoveryProfileId: "majik-key-recovery-v1-test",
-      mnemonicLanguage: "en",
-      entropyBits: 128,
-      wordCount: 12,
-    });
     expect(Object.isFrozen(result)).toBe(true);
-    expect(material.takeMnemonic).not.toHaveBeenCalled();
-    expect(JSON.stringify(result.license.toJSON())).not.toContain("TEST-ONLY-NOT-A-REAL-RECOVERY-PHRASE");
+    expect(material.takeRecoveryMaterial).not.toHaveBeenCalled();
+    expect(JSON.stringify(result.license.toJSON())).not.toContain("TEST-ONLY-PROVIDER-RECOVERY-MATERIAL");
 
-    expect(JSON.stringify(result.recipientProvisioning)).not.toContain("TEST-ONLY-NOT-A-REAL-RECOVERY-PHRASE");
-    expect(result.recipientProvisioning.takeMnemonic()).toBe("TEST-ONLY-NOT-A-REAL-RECOVERY-PHRASE");
-    expect(material.takeMnemonic).toHaveBeenCalledOnce();
-    expect(() => result.recipientProvisioning.takeMnemonic()).toThrow(MajikLicenseAuthorizationError);
+    expect(JSON.stringify(result.recipientProvisioning)).not.toContain("TEST-ONLY-PROVIDER-RECOVERY-MATERIAL");
+    expect(result.recipientProvisioning.takeRecoveryMaterial()).toBe("TEST-ONLY-PROVIDER-RECOVERY-MATERIAL");
+    expect(material.takeRecoveryMaterial).toHaveBeenCalledOnce();
+    expect(() => result.recipientProvisioning.takeRecoveryMaterial()).toThrow(MajikLicenseAuthorizationError);
     result.recipientProvisioning.dispose();
     result.recipientProvisioning.dispose();
     expect(material.dispose).toHaveBeenCalledOnce();
-    expect(() => result.recipientProvisioning.takeMnemonic()).toThrow(MajikLicenseAuthorizationError);
+    expect(() => result.recipientProvisioning.takeRecoveryMaterial()).toThrow(MajikLicenseAuthorizationError);
   });
 
   it("disposes provisioning material if the issuer port returns an unfinalized license", async () => {
@@ -218,7 +208,7 @@ describe("MajikLicenseIssuer facade", () => {
       },
     )).rejects.toBeInstanceOf(MajikLicensePolicyError);
     expect(material.dispose).toHaveBeenCalledOnce();
-    expect(material.takeMnemonic).not.toHaveBeenCalled();
+    expect(material.takeRecoveryMaterial).not.toHaveBeenCalled();
   });
 
   it("rejects a final license that does not bind the provisioned public key", async () => {
@@ -305,10 +295,10 @@ describe("MajikLicenseIssuer facade", () => {
     expect(material.dispose).toHaveBeenCalledOnce();
   });
 
-  it("disposes an empty mnemonic result and does not permit a retry", async () => {
+  it("disposes an empty recovery-material result and does not permit a retry", async () => {
     const material = {
       ...createProvisioningMaterial(),
-      takeMnemonic: vi.fn(() => "   "),
+      takeRecoveryMaterial: vi.fn(() => "   "),
     };
     const issuer = new MajikLicenseIssuer({
       issue: vi.fn(),
@@ -328,18 +318,18 @@ describe("MajikLicenseIssuer facade", () => {
       },
     );
 
-    expect(() => result.recipientProvisioning.takeMnemonic())
+    expect(() => result.recipientProvisioning.takeRecoveryMaterial())
       .toThrow(MajikLicenseConfigurationError);
-    expect(material.takeMnemonic).toHaveBeenCalledOnce();
+    expect(material.takeRecoveryMaterial).toHaveBeenCalledOnce();
     expect(material.dispose).toHaveBeenCalledOnce();
-    expect(() => result.recipientProvisioning.takeMnemonic())
+    expect(() => result.recipientProvisioning.takeRecoveryMaterial())
       .toThrow(MajikLicenseAuthorizationError);
   });
 
-  it("disposes the handle when the provider fails while revealing the mnemonic", async () => {
+  it("disposes the handle when the provider fails while revealing provider recovery material", async () => {
     const material = {
       ...createProvisioningMaterial(),
-      takeMnemonic: vi.fn(() => {
+      takeRecoveryMaterial: vi.fn(() => {
         throw new Error("test provider failure");
       }),
     };
@@ -361,14 +351,14 @@ describe("MajikLicenseIssuer facade", () => {
       },
     );
 
-    expect(() => result.recipientProvisioning.takeMnemonic()).toThrow("test provider failure");
-    expect(material.takeMnemonic).toHaveBeenCalledOnce();
+    expect(() => result.recipientProvisioning.takeRecoveryMaterial()).toThrow("test provider failure");
+    expect(material.takeRecoveryMaterial).toHaveBeenCalledOnce();
     expect(material.dispose).toHaveBeenCalledOnce();
-    expect(() => result.recipientProvisioning.takeMnemonic())
+    expect(() => result.recipientProvisioning.takeRecoveryMaterial())
       .toThrow(MajikLicenseAuthorizationError);
   });
 
-  it("rejects an enumerable mnemonic property on the recovery handle", async () => {
+  it("rejects an additional enumerable provider data on the recovery handle", async () => {
     const material = {
       ...createProvisioningMaterial(),
       mnemonic: "TEST-ONLY-SECRET",
