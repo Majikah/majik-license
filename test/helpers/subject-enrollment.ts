@@ -100,7 +100,7 @@ export function createSubjectEnrollmentTestStateProvider(): SubjectEnrollmentSta
   };
 }
 
-export interface CreateSubjectEnrollmentProofInputsOptions extends IssueOptions {
+export interface CreateSubjectEnrollmentProofInputsOptions extends Pick<IssueOptions, "signaturePolicy"> {
   readonly resolveSubjectKey: (subjectId: string, keyFingerprint: string) => MajikKey | undefined;
 }
 
@@ -121,7 +121,7 @@ export async function createSubjectEnrollmentProofInputs(
           " and fingerprint " + binding.fingerprint,
         );
       }
-      const issueOptions: IssueOptions = options.signaturePolicy
+      const issueOptions: Pick<IssueOptions, "signaturePolicy"> = options.signaturePolicy
         ? { signaturePolicy: options.signaturePolicy }
         : {};
       const challenge = await issuer.createSubjectEnrollmentChallenge(draft, {
