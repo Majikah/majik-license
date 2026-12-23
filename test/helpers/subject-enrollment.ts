@@ -18,6 +18,7 @@ interface StoredChallenge {
   readonly request: SubjectEnrollmentChallengeIssueRequest;
   readonly challenge: SubjectEnrollmentChallengeV1;
   proofDigest?: { readonly algorithm: string; readonly value: string };
+  consumedAt?: string;
 }
 
 /** Test-only in-memory provider; it is not production replay protection. */
@@ -83,14 +84,18 @@ export function createSubjectEnrollmentTestStateProvider(): SubjectEnrollmentSta
         stored.proofDigest?.algorithm === request.proofDigest.algorithm &&
         stored.proofDigest.value === request.proofDigest.value
       ) {
-        return { status: "already-consumed" };
+        return {
+          status: "already-consumed",
+          consumedAt: stored.consumedAt ?? request.consumedAt,
+        };
       }
       if (stored.proofDigest !== undefined) return { status: "replay-detected" };
       stored.proofDigest = Object.freeze({
         algorithm: request.proofDigest.algorithm,
         value: request.proofDigest.value,
       });
-      return { status: "consumed" };
+      stored.consumedAt = request.consumedAt;
+      return { status: "consumed", consumedAt: request.consumedAt };
     },
   };
 }
