@@ -3,6 +3,8 @@ import { MajikLicenseAuthorizationError, MajikLicenseInputError, MajikLicensePol
 import { MajikLicenseRuntime } from "../../src/runtime/majik-license-runtime.js";
 import { MajikLicenseVerifier } from "../../src/verifier/majik-license-verifier.js";
 import { createFinalizedLicense, createPendingLicense, validVerificationResult } from "../fixtures/license.js";
+import type { LicenseVerificationInput } from "../../src/verifier/types.js";
+import type { VerificationOptions } from "../../src/core/types/options.js";
 
 describe("MajikLicenseVerifier facade", () => {
   it("exposes detailed, boolean, and throwing verification consistently", async () => {
@@ -118,6 +120,62 @@ describe("MajikLicenseRuntime", () => {
     const protectedCallback = runtime.protect(callback, { name: "feature.premium" });
     await expect(protectedCallback("export", 3)).resolves.toBe("export:3");
     expect(callback).toHaveBeenCalledWith("export", 3);
+  });
+
+  it("refreshes short-lived verification evidence on every entitlement and protected-call check", async () => {
+    let providerCalls = 0;
+    const receivedOptions: VerificationOptions[] = [];
+    const verificationOptionsProvider = vi.fn(async () => {
+      providerCalls += 1;
+      const now = new Date(Date.UTC(2026, 0, 1, 0, 0, providerCalls)).toISOString();
+      return {
+        subjectId: "subject-device",
+        audience: "com.publisher.runtime",
+        deviceKeyFingerprint: "device-fingerprint",
+        deviceProof: {
+          challenge: {
+            challengeId: "device-challenge-" + providerCalls,
+            nonce: new Uint8Array(32).fill(providerCalls),
+            issuedAt: now,
+            expiresAt: new Date(Date.parse(now) + 60_000).toISOString(),
+          },
+          provedAt: now,
+          signature: {},
+        },
+      };
+    });
+    const verifyDetailed = vi.fn(async (
+      _input: LicenseVerificationInput,
+      options?: VerificationOptions,
+    ) => {
+      if (options) receivedOptions.push(options);
+      return validVerificationResult();
+    });
+    const runtime = MajikLicenseRuntime.create({
+      license: createFinalizedLicense(),
+      verifier: new MajikLicenseVerifier({ verifyDetailed }),
+      verificationOptionsProvider,
+    });
+
+    await expect(runtime.hasEntitlement({ name: "feature.premium" })).resolves.toBe(true);
+    const callback = vi.fn(async () => "ok");
+    await expect(runtime.protect(callback, { name: "feature.premium" })()).resolves.toBe("ok");
+
+    expect(verificationOptionsProvider).toHaveBeenCalledTimes(2);
+    expect(verifyDetailed).toHaveBeenCalledTimes(2);
+    expect(receivedOptions[0]?.deviceProof?.challenge.challengeId).toBe("device-challenge-1");
+    expect(receivedOptions[1]?.deviceProof?.challenge.challengeId).toBe("device-challenge-2");
+  });
+
+  it("rejects a malformed dynamic verification-options provider result", async () => {
+    const runtime = MajikLicenseRuntime.create({
+      license: createFinalizedLicense(),
+      verifier: new MajikLicenseVerifier({
+        verifyDetailed: vi.fn(async () => validVerificationResult()),
+      }),
+      verificationOptionsProvider: async () => null as never,
+    });
+    await expect(runtime.verifyDetailed()).rejects.toBeInstanceOf(MajikLicenseInputError);
   });
 
   it("throws policy error for missing entitlements", async () => {
