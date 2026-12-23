@@ -15,6 +15,10 @@ import { MajikLicenseRuntime } from "../../src/runtime/majik-license-runtime.js"
 import type { TrustedIssuerKey } from "../../src/core/types/issuer.js";
 import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
 import type { SubjectKeyBinding } from "../../src/core/types/key.js";
+import {
+  createSubjectEnrollmentTestStateProvider,
+  issueWithSubjectEnrollment,
+} from "../helpers/subject-enrollment.js";
 
 const PASSPHRASE = "majik-license-end-to-end-test";
 const ISSUER_ID = "publisher.example";
@@ -115,12 +119,21 @@ function makePayload(options: {
   };
 }
 
+async function issueEnrolledDraft(draft: ReturnType<typeof MajikLicenseFactory.createDraft>) {
+  return issueWithSubjectEnrollment(issuer, draft, cbor, {
+    resolveSubjectKey: (subjectId, fingerprint) =>
+      subjectId === SUBJECT_ID && fingerprint === recipientBinding.fingerprint
+        ? recipientKey
+        : undefined,
+  });
+}
+
 async function createPendingAcceptanceLicense(licenseId: string) {
   const draft = MajikLicenseFactory.createDraft(makePayload({
     licenseId,
     acceptanceMode: "all",
   }));
-  return issuer.issue(draft);
+  return issueEnrolledDraft(draft);
 }
 
 async function createFinalizedIssuerOnlyLicense(licenseId: string, expiresAt?: string) {
@@ -170,6 +183,7 @@ describe("MajikLicense V1 end-to-end lifecycle", () => {
         signingKey: issuerKey,
         cbor,
       }),
+      subjectEnrollmentStateProvider: createSubjectEnrollmentTestStateProvider(),
     });
     issuer = new MajikLicenseIssuer(issuerService);
   }, TEST_TIMEOUT_MS);
@@ -191,7 +205,7 @@ describe("MajikLicense V1 end-to-end lifecycle", () => {
       acceptancePolicy: { mode: "all" },
     });
 
-    const pending = await issuer.issue(draft);
+    const pending = await issueEnrolledDraft(draft);
     expect(pending.isPending).toBe(true);
     expect(pending.isFinalized).toBe(false);
 
