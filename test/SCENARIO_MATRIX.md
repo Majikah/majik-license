@@ -38,15 +38,15 @@ This matrix separates focused unit tests, provider-contract/integration tests, a
 
 | INT-11 | Subject session challenge and replay state | Fresh challenge issued only after non-session checks; full detached proof verifies against the unique issuer-authenticated key and exact required algorithms; exact same proof is idempotent; changed proof using the same challenge is rejected. Production shared database concurrency remains host-owned. | `test/unit/subject-session-proof.test.ts` | Phase 4 ongoing session proof-of-possession |
 
-## Planned Phase 5 device-proof coverage
+## Phase 5 device-proof coverage
 
-The following rows describe required future coverage. They are not implemented tests and must not be reported as covered until the named test suites exist and have been run.
+The SDK unit-level proof/verifier and runtime-evidence scenarios below now have tests. Maintainer execution is still required; production-provider, platform, and end-to-end publisher scenarios remain planned.
 
 | Scenario ID | Lifecycle area | Positive/negative scenarios | Primary test coverage | Checklist mapping |
 |---|---|---|---|---|
-| UNIT-09 | Device proof statement and verifier | Canonical statement/domain bytes; exact license/issuer/subject/audience/device/fingerprint/algorithm binding; malformed nonce/timestamps; wrong key; partial hybrid signature; missing/revoked registry record; allowed-fingerprint policy; proof-purpose substitution. | Planned — no device proof test exists yet. | Phase 5 device proof and trust boundaries |
-| INT-12 | Device registration and challenge state | Authenticated enrollment proof; device retirement/revocation/replacement; challenge expiry; exact-proof idempotency; changed-proof replay; provider failure; concurrent registration/device-slot allocation and atomic challenge consumption. | Planned — host/provider integration tests are not implemented. | Phase 5 registry, replay, and platform integration |
-| E2E-09 | Device-bound runtime authorization | Device-bound license requires a current device proof; missing/stale/replayed proof blocks entitlements and `protect()`; fresh proof works; device replacement and multi-subject isolation are enforced. | Planned — no device-bound runtime E2E test exists yet. | Phase 5 runtime and app integration |
+| UNIT-09 | Device proof statement and verifier | Build and verify the canonical domain-separated device statement; exact license/issuer/subject/audience/device/signer/key-set/fingerprint/algorithm binding; malformed nonce; wrong signer; partial hybrid signature; unavailable registry/state; challenge lifetime ceiling; allowed-fingerprint policy; changed-proof replay and exact-proof idempotency. | `test/unit/device-proof.test.ts` | Phase 5 device proof and trust boundaries |
+| INT-12 | Device registration and challenge state | Authenticated enrollment proof; device retirement/revocation/replacement; challenge expiry; exact-proof idempotency; changed-proof replay; provider failure; concurrent registration/device-slot allocation and atomic challenge consumption. | Planned — in-memory SDK test providers do not validate production host registry, multi-worker storage, or database transaction behavior. | Phase 5 registry, replay, and platform integration |
+| E2E-09 | Device-bound runtime authorization | Device-bound license requires fresh device proof; missing/stale/replayed proof blocks entitlements and `protect()`; fresh evidence is supplied per operation; device replacement and multi-subject isolation are enforced by the publisher registry. | Planned — SDK verifier and per-call runtime evidence unit tests exist; a full publisher/device-registry E2E integration remains open. | Phase 5 runtime and app integration |
 
 ## Issue #20 coverage crosswalk
 
@@ -59,7 +59,7 @@ Coverage labels mean a corresponding test exists; they do not assert that it has
 The SDK does not currently ship production implementations for the following host responsibilities, so a passing fake-provider test must not be represented as production-system validation:
 
 - Durable multi-process activation storage, transactional seat reservation, and deployment-specific concurrency behavior.
-- Authenticated first-time subject enrollment, production device registration/device-key proof-of-possession, and platform hardware attestation. Subject session proof cryptography and its provider contract are SDK-owned; production durable replay storage and all device registry/platform integrations remain host-owned.
+- Authenticated first-time subject enrollment and production device registration/enrollment; production device proof replay storage, multi-process registry/seat concurrency, platform secure-storage adapters, and independently rooted hardware attestation. SDK subject-session and registered-device proof cryptography/verifier contracts are SDK-owned; production shared persistence and device registry/platform integrations remain host-owned.
 - Secure generated-recipient-key recovery phrase delivery, publisher notification/claim workflow, and production secret/log/telemetry review.
 - Issuer-delegated activation authority chains, transfer/reactivation, and bounded offline leases.
 - Running the published V1 conformance vectors against an independent MJKLIC implementation and expanding them to full canonical payload/statement/signature cases.
