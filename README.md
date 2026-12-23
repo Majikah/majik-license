@@ -42,6 +42,8 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 - [Issuance and recipient-acceptance lifecycle](docs/ISSUANCE_LIFECYCLE.md)
 - [First-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md)
 - [Activation state and seat policy](docs/ACTIVATION_STATE_AND_SEATS.md)
+- [Activation-time first-key enrollment design](docs/superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md)
+- [Activation-time first-key enrollment implementation plan](docs/superpowers/plans/2026-12-23-activation-time-first-key-enrollment.md)
 - [Activation and recipient key provisioning](docs/ACTIVATION_AND_KEY_PROVISIONING.md)
 - [Threat model](docs/THREAT_MODEL.md)
 - [MJKLIC protocol specification](MJKLIC_SPEC.md)
