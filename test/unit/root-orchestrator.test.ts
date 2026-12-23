@@ -72,6 +72,9 @@ describe("MajikLicense root orchestrator", () => {
     const model = root.fromJSON(createPendingDocument());
 
     expect(model).toBeInstanceOf(MajikLicenseDocumentV1);
+    if (!(model instanceof MajikLicenseDocumentV1)) {
+      throw new Error("Expected the registered V1 document model");
+    }
     expect(model.payload.licenseId).toBe("license-001");
     expect(model.toJSON()).toEqual(createPendingDocument());
   });
