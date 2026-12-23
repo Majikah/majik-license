@@ -34,9 +34,10 @@ export class MajikLicenseProtocolDispatcher {
           (handler.decodeWireDocument !== undefined && typeof handler.decodeWireDocument !== "function")) {
         throw new MajikLicenseInputError("Protocol handlers must declare supported versions and all required operations");
       }
-      const schemaVersions = [...handler.supportedPayloadSchemaVersions];
-      const containerVersions = [...handler.supportedContainerVersions];
-      for (const version: number of [...schemaVersions, ...containerVersions]) {
+      const schemaVersions: number[] = [...handler.supportedPayloadSchemaVersions];
+      const containerVersions: number[] = [...handler.supportedContainerVersions];
+      const supportedVersions: number[] = [...schemaVersions, ...containerVersions];
+      for (const version of supportedVersions) {
         if (!Number.isSafeInteger(version) || version < 1) {
           throw new MajikLicenseInputError("Supported schema and container versions must be positive safe integers");
         }
