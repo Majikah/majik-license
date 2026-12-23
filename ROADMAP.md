@@ -11,7 +11,8 @@ Tracked by [Issue #23](https://github.com/Majikah/majik-license/issues/23), clos
 **Latest report:** [docs/TYPE_SAFETY_AUDIT_AST.md](docs/TYPE_SAFETY_AUDIT_AST.md) scans **129** source files and reports **0 compiler diagnostics**, **0 explicit `any`**, **0 inferred `any`**, **0 double assertions**, and **0 non-null assertions**. The remaining 296 findings are review signals (including intentional `unknown` boundaries and locally justified assertions), not 296 automatic defects.
 
 - [x] Complete batches 1–6 across validation/domain construction, serialization/wire mapping, cryptographic adapters, lifecycle services, CLI/provider contracts, and compiler-backed type remediation (PRs #31–#36).
-- [x] Regenerate and commit the post-remediation AST report (PR #36); refresh it after source changes and manual validation on the PR #52 branch.
+- [x] Regenerate and commit the baseline post-remediation AST report (PR #36).
+- [ ] Regenerate and review `docs/TYPE_SAFETY_AUDIT_AST.md` after the PR #52 source changes; run `npm run audit:types:check` before merging.
 - [x] Run the manual type-audit gate and retain runtime validation at all untrusted-data boundaries.
 - [x] Record maintainer-run typecheck, test, audit, and build validation for the completed batches.
 - Keep `unknown` at genuine untrusted-data boundaries; review remaining assertions, index signatures, and broad records contextually rather than replacing them with `any`.
