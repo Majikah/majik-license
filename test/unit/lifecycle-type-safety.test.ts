@@ -11,10 +11,9 @@ describe("lifecycle algorithm identifier narrowing", () => {
 
   it("rejects empty, duplicate, and unregistered signature algorithm identifiers", () => {
     expect(() => toMajikKeyIds([])).toThrow(/non-empty/i);
-    expect(() => toMajikKeyIds([
-      DEFAULT_SIGNATURE_ALGORITHMS[0]!,
-      DEFAULT_SIGNATURE_ALGORITHMS[0]!,
-    ])).toThrow();
+    const firstAlgorithm = DEFAULT_SIGNATURE_ALGORITHMS[0];
+    if (!firstAlgorithm) throw new Error("Expected at least one default signature algorithm");
+    expect(() => toMajikKeyIds([firstAlgorithm, firstAlgorithm])).toThrow();
     expect(() => toMajikKeyIds(["not-a-registered-signature-algorithm"]))
       .toThrow(/unsupported signature algorithm/i);
   });
