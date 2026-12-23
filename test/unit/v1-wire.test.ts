@@ -9,10 +9,10 @@ import { validateLicenseDocumentV1 } from "../../src/core/validation/document-va
 import { MajikSignatureV2CborWireCodec } from "../../src/adapters/majik-signature/v2-cbor-wire-codec.js";
 import {
   MajikLicenseV1WireMapper,
-  toV1CborValue,
   v1PayloadFromCborWire,
   v1PayloadToCborWire,
 } from "../../src/protocol/v1/wire.js";
+import { toV1CborValue } from "../../src/protocol/v1/payload-wire.js";
 import { DeterministicCborV1PayloadCanonicalizer } from "../../src/protocol/v1/canonical.js";
 import { MajikLicenseV1CborWireCodec } from "../../src/protocol/v1/cbor-wire-codec.js";
 import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
