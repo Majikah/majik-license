@@ -4,6 +4,13 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.ts"],
+      exclude: ["src/**/*.d.ts"],
+      reporter: ["text", "html", "json-summary"],
+      reportsDirectory: "coverage",
+    },
     pool: "threads",
     hookTimeout: 60000,
     testTimeout: 60000,
