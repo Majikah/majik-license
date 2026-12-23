@@ -332,7 +332,7 @@ describe("MajikLicenseIssuerV1Service", () => {
     });
     const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
     const draft = MajikLicenseFactory.createDraft(makeDraftPayload("all", binding));
-    const pending = await issuer.issue(draft);
+    const pending = await issueEnrolled(draft);
 
     await expect(issuer.finalize(pending)).rejects.toThrow(/every designated subject/i);
 
@@ -435,7 +435,7 @@ describe("MajikLicenseIssuerV1Service", () => {
     });
     const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
     const draft = MajikLicenseFactory.createDraft(makeDraftPayload("all", binding));
-    const pending = await issuer.issue(draft);
+    const pending = await issueEnrolled(draft);
     const mutated = factory.fromJSON({
       ...pending.document,
       payload: {
@@ -501,7 +501,7 @@ describe("MajikLicenseIssuerV1Service", () => {
     });
     const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
     if (!binding) throw new Error("Expected a subject-001 acceptance-key binding");
-    const pending = await issuer.issue(
+    const pending = await issueEnrolled(
       MajikLicenseFactory.createDraft(makeDraftPayload("all", binding)),
     );
     const firstAcceptedAt = new Date(Date.now() - 2_000).toISOString();
@@ -526,7 +526,7 @@ describe("MajikLicenseIssuerV1Service", () => {
     });
     const [binding] = await keyProvider.getSubjectKeyBindings("subject-001");
     if (!binding) throw new Error("Expected a subject-001 acceptance-key binding");
-    const pending = await issuer.issue(
+    const pending = await issueEnrolled(
       MajikLicenseFactory.createDraft(makeDraftPayload("all", binding)),
     );
     const response = await createAcceptanceResponse(pending);
