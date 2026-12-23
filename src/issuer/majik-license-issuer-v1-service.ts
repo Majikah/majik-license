@@ -34,9 +34,9 @@ import { MajikSignatureV2CborWireCodec } from "../adapters/majik-signature/v2-cb
 import type { MajikSignatureAdapter } from "../adapters/majik-signature/types.js";
 import { toMajikKeyIds } from "../adapters/majik-signature/key-ids.js";
 import { toMajikSignatureEnvelopeV2Data } from "../adapters/majik-signature/sdk-data.js";
-import { decodeBase64UrlToBase64 } from "../core/utils/encoding.js";
-import { equalStringSets } from "../core/utils/collections.js";
-import { equalSignerSets, toExpectedSignerDescriptor } from "../core/utils/signers.js";
+import { encodeBase64Url } from "../core/utils/encoding.js";
+import { equalStringSets, hasUniqueStrings } from "../core/utils/collections.js";
+import { buildSignerDescriptorFromBinding, equalSignerSets, toExpectedSignerDescriptor } from "../core/utils/signers.js";
 import { toLicenseDigest } from "../core/utils/digests.js";
 import { stableStringify } from "../core/utils/serialization.js";
 import type {
@@ -54,7 +54,6 @@ const FINALIZATION_STATEMENT_VERSION = Object.freeze({
   containerVersion: 1 as const,
 });
 
-const base64UrlToBase64 = decodeBase64UrlToBase64;
 const sameStrings = equalStringSets;
 const sameSignerSets = equalSignerSets;
 const toExpectedSigner = (descriptor: SignerDescriptor): ExpectedSignerV2 =>
@@ -322,7 +321,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       allowExperimental,
     });
     const algorithms = Array.from(resolved.algorithmIds);
-    if (algorithms.length === 0 || new Set(algorithms).size !== algorithms.length) {
+    if (algorithms.length === 0 || !hasUniqueStrings(algorithms)) {
       throw new MajikLicensePolicyError("Issuer signature algorithm selection must be non-empty and unique");
     }
     if (!this.#key.hasKeys(toMajikKeyIds(algorithms))) {
@@ -414,7 +413,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         descriptors.push(this.#signerDescriptorFromBinding(binding, algorithmIds));
       }
     }
-    if (new Set(descriptors.map((item) => item.signerId)).size !== descriptors.length) {
+    if (!hasUniqueStrings(descriptors.map((item) => item.signerId))) {
       throw new MajikLicensePolicyError(
         "Issuer and recipient acceptance signer fingerprints must be unique",
       );
@@ -438,7 +437,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         keyId,
         algorithmId: keyId,
         encoding: "base64url" as const,
-        publicKey: bytesToBase64Url(key.getPublicKey(keyId)),
+        publicKey: encodeBase64Url(key.getPublicKey(keyId)),
       }))),
     });
   }
@@ -447,22 +446,13 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     binding: SubjectKeyBinding,
     algorithmIds: readonly string[],
   ): SignerDescriptor {
-    const keys = Array.from(binding.keys);
-    if (!sameStrings(keys.map((key) => key.algorithmId), algorithmIds) ||
-        keys.length !== algorithmIds.length ||
-        keys.some((key) => key.keyId !== key.algorithmId || key.encoding !== "base64url")) {
-      throw new MajikLicensePolicyError(
-        "Subject acceptance-key binding must contain exactly the issuer-selected public-key algorithm set",
-        { context: { fingerprint: binding.fingerprint, requiredAlgorithms: algorithmIds.join(",") } },
-      );
-    }
-    for (const key of keys) {
-      base64UrlToBase64(key.publicKey, `subject ${binding.fingerprint} public key`);
-    }
-    return Object.freeze({
-      signerId: binding.fingerprint,
-      keys: Object.freeze(keys.map((key) => Object.freeze({ ...key }))),
-    });
+    const result = buildSignerDescriptorFromBinding(binding, algorithmIds);
+    if (result.success) return result.descriptor;
+    if (result.reason === "invalid-public-key") throw result.cause;
+    throw new MajikLicensePolicyError(
+      "Subject acceptance-key binding must contain exactly the issuer-selected public-key algorithm set",
+      { context: { fingerprint: binding.fingerprint, requiredAlgorithms: algorithmIds.join(",") } },
+    );
   }
 
   #parseEnvelope(input: MajikSignatureEnvelopeV2Data): MajikSignatureEnvelopeV2 {

@@ -22,6 +22,7 @@ import {
   cloneAndFreezeJsonObject,
 } from "./guards.js";
 import { validateLicensePayloadV1 } from "./payload-validator.js";
+import { hasUniqueStrings } from "../utils/collections.js";
 
 const SECRET_FIELD_PATTERNS = [
   /private.*key/,
@@ -159,7 +160,7 @@ function validateFinalizationAttestation(
   const requiredAlgorithms = statementRecord.requiredAlgorithms.map((algorithm, index) =>
     requireString(algorithm, `finalization.statement.requiredAlgorithms[${index}]`, 128),
   );
-  if (new Set(requiredAlgorithms).size !== requiredAlgorithms.length) {
+  if (!hasUniqueStrings(requiredAlgorithms)) {
     throw new MajikLicenseInputError("Finalization requiredAlgorithms must be unique");
   }
 
