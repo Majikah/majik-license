@@ -97,7 +97,8 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Issuer signature is mandatory for issued licenses.
 - [x] Trusted issuer keys are resolved independently of the license file.
 - [x] Embedded public keys cannot self-establish trust.
-- [ ] Subject/account key binding is authenticated through issuer enrollment and proof of possession of the corresponding private signing key.
+- [x] Specify the V1 subject-key enrollment purpose, challenge/state boundary, complete key-set binding, and issuer-side gate (design-only PR #42).
+- [ ] Implement and enforce authenticated subject-key enrollment before issuing any license containing a public subject key binding; proof must cover every binding, independent of ongoing session policy.
 - [x] Subject-session proof challenges bind protocol, purpose, exact license/payload, issuer, subject, one audience, enrolled key fingerprint, exact algorithm set, expiry, and a 32-byte nonce.
 - [x] Subject-session challenges are consumed through the `SubjectSessionProofStateProvider`; expired, context-mismatched, and replayed proofs fail, with exact-proof idempotency only while fresh.
 - [x] Activation/session proof-of-possession policy is modeled separately from recipient acceptance policy; V1 session proofs are verified independently from activation receipts and recipient acceptance.
