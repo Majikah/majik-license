@@ -1630,6 +1630,8 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       subjectId: options.subjectId,
       audience: options.audience,
       deviceId: device.deviceId,
+      deviceSignerId: device.signerId,
+      deviceKeySetDigest: this.#deviceKeySetDigest(device),
       deviceKeyFingerprint: device.fingerprint,
       requiredAlgorithms: Object.freeze(Array.from(device.requiredAlgorithms)),
       now,
