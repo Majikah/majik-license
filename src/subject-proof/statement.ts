@@ -9,6 +9,7 @@ import type { SubjectSessionChallengeV1, SubjectSessionProofStatementV1 } from "
 import { toLicenseDigest } from "../core/utils/digests.js";
 import { DeterministicCborV1PayloadCanonicalizer } from "../protocol/v1/canonical.js";
 
+/** Inputs used to bind a subject-session proof to a finalized license, challenge, audience, and authenticated subject. */
 export interface BuildSubjectSessionProofStatementOptions {
   readonly license: MajikLicense;
   readonly challenge: SubjectSessionChallengeV1;

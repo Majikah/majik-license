@@ -21,7 +21,9 @@ export interface LocalSignatureComponent {
  * MUST NOT expose or export private key bytes to MajikLicense.
  */
 export interface MajikKeyProvider {
+  /** Return public key descriptors for the authenticated subject without exposing private key bytes. */
   getSubjectKeyBindings(subjectId: SubjectId): Promise<readonly SubjectKeyBinding[]>;
+  /** Sign the exact purpose-bound message with the subject's local key handle and return encoded signature components. */
   sign(request: LocalSignatureRequest): Promise<readonly LocalSignatureComponent[]>;
 }
 

@@ -1,6 +1,6 @@
 # MajikLicense Architecture and API Design
 
-**Status:** Phase 1 source/API scaffold complete; Phase 2 strict serialization is integrated across root/factory/model/container; Phase 3 crypto adapters and concrete issuer/recipient V1 lifecycle services are implemented. Phase 4 includes the concrete V1 verifier, independent issuer/activation-authority trust, finalization/seal/attestation checks, stateful activation challenge consumption contracts, revocation freshness policy, critical-extension evaluation, provider-backed CLI verification, and runtime entitlement gating. Local validation remains pending. Application trust-store implementation, production durable activation/revocation storage, delegated authority chains, authenticated enrollment, secure generated-key provider/delivery, and session/device proof remain host/follow-on work.
+**Implementation boundary:** The SDK provides the version-aware root orchestrator, validated V1 document model and factory, deterministic-CBOR and strict-JSON codecs, Majik Key/Majik Signature adapters, issuer/recipient/verifier lifecycle services, activation and proof contracts, runtime entitlement helper, and provider-backed CLI. Publishers supply their authenticated identity system, issuer trust source, secure key storage, durable shared activation/enrollment/session/device state, revocation source, device registry, and platform attestation. This document describes the module boundaries and does not claim that the SDK hosts those publisher services.
 
 ## 1. Layered architecture
 
@@ -68,7 +68,7 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `core/utils` | Pure shared encoding, collection, stable comparison, signer/digest/version helpers; validated builders, parsers and unverified inspection facade | Protocol-specific policy, cryptographic verification, automatic mutation of signed documents |
 | `core/schema` | Schema versions and structural contracts | Parsing side effects |
 | `core/validation` | Shared field, relationship, and semantic validation | Duplicate validators per entry point |
-| `core/canonical` | Deterministic signed-payload bytes and domain separation | Transport formatting |
+| `protocol/v1/canonical` | Deterministic signed-payload bytes and purpose-specific domain separation | Transport formatting |
 | `core/errors` | Error taxonomy, codes, safe metadata | Secret/raw-payload logging |
 | `majik-license.ts` | Public root orchestrator: version detection, exact handler dispatch, JSON/CBOR parsing, current protocol and explicit version API | Version-specific schema/proof semantics or cryptographic trust decisions |
 | `factory` | V1 validated construction and parsing primitives, used by the explicit `v1` API | Root version detection or issuer private-key operations |
@@ -77,8 +77,7 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `protocol/vN` | Version-owned payload types, handler, validator, canonicalization rules, proofs, and wire mapping | Rewriting historical protocol semantics in shared core |
 | `serialization/json` | Strict JSON codec port plus concrete duplicate-key-aware JSON implementation for secondary interchange/inspection | Signed binary representation; JSON is never the canonical signed form |
 | `core/cbor` | RFC 8949 core-deterministic codec port, strict preflight scanner, and concrete cbor-x-backed implementation | Version-specific wire-field mapping or trust decisions |
-| `format/mjklic` | V1 single-item document boundary and container codec integration point | Root/factory wiring of the V1 byte-field mapper and complete container conformance (next Phase 2 batch) |
-| `format/mjklic` | File/container framing and version dispatch | Business entitlement policy |
+| `format/mjklic` | V1 single-item deterministic-CBOR document boundary and container codec | Business entitlement policy |
 | `issuer` | Issuance workflow, issuer-first algorithm selection, recipient-signature workflow, finalization and sealing | Client-side license enforcement or private-key export |
 | `verifier` | Trust, exact algorithm-set/signature verification, signed expiry, envelope-seal integrity, policy and validity evaluation | Trusting embedded keys by default or treating a seal as a signer signature |
 | `device` | Device-key proof and attestation interfaces | Treating hardware serials as cryptographic identity |
@@ -88,7 +87,6 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `runtime` | Runtime integration, entitlement gating and `protect` | Claiming local code is unpatchable |
 | `adapters/majik-signature` | Map domain operations to Majik Signature V2; resolve registered signature algorithms; apply issuer algorithm policy, `validUntil`, and V2 envelope seal operations | Reimplementing signature primitives or silently substituting algorithms |
 | `adapters/majik-key` | Resolve public-key sets/fingerprints and request in-place signing through a user-unlocked key handle | Exporting or persisting private key material |
-| `adapters/majik-envelope` (optional) | Future encrypted challenge transport only when decryption-key possession is explicitly required | Mandatory dependency for ordinary signing-key proof-of-possession |
 
 ### Developer utilities and DRY boundary
 
@@ -127,7 +125,7 @@ Version dispatch must use the declared protocol/container metadata. Once a versi
 
 The initial implementation only needs V1. The directory shape is an extension boundary, not a requirement to create empty future-version directories before they are designed.
 
-## 3. Proposed public classes
+## 3. Public SDK classes
 
 ### MajikLicenseDraft
 
@@ -141,14 +139,14 @@ The public, configured root orchestrator. It owns the protocol registry and sele
 
 The immutable V1 issued-document model carrying the normalized payload and its proof bundle. Construction must go through validation; avoid public constructors that allow invalid internal state. A parsed instance may contain a purported issuer proof, but authenticity is established only after a configured verifier successfully checks it. The package exports it explicitly as `MajikLicenseDocumentV1` / `MajikLicenseRecordV1`; the root orchestrator owns the unqualified `MajikLicense` name.
 
-Proposed document operations:
+Document model operations:
 
 - toJSON(): return a JSON-compatible object, not a JSON string.
 - stringifyJSON(): return the JSON representation as text.
 - toCBOR(): encode the deterministic CBOR document representation.
 - toBytes(): encode the complete .mjklic container, including versioned framing defined by the format specification.
 
-The final container design must keep the meaning of toCBOR() and toBytes() distinct. If the final format defines the .mjklic file as a bare CBOR item, the two encodings may be byte-identical, but the public API names still describe their respective contracts.
+For MJKLIC V1, the `.mjklic` file is one top-level deterministic-CBOR document item, so `toCBOR()` and `toBytes()` return the same bytes. Their names describe the serialization and complete-file use cases respectively; they do not imply separate ZIP or prefix framing.
 
 ### MajikLicenseFactory
 
@@ -186,11 +184,11 @@ Critical extensions require the trusted `CriticalExtensionEvaluator` injected in
 
 ### Activation and recipient-key provisioning
 
-Activation is a separate verifier/runtime boundary. The signed V1 payload requires an explicit activationPolicy of none or required. With none, no receipt is required. With required, a cryptographically verified finalized license remains unusable until a detached receipt verifies for the current subject. The receipt binds the exact finalized license digest, issuer, subject, recipient key fingerprint, activation authority, challenge/activation IDs, and time. The concrete verifier checks the authority signature and independent authority trust, then requires `ActivationStateProvider.consumeChallenge()` to atomically bind and consume the one-time challenge and commit its seat reservation. The same still-active receipt may be verified repeatedly without consuming another seat; altered/replayed activations fail. The SDK defines `issueChallenge()` / `consumeChallenge()` contracts but does not ship a publisher database adapter. Seat limits and scopes are held in trusted activation-service configuration, not receipt-supplied policy. The provider must use shared durable state across service instances. Transfer/reactivation, first-time enrollment, revocation state, and issuer-delegation chains remain separate work. See [activation state and seat policy](ACTIVATION_STATE_AND_SEATS.md).
+Activation is a separate verifier/runtime boundary. The signed V1 payload requires an explicit activationPolicy of none or required. With none, no receipt is required. With required, a cryptographically verified finalized license remains unusable until a detached receipt verifies for the current subject. The receipt binds the exact finalized license digest, issuer, subject, recipient key fingerprint, activation authority, challenge/activation IDs, and time. The concrete verifier checks the authority signature and independent authority trust, then requires `ActivationStateProvider.consumeChallenge()` to atomically bind and consume the one-time challenge and commit its seat reservation. The same still-active receipt may be verified repeatedly without consuming another seat; altered/replayed activations fail. The SDK defines `issueChallenge()` / `consumeChallenge()` contracts but does not ship a publisher database adapter. Seat limits and scopes are held in trusted activation-service configuration, not receipt-supplied policy. The provider must use shared durable state across service instances. Production identity authentication, durable shared state, delegated authority chains, transfer/reactivation, and platform attestation remain host/deployment responsibilities. The SDK supports activation-time first-key enrollment through its V1 receipt and proof contracts. See [activation state and seat policy](ACTIVATION_STATE_AND_SEATS.md).
 
 The recommended key-custody flow is recipient-side key generation, with only the public key sent to the issuer. A publisher may opt into issueWithGeneratedRecipientKey() with a separate RecipientKeyProvisioningProvider for a zero-setup workflow. That method returns a dedicated GeneratedRecipientKeyIssueResult containing the finalized `MajikLicenseDocumentV1`, the exact public SubjectKeyBinding inserted in the selected subject, and a one-time recipient-provisioning secret handle. The facade enforces a single mnemonic reveal and idempotent disposal. The mnemonic is intentionally outside the license and must be delivered separately over a recipient-authenticated channel. This is a publisher-custodial bootstrap: the publisher's provisioning process temporarily has access to the recovery secret. It must not be the default high-assurance mode.
 
-The Phase 1 source tree includes a dedicated `RecipientKeyProvisioningProvider`, `OneTimeRecipientProvisioningMaterial`, and `GeneratedRecipientKeyIssueResult` contract. Only that explicitly sensitive result may expose recovery material. Ordinary issue results, `MajikLicense`, `MajikKeyProvider`, adapters, serializers, CLI arguments, and `.mjklic` files remain secret-free. The activation-receipt verifier is independently configured and consumes detached receipt evidence through `VerificationOptions`; it never changes the finalized license. See [activation and key provisioning](ACTIVATION_AND_KEY_PROVISIONING.md) for the lifecycle, delivery requirements, and threat trade-offs.
+The source tree includes a dedicated `RecipientKeyProvisioningProvider`, `OneTimeRecipientProvisioningMaterial`, and `GeneratedRecipientKeyIssueResult` contract. Only that explicitly sensitive result may expose recovery material. Ordinary issue results, `MajikLicense`, `MajikKeyProvider`, adapters, serializers, CLI arguments, and `.mjklic` files remain secret-free. The activation-receipt verifier is independently configured and consumes detached receipt evidence through `VerificationOptions`; it never changes the finalized license. See [activation and key provisioning](ACTIVATION_AND_KEY_PROVISIONING.md) for the lifecycle, delivery requirements, and threat trade-offs.
 
 ### MajikLicenseRecipient
 
@@ -397,9 +395,9 @@ Use a base `MajikLicenseError` with stable `code`, `category`, and safe context.
 
 Malformed untrusted data should not leak raw secret material, enormous input fragments, or sensitive subject data into messages/logging. Verification APIs should distinguish expected invalidity from unexpected programmer/runtime failures.
 
-## 9. Phase 1 source layout
+## 9. Repository source layout
 
-This is the implemented Phase 1 scaffold. Protocol-specific validation and canonicalization remain isolated within their version handler. The directories below are real source boundaries; a file marked as a port is an explicit dependency-injection contract, not a claim that its external implementation is already present.
+The source layout separates shared document handling from protocol-specific validation and canonicalization. The directories below are active implementation boundaries; provider interfaces describe dependencies that the host application must supply.
 
 ```text
 src/
@@ -449,7 +447,7 @@ test/
   type-contracts.test.ts       # compile-time public API assertions
 ```
 
-The scaffold intentionally does not create empty V2 protocol directories. V2 must be added only when its security semantics are designed. The V1 protocol directory owns its historical canonicalization and proof rules.
+No placeholder future-version directories are included. A new protocol version should be added only when its security semantics, canonicalization, and compatibility rules are specified. The V1 directory remains the source of truth for V1 processing.
 
 ## 10. CLI architecture and command surface
 
@@ -462,16 +460,16 @@ Package binaries:
 
 The command surface is:
 
-| Command | Current scaffold status | Owning implementation phase |
-|---|---|---|
-| `draft validate <input>` | Operational; validates unsigned JSON draft claims | Phase 1 |
-| `issue <draft> --issuer-key <ref> --output <file>` | Operational with a host-resolved local issuer/key provider | Phase 3 |
-| `accept <pending> --subject <id> --key <ref> --output <file>` | Operational with authenticated local subject/key and independent issuer trust providers | Phase 3 |
-| `collect <current-pending> <response> --output <file>` | Operational with a host-resolved issuer provider | Phase 3 |
-| `finalize <pending> --issuer-key <ref> --output <file>` | Operational with a host-resolved issuer provider | Phase 3 |
-| `inspect <file>` | Operational; parses a `.mjklic` file and displays bounded unverified claims | Phase 2 |
-| `verify <file> --trust-store <path>` | Operational with a host-resolved independent issuer trust/verifier provider; reports validity and usability separately | Phase 4 |
-| `entitlements <file> --trust-store <path>` | Operational with the verifier/runtime provider; lists grants only when the license is verified and usable | Phase 4 |
+| Command | Purpose |
+|---|---|
+| `draft validate <input>` | Validate an unsigned JSON draft. |
+| `issue <draft> --issuer-key <ref> --output <file>` | Issue a pending or immediately finalized license through a host issuer provider. |
+| `accept <pending> --subject <id> --audience <id> --key <ref> --trust-store <ref> --output <file>` | Add one eligible recipient acceptance signature through the local key provider. |
+| `collect <current-pending> <response> --issuer-key <ref> --output <file>` | Verify and collect one recipient response. |
+| `finalize <pending> --issuer-key <ref> --output <file>` | Recheck acceptance, seal the envelope, and attest finalization. |
+| `inspect <file>` | Parse the file and show bounded claims as unverified data. |
+| `verify <file> --trust-store <ref>` | Verify against independently configured issuer trust. |
+| `entitlements <file> --trust-store <ref>` | Display grants only after verification and every required runtime gate pass. |
 
 `createProgram()` builds an injectable Commander tree for testing. `runProgram()` centralizes argument parsing and exit handling. The `inspect` handler reads the binary file and delegates parsing to `MajikLicenseFactory`; it marks its summary as unverified and does not perform signature/trust checks. The `verify` and `entitlements` handlers resolve a verifier from the host provider's independent trust-store reference; entitlement output is gated by `MajikLicenseRuntime` and `VerificationResult.usable`. Without a configured verifier provider they fail with `CLI_VERIFIER_NOT_CONFIGURED`.
 
@@ -485,4 +483,4 @@ CLI security requirements:
 - CLI JSON output is machine-readable only; it must not imply validity, activation, or successful verification unless those operations actually completed.
 - CLI tests route commands through injected handlers without spawning subprocesses or requiring real signing credentials.
 
-See [docs/CLI.md](CLI.md) for usage examples and implementation status.
+See the root [CLI guide](../CLI_README.md) for commands, provider setup, and implementation boundaries.

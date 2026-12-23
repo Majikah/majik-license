@@ -47,6 +47,7 @@ export interface RecipientKeyProvisioningOutput {
  * and signing must not acquire a recovery-secret export path.
  */
 export interface RecipientKeyProvisioningProvider {
+  /** Generate a recipient key for the exact issuer-selected algorithms and return only its public binding, signing capability, and one-time material handle. */
   generateRecipientKey(
     request: RecipientKeyProvisioningRequest,
   ): Promise<RecipientKeyProvisioningOutput>;

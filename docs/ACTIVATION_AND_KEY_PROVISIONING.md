@@ -76,9 +76,9 @@ The receipt is not embedded in the .mjklic document and does not modify or reope
 
 The activation authority must authenticate its receipt. The verifier must resolve that authority from independently configured trust or a verified delegation from the issuer; an authority name or key embedded only in the receipt is not sufficient.
 
-If the license already contains one or more issuer-authenticated subject key bindings, the activation authority must verify proof against an eligible existing binding and the receipt must repeat that exact binding. A mismatched existing binding never falls back to first-time enrollment. If the selected subject has zero issuer-signed key bindings, the SDK now supports an activation-time first-key path: the authority host authenticates the publisher account and resolves the authoritative subject, obtains the recipient's complete public binding, and verifies a fresh proof of possession before signing the existing receipt statement. The receipt's trusted authority signature attests the complete binding for the exact license and subject; the transient recipient proof is not embedded in or serialized with the receipt. This does not rewrite the finalized license. See the [first-key enrollment design](superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md).
+If the license already contains one or more issuer-authenticated subject key bindings, the activation authority must verify proof against an eligible existing binding and the receipt must repeat that exact binding. A mismatched existing binding never falls back to first-time enrollment. If the selected subject has zero issuer-signed key bindings, the SDK now supports an activation-time first-key path: the authority host authenticates the publisher account and resolves the authoritative subject, obtains the recipient's complete public binding, and verifies a fresh proof of possession before signing the existing receipt statement. The receipt's trusted authority signature attests the complete binding for the exact license and subject; the transient recipient proof is not embedded in or serialized with the receipt. This does not rewrite the finalized license. See the [issuance lifecycle guide](ISSUANCE_LIFECYCLE.md) for the subject-key enrollment flow and host responsibilities.
 
-For first-time enrollment, the provider-issued challenge must additionally contain a 32-byte nonce, the canonical candidate key-set digest, the exact recipient proof algorithm set selected by trusted activation-service policy, and the first-time enrollment mode. The activation authority verifies the transient recipient proof before signing the existing receipt statement, which already binds the complete public key binding to the exact subject/license. The proof itself is not stored in the receipt. The SDK's detailed proof and state rules are specified in the [activation-time first-key enrollment design](superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md).
+For first-time enrollment, the provider-issued challenge must additionally contain a 32-byte nonce, the canonical candidate key-set digest, the exact recipient proof algorithm set selected by trusted activation-service policy, and the first-time enrollment mode. The activation authority verifies the transient recipient proof before signing the existing receipt statement, which already binds the complete public key binding to the exact subject/license. The proof itself is not stored in the receipt. The SDK's proof and state requirements are described in the [MJKLIC specification](../MJKLIC_SPEC.md) and the [issuance lifecycle guide](ISSUANCE_LIFECYCLE.md).
 
 The activation service must enforce any global single-use, seat, device-count, transfer, and reactivation limits using trusted server-side state. Challenges must be random, short-lived, purpose- and context-bound, and single-use. Replayed, expired, mismatched, or revoked activation receipts fail closed.
 
@@ -247,17 +247,19 @@ Offline activation can use a pre-issued signed activation token/receipt, but glo
 
 A license with no activation requirement should not be forced to contact an activation service. A license with required activation must fail closed when no valid activation receipt is available, except where the issuer has explicitly designed and signed a bounded offline activation/grace policy.
 
-## 9. Implementation and test gates
+## 9. Implementation boundary and host responsibilities
 
-Phase 1 scaffolds the signed activation policy and validator, the detached activation-receipt data/verification contracts, the activation lifecycle result fields and runtime gating, plus the generated-key issuer/provider/result contracts. The remaining implementation work is:
+The V1 SDK provides the typed activation receipt model, independent activation-authority trust contract, activation receipt verifier, pre-enrolled and activation-time first-key proof checks, durable-state provider contract, and runtime gating.
 
-- Implement canonical activation-receipt signing bytes and signature verification using Majik Signature, including authority trust/delegation.
-- Integrate the `ActivationReceiptVerifier` port with the concrete verifier so `activationStatus` and `usable` derive only from authenticated receipt/policy results.
-- Implement the `issueWithGeneratedRecipientKey()` port orchestration: request the exact required algorithms from the dedicated provisioning provider, sign the immutable draft plus public key binding, finalize, and return the sensitive one-time handle; dispose the handle on every failed post-generation path.
-- Keep recovery-format selection and restoration behavior inside the host-supplied provider and its key-management library; verify that the returned key fingerprint matches the public binding.
-- Complete positive/negative tests for activation receipts, publisher key-provisioning custody, secure delivery boundaries, and offline limitations.
-- Add tests proving secrets never enter `.mjklic`, generic API results, logs, CLI arguments, JSON/CBOR, telemetry, or activation receipts.
+A production publisher still owns the surrounding service and infrastructure:
 
-Email/banner delivery remains publisher application responsibility; the SDK returns the typed sensitive result and does not send or display provider-defined recovery material.
+- Authenticate the publisher account and resolve the subject from trusted account state.
+- Operate a durable, shared activation challenge and seat store with atomic reservation/consumption.
+- Protect the activation-authority signing key and maintain independent trust/delegation records.
+- Deliver detached activation receipts through an authenticated channel.
+- Implement any revocation, transfer, reactivation, device registry, and bounded offline lease policy required by the product.
+- Test the actual production database, worker concurrency, crash recovery, and secret-delivery channels.
 
-Related implementation work belongs across issuance, verification, and activation phases in [ROADMAP.md](../ROADMAP.md).
+The SDK does not create accounts, host an activation API, send recovery material, or provide a production database adapter. A local in-memory provider is suitable only for tests. Do not claim global one-time activation or seat enforcement unless the deployed state provider actually guarantees it.
+
+Email/banner delivery remains publisher application responsibility; the SDK returns typed results and does not send or display provider-defined recovery material.

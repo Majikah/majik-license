@@ -3,6 +3,7 @@ import type { LicenseLifecycleState } from "../types/document.js";
 import { validateLicenseDocumentV1 } from "../validation/document-validator.js";
 import { MajikLicense as MajikLicenseDocumentV1 } from "../model/majik-license.js";
 
+/** Bounded structural summary of a V1 document; it explicitly carries no verification or trust claim. */
 export interface LicenseDocumentInspection {
   readonly format: "MJKLIC";
   readonly protocolDescriptor: Readonly<{

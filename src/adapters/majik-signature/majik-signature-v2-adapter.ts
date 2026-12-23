@@ -277,6 +277,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
   readonly #key?: MajikKey;
   readonly #cbor: DeterministicCborCodec;
 
+  /** Options for a Majik Signature V2 adapter; omit signingKey to create a public-key-only verification adapter. */
   constructor(options: MajikSignatureV2AdapterOptions) {
     if (!options || (options.signingKey !== undefined && !(options.signingKey instanceof MajikKey))) {
       throw new MajikLicenseConfigurationError(
@@ -293,6 +294,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
     Object.freeze(this);
   }
 
+  /** Resolve and validate the exact required algorithm set against the installed Majik Signature registry. */
   resolveAlgorithms(
     request: ResolveSignatureAlgorithmsRequest,
   ): ResolvedSignatureAlgorithms {
@@ -315,6 +317,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
     });
   }
 
+  /** Create the issuer's initial V2 signature envelope and sign the canonical, domain-separated license payload. */
   async sign(
     request: MajikSignatureSignRequest,
   ): Promise<MajikSignatureEnvelopeV2Data> {
@@ -361,6 +364,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
     }
   }
 
+  /** Append one authorized signer record to an unsealed envelope without changing existing signatures. */
   async appendSignature(
     envelope: MajikSignatureEnvelopeV2Data,
     request: MajikSignatureSignRequest,
@@ -443,6 +447,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
     }
   }
 
+  /** Verify one purpose-specific envelope signature against an independently supplied expected signer descriptor. */
   async verify(request: MajikSignatureVerifyRequest): Promise<boolean> {
     try {
       const algorithmIds = normalizeAlgorithms(request.requiredAlgorithms, request.allowExperimental === true);
@@ -517,6 +522,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
   }
 
 
+  /** Verify a detached V2 signature record such as an enrollment, session, device, or finalization proof. */
   async verifyDetached(request: MajikSignatureDetachedVerifyRequest): Promise<boolean> {
     let content: Uint8Array | undefined;
     try {
@@ -568,6 +574,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
     }
   }
 
+  /** Seal the completed signature envelope using the bound issuer identity. */
   async seal(
     envelope: MajikSignatureEnvelopeV2Data,
     signerId: string,
@@ -617,6 +624,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
     }
   }
 
+  /** Check the integrity seal on a V2 signature envelope. */
   async verifySeal(envelope: MajikSignatureEnvelopeV2Data): Promise<boolean> {
     try {
       const parsed = MajikSignatureEnvelopeV2.fromJSON(envelope);
@@ -626,6 +634,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
     }
   }
 
+  /** Sign a detached purpose-specific statement without modifying the license envelope. */
   async signDetached(request: MajikSignatureDetachedSignRequest): Promise<JsonObject> {
     const signingKey = this.#requireSigningKey();
     const algorithmIds = normalizeAlgorithms(
@@ -668,6 +677,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
     }
   }
 
+  /** Create the issuer's detached signature over the exact MJKLIC V1 finalization statement. */
   async signFinalization(
     statement: MajikLicenseFinalizationStatementV1,
     requiredAlgorithms: readonly string[],

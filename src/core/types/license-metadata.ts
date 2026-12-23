@@ -1,8 +1,11 @@
 import type { JsonObject, JsonValue } from "./common.js";
 
+/** JSON value permitted in the document's unsigned display metadata. */
 export type LicenseMetadataValue = JsonValue;
+/** JSON object used for display-only metadata. */
 export type LicenseMetadataJSON = JsonObject;
 
+/** Display information about the software product associated with a license. */
 export type LicenseSoftwareMetadata = Readonly<{
   name: string;
   identifier?: string;
@@ -13,6 +16,7 @@ export type LicenseSoftwareMetadata = Readonly<{
   logoUrl?: string;
 }>;
 
+/** Display information and support links for the publisher; it is not an issuer trust record. */
 export type LicenseIssuerMetadata = Readonly<{
   name: string;
   websiteUrl?: string;
@@ -21,6 +25,7 @@ export type LicenseIssuerMetadata = Readonly<{
   termsOfServiceUrl?: string;
 }>;
 
+/** Display information about the application build or channel associated with the license. */
 export type LicenseApplicationMetadata = Readonly<{
   name: string;
   identifier?: string;
@@ -31,6 +36,7 @@ export type LicenseApplicationMetadata = Readonly<{
   iconUrl?: string;
 }>;
 
+/** Optional display information about the operating system or runtime environment. */
 export type LicensePlatformMetadata = Readonly<{
   name: string;
   version?: string;

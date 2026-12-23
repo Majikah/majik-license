@@ -22,15 +22,20 @@ export interface IssueWithGeneratedRecipientKeyOptions extends IssueOptions {
 }
 
 export interface MajikLicenseIssuerPort {
+  /** Create the issuer-signed license document from a validated draft and optional signature/enrollment policy. */
   issue(draft: MajikLicenseDraft, options?: IssueOptions): Promise<MajikLicense>;
+  /** Issue a short-lived issuer-bound challenge for one subject key when enrollment support is configured. */
   createSubjectEnrollmentChallenge?(
     draft: MajikLicenseDraft,
     options: CreateSubjectEnrollmentChallengeOptions,
   ): Promise<SubjectEnrollmentChallengeV1>;
+  /** Generate, prove, enroll, and issue a license for one subject through an explicitly supplied provisioning provider. */
   issueWithGeneratedRecipientKey(
     draft: MajikLicenseDraft,
     options: IssueWithGeneratedRecipientKeyOptions,
   ): Promise<GeneratedRecipientKeyIssueResult>;
+  /** Verify the recipient response and add exactly one eligible acceptance record to the latest pending document. */
   collectAcceptance(currentPending: MajikLicense, recipientResponse: MajikLicense): Promise<MajikLicense>;
+  /** Finalize the pending document only after its signed acceptance policy is satisfied. */
   finalize(pending: MajikLicense): Promise<MajikLicense>;
 }

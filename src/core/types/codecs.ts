@@ -10,7 +10,9 @@ export interface StrictJsonDecodeOptions {
 
 /** Strict JSON is secondary interchange/debug representation, not the signed binary form. */
 export interface StrictJsonCodec {
+  /** Decode strict JSON text and reject duplicate keys, unsafe keys, and input outside the configured bounds. */
   decode(text: string, options: StrictJsonDecodeOptions): unknown;
+  /** Encode a supported JSON value for inspection or interchange; this is not the signed binary representation. */
   encode(value: unknown): string;
 }
 

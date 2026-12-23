@@ -6,11 +6,13 @@ import type { RecipientAcceptOptions, MajikLicenseRecipientPort } from "./types.
 export class MajikLicenseRecipient {
   readonly #port: MajikLicenseRecipientPort;
 
+  /** Create the recipient facade around a configured recipient lifecycle service. */
   constructor(port: MajikLicenseRecipientPort) {
     this.#port = port;
     Object.freeze(this);
   }
 
+  /** Verify the pending license and append the authenticated subject's designated acceptance signature. */
   accept(pending: MajikLicense, options: RecipientAcceptOptions): Promise<MajikLicense> {
     if (pending.isFinalized) throw new MajikLicenseAuthorizationError("A finalized license cannot accept additional signatures");
     if (pending.payload.acceptancePolicy.mode === "none") {

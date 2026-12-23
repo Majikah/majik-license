@@ -34,6 +34,7 @@ import type {
 import type { IssueOptions } from "./core/types/options.js";
 import type { MajikLicenseIssuer } from "./issuer/majik-license-issuer.js";
 
+  /** Configuration for the root SDK, including codecs, optional issuance, limits, and protocol handlers. */
 export interface MajikLicenseOptions {
   /** Strict JSON and deterministic-CBOR codec implementations. */
   readonly codecs: LicenseDocumentCodecs;
@@ -127,6 +128,7 @@ export class MajikLicenseV1Api {
   readonly factory: MajikLicenseFactory;
   readonly #limits: Partial<LicenseLimits>;
 
+  /** Create the explicit V1 API using the registered V1 handler, shared document factory, and resolved limits. */
   constructor(handler: MajikLicenseV1Handler, factory: MajikLicenseFactory, limits: Partial<LicenseLimits>) {
     this.handler = handler;
     this.factory = factory;
@@ -134,30 +136,37 @@ export class MajikLicenseV1Api {
     Object.freeze(this);
   }
 
+  /** Create a validated draft using the current default protocol. */
   createDraft(input: unknown): MajikLicenseDraft {
     return MajikLicenseFactory.createDraft(input, { limits: this.#limits });
   }
 
+  /** Create a draft addressed to exactly one end user. */
   createSingleUserLicenseDraft(input: SingleUserLicenseDraftOptions): MajikLicenseDraft {
     return this.factory.createSingleUserLicenseDraft(input);
   }
 
+  /** Create one draft addressed to at least two end users. */
   createMultiUserLicenseDraft(input: MultiUserLicenseDraftOptions): MajikLicenseDraft {
     return this.factory.createMultiUserLicenseDraft(input);
   }
 
+  /** Create a draft with no expiry timestamp. */
   createPerpetualLicenseDraft(input: PerpetualLicenseDraftOptions): MajikLicenseDraft {
     return this.factory.createPerpetualLicenseDraft(input);
   }
 
+  /** Validate and materialize a document through its exact registered protocol handler. */
   fromJSON(input: unknown): MajikLicenseDocumentV1 {
     return this.factory.fromJSON(input);
   }
 
+  /** Decode strict JSON text, inspect its version tuple, and dispatch to the matching handler. */
   parseJSON(text: string): MajikLicenseDocumentV1 {
     return this.factory.parseJSON(text);
   }
 
+  /** Decode one deterministic-CBOR item, inspect its version tuple, and dispatch without fallback. */
   fromCBOR(bytes: Uint8Array): MajikLicenseDocumentV1 {
     return this.factory.parseCBOR(bytes);
   }
@@ -173,12 +182,14 @@ export class MajikLicenseV1Api {
 export class MajikLicense {
   static readonly currentProtocolVersion = 1 as const;
 
+  /** Explicit V1 operations for applications that intentionally target MJKLIC protocol version 1. */
   readonly v1: MajikLicenseV1Api;
   readonly #codecs: LicenseDocumentCodecs;
   readonly #limits: LicenseLimits;
   readonly #dispatcher: MajikLicenseProtocolDispatcher;
   readonly #issuer?: Pick<MajikLicenseIssuer, "issue">;
 
+  /** Configuration for the root SDK, including codecs, optional issuance, limits, and protocol handlers. */
   constructor(options: MajikLicenseOptions) {
     if (!options || typeof options !== "object") {
       throw new MajikLicenseConfigurationError("MajikLicense requires codec and protocol configuration");
@@ -201,6 +212,7 @@ export class MajikLicense {
     const v1WireCodec = new MajikLicenseV1CborWireCodec(this.#codecs.cbor, { limits: this.#limits });
     const v1Handler = new MajikLicenseV1Handler(canonicalizer, this.#limits, v1WireCodec);
 
+  /** Explicit V1 operations for applications that intentionally target MJKLIC protocol version 1. */
     this.v1 = new MajikLicenseV1Api(v1Handler, factory, this.#limits);
     this.#dispatcher = new MajikLicenseProtocolDispatcher([
       v1Handler,
@@ -249,6 +261,7 @@ export class MajikLicense {
     return MajikLicense.getProtocolDescriptor(input).protocolVersion;
   }
 
+  /** Expose the protocol dispatcher registered by this SDK instance. */
   get protocols(): MajikLicenseProtocolDispatcher {
     return this.#dispatcher;
   }
@@ -434,6 +447,7 @@ export class MajikLicense {
     return this.issue(this.createPerpetualLicenseDraft(input), options);
   }
 
+  /** Explicit V1 operations for applications that intentionally target MJKLIC protocol version 1. */
   private requireCurrentV1DraftApi(): MajikLicenseV1Api {
     if (MajikLicense.currentProtocolVersion !== this.v1.version) {
       throw new MajikLicenseConfigurationError("The current protocol has no registered draft facade");
@@ -444,6 +458,7 @@ export class MajikLicense {
   private requireIssuer(): Pick<MajikLicenseIssuer, "issue"> {
     if (!this.#issuer) {
       throw new MajikLicenseConfigurationError(
+  /** Configuration for the root SDK, including codecs, optional issuance, limits, and protocol handlers. */
         "Issue methods require an issuer facade in MajikLicenseOptions.issuer",
       );
     }

@@ -6,7 +6,7 @@
 **Proposed current protocol:** MJKLIC V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 2 strict JSON/deterministic-CBOR serialization and V1 root/factory/model/container integration are implemented. Phase 3 includes concrete Majik Key/Majik Signature V2 adapters and issuer/recipient-side V1 issuance, acceptance, collection, finalization, and restricted generated-recipient-key orchestration. Phase 4 includes the concrete V1 license verifier, finalization/seal/attestation verification, direct-trust activation-receipt verification, activation-time first-key enrollment, subject-session proof-of-possession verification, freshness-bounded revocation checks, and trusted critical-extension evaluation. Phase 5 includes SDK registered-device session proof contracts, canonical statement/signing helper, verifier challenge preparation and detached-signature enforcement, combined subject/device challenge preparation, and per-operation runtime evidence refresh. Device registration/enrollment, durable registry/replay storage, platform secure storage, attestation validation, and publisher applications remain host/platform responsibilities. MajikLicense keeps key-account lifecycle and recovery-format policy outside the protocol and SDK core. The host supplies any generated-key provider, and provider-defined recovery material remains separate from the signed license; authenticated delivery is a host responsibility. Local validation is required; this specification remains a design draft. The Phase 3 SDK implements pre-issuance subject-key enrollment challenges, detached proof helpers, issuer-side signature verification, challenge-state consumption, and issuer-generated enrollment provenance; production account authentication and durable shared challenge storage remain host responsibilities.
+**Status:** Draft protocol specification for MJKLIC V1. The SDK implements the deterministic-CBOR document format, strict JSON inspection/draft support, version-aware parsing, V1 issuance and recipient acceptance, finalization attestations, independent issuer and activation-authority verification, activation-time first-key enrollment, subject-session and registered-device proof checks, freshness-bounded revocation checks, and critical-extension evaluation. Publishers remain responsible for authenticated account mapping, issuer/activation trust distribution, durable shared challenge and seat storage, revocation services, device registration and platform attestation, secure key storage, and authenticated delivery of any provider-defined recovery material. The proposed media type has not been confirmed as a registered standard. This document remains a draft; independent interoperability evidence and external protocol review are recommended before treating the format as a stable cross-implementation standard.
 
 ## 1. Purpose and scope
 
@@ -297,7 +297,7 @@ MJKLIC V1 MUST include an explicit, issuer-signed activationPolicy in the payloa
 
 Activation policy is independent of recipient acceptance, subject key binding, session proof, and device binding. In particular, acceptancePolicy: { mode: "none" } permits issuer-only finalization without recipient co-signature, but it does not override activationPolicy: { mode: "required" }. Conversely, disabling activation does not disable a separately configured session proof or device requirement.
 
-An activation receipt MUST be a separate issuer- or delegated-activation-authority-signed artifact. It MUST bind the exact finalized license digest, license ID, issuer, subject, activation authority, the full public SubjectKeyBinding attested during activation, its key fingerprint, exact required signature-algorithm set, unique activation/challenge IDs, and activation time; it MAY additionally bind a device key, explicit receipt expiry, seat reference, and activation scope. If the license already embeds one or more subject bindings, the receipt binding MUST exactly match an eligible issuer-signed binding; a mismatch MUST NOT fall back to first-time enrollment. If the selected subject has zero issuer-signed key bindings, the activation authority MAY perform authenticated first-time enrollment only after authenticating the account-to-subject mapping and verifying a fresh recipient proof over the complete proposed public-key set. The authority then signs the existing receipt shape, which binds the complete public-key binding and fingerprint to the exact license and subject; the transient proof is not stored in the receipt. First-time enrollment MUST NOT be used when an existing binding is present, and MUST NOT satisfy recipient-acceptance or subject-session policies that require a pre-enrolled key. The SDK implementation is merged in PR #48; see [the activation-time first-key enrollment design](docs/superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md). The activation receipt's existing signed shape is unchanged: the activation authority verifies the transient first-key proof before it signs the full key binding, subject, and exact license digest. The verifier MUST resolve the receipt signer from independent trust or an issuer-authorized delegation. The receipt MUST NOT mutate the finalized license or be inserted into the .mjklic proof bundle.
+An activation receipt MUST be a separate issuer- or delegated-activation-authority-signed artifact. It MUST bind the exact finalized license digest, license ID, issuer, subject, activation authority, the full public SubjectKeyBinding attested during activation, its key fingerprint, exact required signature-algorithm set, unique activation/challenge IDs, and activation time; it MAY additionally bind a device key, explicit receipt expiry, seat reference, and activation scope. If the license already embeds one or more subject bindings, the receipt binding MUST exactly match an eligible issuer-signed binding; a mismatch MUST NOT fall back to first-time enrollment. If the selected subject has zero issuer-signed key bindings, the activation authority MAY perform authenticated first-time enrollment only after authenticating the account-to-subject mapping and verifying a fresh recipient proof over the complete proposed public-key set. The authority then signs the existing receipt shape, which binds the complete public-key binding and fingerprint to the exact license and subject; the transient proof is not stored in the receipt. First-time enrollment MUST NOT be used when an existing binding is present, and MUST NOT satisfy recipient-acceptance or subject-session policies that require a pre-enrolled key. The V1 SDK supports this flow through its activation receipt verification and first-key enrollment contracts. See the [activation and key provisioning guide](docs/ACTIVATION_AND_KEY_PROVISIONING.md) and the [issuance lifecycle](docs/ISSUANCE_LIFECYCLE.md). The activation receipt's existing signed shape is unchanged: the activation authority verifies the transient first-key proof before it signs the full key binding, subject, and exact license digest. The verifier MUST resolve the receipt signer from independent trust or an issuer-authorized delegation. The receipt MUST NOT mutate the finalized license or be inserted into the .mjklic proof bundle.
 
 The normalized V1 detached receipt data model is:
 
@@ -518,7 +518,7 @@ Normative reference: [RFC 8949, Sections 4.2.1 and 5.6](https://www.rfc-editor.o
 
 ### 8.3 Document and signature mapping
 
-The normalized TypeScript model uses canonical unpadded Base64url strings for public-key and signature bytes when exposed through JSON-oriented APIs. The Phase 2 CBOR wire mapper converts only schema-defined binary fields to CBOR byte strings and restores canonical normalized values when decoding. It MUST NOT recursively convert arbitrary application metadata strings to byte strings.
+The normalized TypeScript model uses canonical unpadded Base64url strings for public-key and signature bytes when exposed through JSON-oriented APIs. The V1 CBOR wire mapper converts only schema-defined binary fields to CBOR byte strings and restores canonical normalized values when decoding. It MUST NOT recursively convert arbitrary application metadata strings to byte strings.
 
 The V1 implementation delegates Majik Signature V2 envelope, signature-record, and hash byte-field mapping to the versioned Majik Signature V2 types. The MJKLIC output remains ordinary untagged deterministic CBOR maps; the adapter's temporary dependency-native CBOR representation is internal only. The mapping MUST preserve signer roles, algorithm policy, signature components, expiry, seal, and finalization-attestation semantics. No field may be dropped or inferred from array position. The V1 wire mapper is integrated across root/factory/model/container paths and focused serialization vectors are included; broader interoperability testing remains required.
 
@@ -528,16 +528,17 @@ The V1 implementation delegates Majik Signature V2 envelope, signature-record, a
 
 All decoders MUST enforce input-size/depth/count limits before expensive cryptographic work. Unknown protocol, payload-schema, or container versions fail closed. A selected-version parser failure is final; it MUST NOT retry under another protocol or container version.
 
-The package uses `cbor-x` behind `CborXDeterministicCodec`. Its defaults alone are not normative: a strict RFC 8949 preflight scanner runs before decode and validates duplicate-map-key rejection, deterministic map ordering, UTF-8, preferred encodings, forbidden tags/indefinite forms, and trailing-data rejection. Independent RFC 8949 vectors and end-to-end `.mjklic` integration remain to be completed.
+The package uses `cbor-x` behind `CborXDeterministicCodec`. Its defaults alone are not normative: a strict RFC 8949 preflight scanner runs before decode and validates duplicate-map-key rejection, deterministic map ordering, UTF-8, preferred encodings, forbidden tags/indefinite forms, and trailing-data rejection. Independent cross-implementation vectors and interoperability testing remain important before the specification is declared stable.
 
 ## 9. Factory, parsing, and serialization contract
 
 The public model distinguishes an unsigned issuance draft from an issued license document. A MajikLicenseDraft contains validated claims but is not signed or authorized. MajikLicenseIssuer.issue(draft) returns a MajikLicense carrying the issuer proof. A parsed MajikLicense is not considered authentic or active until a configured verifier completes verification.
 
-Proposed API direction:
+Typical API usage:
 
     const draft = MajikLicenseFactory.createDraft(input);
     const license = await issuer.issue(draft);
+    const factory = new MajikLicenseFactory(codecs);
 
     // Object form, JSON text, CBOR bytes, and full .mjklic container:
     const jsonObject = license.toJSON();
@@ -545,10 +546,10 @@ Proposed API direction:
     const cborBytes = license.toCBOR();
     const mjklicBytes = license.toBytes();
 
-    const fromObject = MajikLicenseFactory.fromJSON(jsonObject);
-    const fromText = MajikLicenseFactory.parseJSON(jsonText);
-    const fromCbor = MajikLicenseFactory.parseCBOR(cborBytes);
-    const fromContainer = MajikLicenseFactory.parse(mjklicBytes, {
+    const fromObject = factory.fromJSON(jsonObject);
+    const fromText = factory.parseJSON(jsonText);
+    const fromCbor = factory.parseCBOR(cborBytes);
+    const fromContainer = factory.parse(mjklicBytes, {
       format: "mjklic",
     });
 
@@ -584,13 +585,13 @@ Verification should produce a structured result with separate outcomes for:
 - Revocation evidence and freshness, when configured.
 - Critical extension semantics through a trusted host evaluator; unsupported or unevaluated critical extensions fail closed.
 
-Proposed convenience methods:
+Convenience verification methods:
 
     const detailed = await verifier.verifyDetailed(input);
     const valid = await verifier.verify(input); // Promise<boolean>
     await verifier.verifyOrThrow(input);         // Promise<void>
 
-Ordinary invalidity should be represented by a result in the detailed API. The Phase 1 result contract separates document verification from activation and entitlement usability:
+Ordinary invalidity should be represented by a result in the detailed API. The verification result separates document verification from activation and entitlement usability:
 
 ~~~typescript
 interface VerificationResult {
@@ -691,27 +692,23 @@ Before the specification is stable, publish vectors for:
 - Duplicate keys/IDs/signatures and malformed CBOR.
 - Every configured parser size/count/depth boundary.
 
-## 17. Open specification decisions
+## 17. Remaining interoperability and deployment considerations
 
-The following questions were reviewed during Phase 0 and assigned to later roadmap gates. Their absence from the Phase 0 checklist does not mean they are resolved; implementation must not assume an answer until the relevant gate approves it.
+The core V1 document and SDK lifecycle are implemented. The following items are intentionally outside the current portable document baseline or remain necessary before the protocol can be treated as a stable cross-implementation standard.
 
-| Open decision | Roadmap gate | Phase 0 disposition |
-|---|---|---|
-| Concrete V1 CBOR and strict JSON codec implementations, public-key/V2-proof byte-string mappers, and independent conformance vectors | Phase 2 | The codecs and V1 mapping are integrated across root/factory/model/container paths, with focused RFC 8949 encoding examples and serialization round trips; broader interoperability evidence and local test execution remain open. |
-| Dynamic issuer algorithm-resolution registry integration, experimental opt-in enforcement, and dependency capability snapshot/pin | Phase 3 | Phase 1 defines `IssueOptions.signaturePolicy` with optional `algorithms` and `allowExperimental`; registry resolution, experimental-marker enforcement, and dependency pinning are implemented with the cryptographic adapter. |
-| Exact MJKLIC dispatch fields and wire representation | Phase 2 | Independent version dimensions and fail-closed behavior are agreed; bytes/layout are deferred. |
-| Exact CBOR public-key byte-string mapping and enrollment-attestation cryptographic profile | Phase 2 and Phase 4 | Phase 1 fixes the normalized V1 public-key binding fields: every declared binding embeds complete public-key bytes, and enrollment/session proof modes require exactly one binding per subject. Resolver-only substitution is not permitted. V1 CBOR byte mapping and issuer-side pre-issuance enrollment proof verification are implemented; production account authentication and durable shared challenge state remain host responsibilities. |
-| Subject enrollment/session proof challenge canonicalization, runtime verification and any optional ML-KEM/X25519 decryption-key proof | Phase 4 and Phase 5 | The V1 subject-session statement/domain, detached verification, freshness checks, and replay-state contract are implemented. Pre-issuance subject-key enrollment proof and issuer enforcement are implemented. Activation-time first-key enrollment is implemented; authenticated identity and durable shared challenge storage remain host responsibilities. Production device registry/storage and optional KEM proof remain deferred. |
-| Mapping of the proof bundle and finalization attestation to Majik Signature V2 JSON/CBOR types | Phase 2 | V1 adapters map the V2 envelope/signature records and finalization hash/signature fields, integrated into the root/factory/model/container lifecycle with focused round-trip vectors; runtime trust and cryptographic verification remain Phase 3/4 work. |
-| Issuer key delegation and rotation format | Phase 3 | Independent issuer trust and key identifiers are agreed; delegation format is deferred. |
-| Subject entitlement inheritance, overrides, and conflict-resolution rules | Phase 1 | Resolved: license grants apply to all subjects; subject grants apply only to their subject; effective grants are additive; duplicate names across scopes are rejected; no overrides or deep merges. |
-| Activation receipt canonical signing input/profile, trusted activation-authority delegation, and strict activation enforcement | Phase 4 and Phase 5 | Canonical V1 receipt bytes, domain separation, direct-trust signature verification, exact license/subject binding, first-time enrollment, and state-provider challenge consumption are implemented. Issuer-delegated authority chains, production database persistence, transfer/reactivation, and bounded offline leases remain deferred. |
-| Device registration, device proof, and activation challenge format | Phase 5 | SDK-side V1 registered-device session proof contracts, canonical statement/domain, detached-signature verification, five-minute challenge ceiling, challenge-state interface, combined challenge preparation, and runtime evidence refresh are implemented. Authenticated registration/enrollment, durable registry/replay storage, platform secure storage, attestation verification, and publisher applications remain host/platform work. |
-| Revocation status/list format and freshness semantics | Phase 4 | The verifier enforces exact reference/license/issuer binding, a five-minute default maximum age (24-hour cap), and status expiry. Authenticated transport/list format and offline lease remain host/release work. |
-| Optional external anchoring of finalization evidence | Phase 8 or deployment-specific | Not required by the core V1 baseline. |
-| Stable media type registration and ownership process | Phase 7 | Proposed media type remains provisional. |
-| Initial CLI/runtime baseline | Phase 1 | Resolved: package requires Node.js `>=22.12.0`; broader multi-runtime compatibility and dependency support matrix remain a Phase 7 release decision. |
+| Topic | Current position |
+|---|---|
+| Independent CBOR/JSON interoperability | The strict codecs and V1 byte-field mapping are implemented. Cross-implementation RFC 8949 vectors and independent interoperability testing remain recommended before standardization. |
+| Signature algorithm selection | The SDK resolves algorithms through the installed Majik Signature registry, enforces the exact issuer-selected set, and requires explicit opt-in for experimental algorithms. |
+| Issuer key delegation and rotation | Issuer identity and independent trust lookup are supported. A portable issuer-delegation chain and rotation format are not defined by the current V1 profile. |
+| Subject-key enrollment | Pre-issuance proof-of-possession and activation-time first-key enrollment are supported. The publisher must authenticate the account/subject relationship and provide durable, replay-safe challenge storage. |
+| Subject-session and device proof | The V1 statement, challenge, verification, and provider contracts are available. Production device registration, device-key storage, and platform attestation remain host/platform responsibilities. |
+| Activation and seats | Detached receipts, authority trust verification, first-time enrollment, and state-provider contracts are implemented. The publisher supplies production shared storage, atomic seat reservation, authority deployment, and any transfer/reactivation policy. |
+| Revocation | The verifier checks exact license/issuer binding and freshness. The publisher supplies the authenticated revocation source and transport. |
+| Offline use and external anchoring | Offline authorization leases and external anchoring are not part of the current V1 baseline; applications must define any additional policy explicitly. |
+| Media type registration | The proposed media type remains provisional and must not be presented as formally registered until confirmed. |
+| Runtime compatibility | The package currently requires Node.js `>=22.12.0`. A broader supported-runtime matrix is not claimed. |
 
 The pending/ready/finalized lifecycle, issuer-only finalization, and post-issuance recipient-response collection are specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md). The V1 TypeScript implementation includes issuer signing, pending response collection, independent finalization revalidation, recipient acceptance against independent issuer trust, the concrete verifier, runtime-gated entitlements, and provider-backed lifecycle CLI handlers. Trust-store implementation, secure key provisioning/delivery, and durable activation/revocation service backends remain host work.
 
-These deferred decisions must be resolved before the corresponding implementation/release gate. They do not change the Phase 0 trust boundaries or permit weaker fallback behavior.
+These deferred decisions do not change the V1 trust boundaries or permit weaker fallback behavior.

@@ -14,6 +14,7 @@ import type {
 
 const strictJson = new StrictJsonCodecV1();
 
+  /** Load and validate an unsigned JSON draft and return a bounded summary. */
 export async function runDraftValidate(options: DraftValidateCliOptions): Promise<CliResult<DraftValidationSummary>> {
   const text = await readUtf8File(options.inputPath);
   const input = strictJson.decode(text, {
@@ -38,6 +39,7 @@ export async function runDraftValidate(options: DraftValidateCliOptions): Promis
   };
 }
 
+  /** Parse a binary license structurally and explicitly report that it is unverified. */
 export async function runInspect(options: InspectCliOptions): Promise<CliResult> {
   const bytes = await readBinaryFile(options.inputPath);
   const factory = new MajikLicenseFactory({
@@ -82,6 +84,7 @@ async function verifierNotConfigured(command: string): Promise<CliResult> {
   };
 }
 
+  /** Create default handlers for operations that do not require host key or trust integration. */
 export function createDefaultCliHandlers(): MajikLicenseCliHandlers {
   return {
     validateDraft: runDraftValidate,
@@ -95,6 +98,7 @@ export function createDefaultCliHandlers(): MajikLicenseCliHandlers {
   };
 }
 
+  /** Convert an SDK or unexpected failure into a stable CLI result without exposing secret context. */
 export function normalizeCliError(error: unknown): CliResult {
   if (error instanceof MajikLicenseError) {
     return {

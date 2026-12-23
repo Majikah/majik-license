@@ -76,6 +76,7 @@ export interface ActivationReceiptStatementV1 {
   readonly activationScope?: string;
 }
 
+/** Detached, authority-signed activation receipt. It is stored and delivered separately from the immutable license document. */
 export interface ActivationReceiptV1 {
   readonly format: "MJKLIC-ACTIVATION-RECEIPT";
   readonly version: 1;

@@ -315,6 +315,7 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
   readonly #state: ActivationStateProvider;
   readonly #allowExperimental: boolean;
 
+  /** Configure deterministic CBOR, detached-signature verification, independent activation-authority trust, and durable challenge/seat state. */
   constructor(options: {
     readonly cbor: DeterministicCborCodec;
     readonly signatureAdapter: MajikSignatureAdapter;
@@ -347,6 +348,7 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
     Object.freeze(this);
   }
 
+  /** Verify the detached activation receipt against the trusted authority, exact license/subject/key context, and one-time activation state. */
   async verify(
     input: ActivationReceiptV1,
     context: ActivationReceiptVerificationContext,

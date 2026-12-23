@@ -300,12 +300,14 @@ export class CborXDeterministicCodec implements DeterministicCborCodec {
   readonly #encoder: Encoder;
   readonly #decoder: Decoder;
 
+  /** Create the deterministic-CBOR codec with parser and document size limits. */
   constructor(limits: Partial<LicenseLimits> = {}) {
     this.#limits = resolveLicenseLimits(limits);
     this.#encoder = new Encoder(encoderOptions as never);
     this.#decoder = new Decoder(decoderOptions as never);
   }
 
+  /** Normalize and encode a supported value, then validate the emitted deterministic-CBOR bytes. */
   encode(value: CborValue, options: CborEncodeOptions): Uint8Array {
     assertOptions(options);
     const normalized = normalizeForEncoding(value, this.#limits);
@@ -330,6 +332,7 @@ export class CborXDeterministicCodec implements DeterministicCborCodec {
     return Uint8Array.from(bytes);
   }
 
+  /** Validate and decode exactly one deterministic-CBOR item, enforcing duplicate-key, length, nesting, and node limits. */
   decode(bytes: Uint8Array, options: CborDecodeOptions): unknown {
     assertOptions(options);
     if (options.requireDeterministic !== true || options.rejectDuplicateMapKeys !== true ||

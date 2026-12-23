@@ -20,8 +20,11 @@ export interface ProtocolHandler<TPayload = unknown, TDocument = unknown> {
   readonly protocolVersion: number;
   readonly supportedPayloadSchemaVersions: readonly number[];
   readonly supportedContainerVersions: readonly number[];
+  /** Validate and normalize this protocol generation's signed payload. */
   validatePayload(input: unknown): TPayload;
+  /** Validate and normalize the complete outer document for this protocol generation. */
   validateDocument(input: unknown): TDocument;
+  /** Return deterministic canonical bytes that the protocol defines as the signed payload input. */
   canonicalizePayload(payload: TPayload): Uint8Array;
   /**
    * Normalize a decoded protocol-specific CBOR wire value before document

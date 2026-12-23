@@ -31,6 +31,7 @@ export interface TrustedActivationAuthority {
 
 /** Resolves activation signing keys from an independent trust source. */
 export interface ActivationAuthorityTrustProvider {
+  /** Resolve the activation authority key from an independent trust source; never read it from the receipt. */
   resolve(
     authorityId: string,
     keyId: string,
@@ -139,9 +140,11 @@ export interface ActivationEnrollmentSigningRequest {
 
 /** A local/non-exporting key provider used to produce the transient recipient proof. */
 export interface ActivationEnrollmentSigningProvider {
+  /** Sign the exact activation-enrollment statement with the recipient's local key handle and return a detached signature record. */
   signDetached(request: ActivationEnrollmentSigningRequest): Promise<JsonObject>;
 }
 
+/** Outcome of issuing an activation challenge, including the challenge or a seat-limit rejection. */
 export type ActivationChallengeIssueResult =
   | { readonly status: "issued"; readonly challenge: ActivationChallengeV1 }
   | { readonly status: "seat-limit-exceeded" };
@@ -175,6 +178,7 @@ export type ActivationStateConsumptionRequest = ActivationStateConsumptionReques
     }
 );
 
+/** Outcome of atomically consuming an activation challenge and updating its seat/activation state. */
 export type ActivationStateConsumptionResult =
   | { readonly status: "consumed" }
   /** Idempotent only for the exact same still-active activation tuple. */
@@ -225,6 +229,7 @@ export interface ActivationReceiptVerificationResult {
  * validity, and durable challenge/seat state.
  */
 export interface ActivationReceiptVerifier {
+  /** Verify the detached receipt signature and exact license, subject, key, validity, and activation-state bindings. */
   verify(
     receipt: ActivationReceiptV1,
     context: ActivationReceiptVerificationContext,

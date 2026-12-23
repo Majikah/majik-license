@@ -175,6 +175,7 @@ const sameDigest = equalLicenseDigests;
 
 const compareVersions = compareNumericVersionStrings;
 
+  /** Trusted infrastructure dependencies used by the V1 verifier, including issuer trust and optional runtime policy providers. */
 export interface MajikLicenseVerifierV1ServiceOptions {
   readonly factory: MajikLicenseFactory;
   readonly cbor: DeterministicCborCodec;
@@ -212,6 +213,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
   readonly #signatureWire: MajikSignatureV2CborWireCodec;
   readonly #allowExperimental: boolean;
 
+  /** Trusted infrastructure dependencies used by the V1 verifier, including issuer trust and optional runtime policy providers. */
   constructor(options: MajikLicenseVerifierV1ServiceOptions) {
     if (!options?.factory || typeof options.factory.fromJSON !== "function" ||
         typeof options.factory.parseCBOR !== "function") {
@@ -287,6 +289,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     Object.freeze(this);
   }
 
+  /** Issue a fresh challenge bound to a finalized license and authenticated subject session. */
   async createSubjectSessionChallenge(
     input: LicenseVerificationInput,
     options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
@@ -309,6 +312,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     return challenges.subjectSessionChallenge;
   }
 
+  /** Issue a fresh challenge bound to a registered device key and the requested license context. */
   async createDeviceProofChallenge(
     input: LicenseVerificationInput,
     options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
@@ -331,6 +335,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     return challenges.deviceChallenge;
   }
 
+  /** Prepare every subject-session and device challenge required by the signed license policy. */
   async createRequiredProofChallenges(
     input: LicenseVerificationInput,
     options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,

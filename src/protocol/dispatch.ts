@@ -5,6 +5,7 @@ import type { ProtocolHandler, ProtocolModelContext, ProtocolVersionDescriptor }
 export class MajikLicenseProtocolDispatcher {
   readonly #handlers: ReadonlyMap<number, ProtocolHandler>;
 
+  /** Register protocol handlers and reject duplicate or invalid version declarations. */
   constructor(handlers: readonly ProtocolHandler[]) {
     if (!Array.isArray(handlers)) {
       throw new MajikLicenseInputError("Protocol handlers must be provided as an array");
@@ -73,10 +74,12 @@ export class MajikLicenseProtocolDispatcher {
     Object.freeze(this);
   }
 
+  /** Return a registered handler for a protocol version, if one exists. */
   get(protocolVersion: number): ProtocolHandler | undefined {
     return this.#handlers.get(protocolVersion);
   }
 
+  /** Resolve a handler and fail when the protocol, payload schema, or container version is unsupported. */
   require(descriptor: ProtocolVersionDescriptor): ProtocolHandler {
     const handler = this.#handlers.get(descriptor.protocolVersion);
     if (!handler) {
@@ -97,6 +100,7 @@ export class MajikLicenseProtocolDispatcher {
     return handler;
   }
 
+  /** Alias for strict version-tuple resolution through require(). */
   dispatch(descriptor: ProtocolVersionDescriptor): ProtocolHandler {
     return this.require(descriptor);
   }

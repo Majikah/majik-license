@@ -10,6 +10,7 @@ import type { DeviceBindingPolicy } from "./device.js";
 import type { LicenseRelationship, RevocationReference } from "./revocation.js";
 import type { LicenseExtension } from "./extensions.js";
 
+/** Issuer-authenticated MJKLIC V1 claims describing the grant, its subjects, entitlements, validity, and signed policies. */
 export interface LicensePayloadV1 {
   readonly schema: "MJKLIC-PAYLOAD";
   readonly schemaVersion: 1;

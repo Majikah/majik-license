@@ -69,6 +69,7 @@ export interface DeviceKeyRegistryResolutionRequest {
  * fingerprint; keys/status must never be sourced from the license or proof.
  */
 export interface DeviceKeyRegistryProvider {
+  /** Resolve a device record by the full authenticated subject, license, issuer, audience, and fingerprint context. */
   resolveRegisteredDevice(
     request: DeviceKeyRegistryResolutionRequest,
   ): Promise<RegisteredDeviceKeyV1 | undefined>;
@@ -113,7 +114,9 @@ export type DeviceProofChallengeConsumptionResult =
  * idempotency only for the exact same proof digest and complete context.
  */
 export interface DeviceProofStateProvider {
+  /** Create and persist a fresh, cryptographically random device challenge bound to every supplied context field. */
   issueChallenge(request: DeviceProofChallengeIssueRequest): Promise<DeviceProofChallengeV1>;
+  /** Atomically consume the matching challenge after proof verification and reject expired, mismatched, or replayed proofs. */
   consumeChallenge(
     request: DeviceProofChallengeConsumptionRequest,
   ): Promise<DeviceProofChallengeConsumptionResult>;

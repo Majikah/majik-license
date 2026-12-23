@@ -13,5 +13,6 @@ export interface SubjectEnrollmentSigningRequest {
 
 /** The provider signs through a local key handle and never returns private material. */
 export interface SubjectEnrollmentSigningProvider {
+  /** Sign the issuer's exact enrollment challenge statement through a local subject key handle without exporting private material. */
   signDetached(request: SubjectEnrollmentSigningRequest): Promise<JsonObject>;
 }

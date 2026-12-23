@@ -6,16 +6,19 @@ import { decodeBase64UrlToBase64 } from "./encoding.js";
 import { stableStringify } from "./serialization.js";
 
 
+/** Public signer identity and key list used when building an expected signer descriptor. */
 export interface SignerDescriptorSource {
   readonly signerId: string;
   readonly keys: readonly PublicKeyDescriptor[];
 }
 
+/** Validation options for trusted public-key descriptor construction. */
 export interface TrustedSignerDescriptorOptions {
   readonly maximumPublicKeyLength?: number;
   readonly publicKeyField?: string;
 }
 
+/** Reason a signer descriptor could not be safely constructed from its source. */
 export type SignerDescriptorBuildFailure =
   | { readonly reason: "missing-key-list" }
   | { readonly reason: "algorithm-key-not-unique"; readonly algorithmId: string }
@@ -23,6 +26,7 @@ export type SignerDescriptorBuildFailure =
   | { readonly reason: "non-canonical-key" }
   | { readonly reason: "invalid-public-key"; readonly cause: unknown };
 
+/** Discriminated result containing either a validated signer descriptor or a safe build failure. */
 export type SignerDescriptorBuildResult =
   | { readonly success: true; readonly descriptor: SignerDescriptor }
   | ({ readonly success: false } & SignerDescriptorBuildFailure);
@@ -113,6 +117,7 @@ export function buildSignerDescriptorFromBinding(
   };
 }
 
+/** Normalized signer descriptor shape passed to the Majik Signature library. */
 export interface ExpectedSignerDescriptor<TKeyId extends string = string> {
   readonly signerId: string;
   readonly keys: readonly {
@@ -121,6 +126,7 @@ export interface ExpectedSignerDescriptor<TKeyId extends string = string> {
   }[];
 }
 
+/** Maps protocol algorithm names to the exact key IDs registered by Majik Signature. */
 export type KeyIdResolver<TKeyId extends string = string> = (
   algorithmIds: readonly string[],
   field?: string,

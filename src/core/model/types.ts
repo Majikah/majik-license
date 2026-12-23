@@ -24,6 +24,8 @@ export interface MajikLicenseDocumentModel<
   };
   readonly document: TDocument;
   readonly payload: TPayload;
+  /** Return the normalized outer document represented by this immutable protocol-specific model. */
   toJSON(): TDocument;
+  /** Return the document's normative binary representation. */
   toBytes(): Uint8Array;
 }

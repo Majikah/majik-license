@@ -26,7 +26,7 @@
 - [ ] JSON/CBOR round-trip or conformance tests covered, where applicable.
 - [ ] Adversarial/security-focused tests added or updated, where applicable.
 - [ ] Typecheck/build/test results are recorded.
-- [ ] Not applicable (explain why):
+- [ ] Not applicable (explain why).
 
 ## Security review
 
@@ -51,7 +51,6 @@
 - [ ] Public APIs have graceful, typed error behavior.
 - [ ] Bounded-input requirements are preserved.
 - [ ] No unrelated changes are included.
-- [ ] All relevant checklist items in `CHECKLIST.md` are updated.
 
 ## Notes for reviewers
 

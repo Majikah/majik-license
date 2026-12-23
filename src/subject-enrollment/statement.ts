@@ -20,6 +20,7 @@ import { assertCanonicalTimestamp, assertDenseArray, assertString, cloneAndFreez
 import { MJKLIC_V1_SUBJECT_ENROLLMENT_DOMAIN } from "../protocol/v1/canonical.js";
 import type { SubjectEnrollmentSigningProvider } from "./types.js";
 
+/** Inputs needed to create the canonical issuer-bound statement for subject-key enrollment. */
 export interface BuildSubjectEnrollmentStatementV1Options {
   readonly draft: MajikLicenseDraft;
   readonly challenge: SubjectEnrollmentChallengeV1;
@@ -159,6 +160,7 @@ export function encodeSubjectEnrollmentStatementV1(
   return bytes.slice();
 }
 
+/** Signing inputs and provider capability used to create a detached enrollment proof for the exact challenge. */
 export interface CreateSubjectEnrollmentProofV1Options
   extends BuildSubjectEnrollmentStatementV1Options {
   readonly signingProvider: SubjectEnrollmentSigningProvider;

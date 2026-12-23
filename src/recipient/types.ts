@@ -11,5 +11,6 @@ export interface RecipientAcceptOptions {
 }
 
 export interface MajikLicenseRecipientPort {
+  /** Verify issuer trust and pending policy, then append the authenticated subject's designated acceptance signature. */
   accept(pending: MajikLicense, options: RecipientAcceptOptions): Promise<MajikLicense>;
 }

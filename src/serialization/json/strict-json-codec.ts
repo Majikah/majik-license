@@ -260,10 +260,12 @@ class StrictJsonParser {
 export class StrictJsonCodecV1 implements StrictJsonCodec {
   readonly #limits: LicenseLimits;
 
+  /** Create the strict JSON codec with optional limits that cannot exceed protocol hard ceilings. */
   constructor(limits: Partial<LicenseLimits> = {}) {
     this.#limits = resolveLicenseLimits(limits);
   }
 
+  /** Decode JSON text while rejecting duplicate keys, prototype-sensitive keys, malformed values, and oversized input. */
   decode(text: string, options: StrictJsonDecodeOptions): unknown {
     if (typeof text !== "string") {
       throw new MajikLicenseParseError("JSON input must be a string");
@@ -282,6 +284,7 @@ export class StrictJsonCodecV1 implements StrictJsonCodec {
     return new StrictJsonParser(text, limits).parse();
   }
 
+  /** Serialize a supported JSON value after cloning and validating the complete structure. */
   encode(value: unknown): string {
     const normalized = cloneAndFreezeJson(
       value,

@@ -24,5 +24,6 @@ export interface TrustedIssuer {
 }
 
 export interface IssuerTrustProvider {
+  /** Resolve the requested issuer/key pair from an independent trusted source; return undefined when it is not trusted. */
   resolve(issuerId: IssuerId, keyId: KeyId): Promise<TrustedIssuerKey | undefined>;
 }

@@ -84,6 +84,7 @@ const toExpectedSigner = (descriptor: SignerDescriptor): ExpectedSignerV2 =>
 const digestToLicenseValue = (bytes: Uint8Array) =>
   toLicenseDigest(MajikHash.digest(bytes).toJSON());
 
+  /** Dependencies and issuer identity required by the concrete MJKLIC V1 issuance service. */
 export interface MajikLicenseIssuerV1ServiceOptions {
   readonly issuerId: string;
   readonly issuerKeyId: string;
@@ -117,6 +118,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
   readonly #allowExperimental: boolean;
   readonly #subjectEnrollmentState?: SubjectEnrollmentStateProvider;
 
+  /** Dependencies and issuer identity required by the concrete MJKLIC V1 issuance service. */
   constructor(options: MajikLicenseIssuerV1ServiceOptions) {
     if (!options || !(options.signingKey instanceof MajikKey)) {
       throw new MajikLicenseConfigurationError(
@@ -170,6 +172,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     Object.freeze(this);
   }
 
+  /** Sign and issue a validated draft, first validating any required subject key enrollment proofs. */
   async issue(draft: MajikLicenseDraft, options: IssueOptions = {}): Promise<MajikLicense> {
     if (!(draft instanceof MajikLicenseDraft)) {
       throw new MajikLicenseInputError("issue requires a MajikLicenseDraft created by the factory");
@@ -189,6 +192,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     return this.#issueWithAlgorithms(enrolledDraft, algorithmIds, allowExperimental);
   }
 
+  /** Issue a bounded challenge bound to the issuer, license draft, audience set, subject, and exact public key. */
   async createSubjectEnrollmentChallenge(
     draft: MajikLicenseDraft,
     options: CreateSubjectEnrollmentChallengeOptions,
@@ -259,6 +263,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     return this.#validateSubjectEnrollmentChallenge(challenge, draft.payload, request);
   }
 
+  /** Ask the host's dedicated provisioner to create a recipient key, prove possession, and issue a finalized one-subject license. */
   async issueWithGeneratedRecipientKey(
     draft: MajikLicenseDraft,
     options: IssueWithGeneratedRecipientKeyOptions,
@@ -387,6 +392,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     }
   }
 
+  /** Validate the current pending envelope and merge exactly one newly verified subject acceptance record. */
   async collectAcceptance(
     currentPending: MajikLicense,
     recipientResponse: MajikLicense,
@@ -462,6 +468,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     });
   }
 
+  /** Revalidate the issuer and all acceptance records, seal the envelope, and sign its finalization attestation. */
   async finalize(pending: MajikLicense): Promise<MajikLicense> {
     if (!(pending instanceof MajikLicense)) {
       throw new MajikLicenseInputError("finalize requires a parsed MajikLicense document");
