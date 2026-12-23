@@ -200,7 +200,7 @@ describe("validateLicensePayloadV1", () => {
       }],
     };
     expect(() => validateLicensePayloadV1(missingPublicKeyBytes))
-      .toThrow(/keyBinding\.key\.publicKey/);
+      .toThrow(/subjects\[0\]\.keyBindings\[0\]\.keys\[0\]\.publicKey/);
   });
 
   it("rejects invalid and non-increasing validity timestamps", () => {
