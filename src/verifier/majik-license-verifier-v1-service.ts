@@ -707,6 +707,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       if (
         issuedAtMs < Date.parse(license.payload.validity.issuedAt) ||
         issuedAtMs < notBeforeMs ||
+        issuedAtMs < Date.parse(device.registeredAt) ||
         issuedAtMs > nowMs ||
         expiresAtMs <= nowMs ||
         expiresAtMs <= issuedAtMs ||
