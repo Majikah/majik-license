@@ -115,7 +115,7 @@ The publisher/application owns the subject identity system and device registry. 
 1. Authenticate the subject through the publisher's account/session system. The subject ID passed to MJKLIC comes from that authenticated context.
 2. Create a device-specific signing key within platform-protected storage where available. The private key must remain non-exportable; the application obtains only the public descriptors and the canonical fingerprint.
 3. Issue a fresh enrollment challenge bound to subject ID, device ID, public-key fingerprint/key IDs, selected algorithm set, audience/publisher scope, purpose, challenge ID, nonce, and expiry.
-4. Require a signature from the new device key over a separate `MJKLIC:DEVICE-ENROLLMENT:V1\0` canonical statement. Do not reuse the subject-session or device-session domain.
+4. Require a one-time signature from the new device key over a versioned, purpose-specific enrollment statement defined by the publisher's registration protocol. It MUST use a distinct enrollment purpose and MUST NOT reuse the device-session domain. The enrollment statement and registration proof are outside the V1 runtime verifier's device-session evidence format.
 5. Verify every required algorithm component, verify the challenge and account binding, then store the public descriptors, fingerprint, registration status, and audit metadata in the trusted registry.
 6. On replacement or compromise, authenticate the subject again, revoke/retire the old registry entry, and enroll a new key. Never mutate a finalized license to replace its signed allowlist. If the new fingerprint is excluded by `allowedFingerprints`, the issuer must issue a replacement license with a new license ID and explicit supersession/revocation relationship.
 
