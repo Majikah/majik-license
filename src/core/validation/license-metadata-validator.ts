@@ -295,18 +295,18 @@ export function validateLicenseMetadata(
     }
   }
 
-  const software = validateSoftware(record.software as JsonValue | undefined, limits);
-  const issuer = validateIssuer(record.issuer as JsonValue | undefined, limits);
-  const application = validateApplication(record.application as JsonValue | undefined, limits);
+  const software = validateSoftware(cloned["software"], limits);
+  const issuer = validateIssuer(cloned["issuer"], limits);
+  const application = validateApplication(cloned["application"], limits);
   const platform = Object.hasOwn(record, "platform")
-    ? validatePlatform(record.platform as JsonValue | undefined, limits)
+    ? validatePlatform(cloned["platform"], limits)
     : undefined;
   const description = Object.hasOwn(record, "description")
     ? requiredString(record, "description", "metadata.description", limits)
     : undefined;
 
   const customFields: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
-  for (const key of customKeys) customFields[key] = record[key] as JsonValue;
+  for (const key of customKeys) customFields[key] = cloned[key];
 
   return Object.freeze({
     software,
