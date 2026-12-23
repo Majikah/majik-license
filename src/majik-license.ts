@@ -135,7 +135,7 @@ export class MajikLicenseV1Api {
   }
 
   createDraft(input: unknown): MajikLicenseDraft {
-    return this.factory.createDraft(input);
+    return MajikLicenseFactory.createDraft(input, { limits: this.#limits });
   }
 
   createSingleUserLicenseDraft(input: SingleUserLicenseDraftOptions): MajikLicenseDraft {

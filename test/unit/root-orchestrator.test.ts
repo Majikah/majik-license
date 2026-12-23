@@ -5,6 +5,7 @@ import {
   type MajikLicenseOptions,
 } from "../../src/majik-license.js";
 import { MajikLicenseDraft } from "../../src/core/model/majik-license-draft.js";
+import type { IssueOptions } from "../../src/core/types/options.js";
 import { MajikLicense as MajikLicenseDocumentV1 } from "../../src/core/model/majik-license.js";
 import {
   MajikLicenseConfigurationError,
@@ -370,9 +371,15 @@ describe("MajikLicense root orchestrator", () => {
 
   it("creates and issues a single-user license through the configured issuer facade", async () => {
     const issued = createPendingLicense();
-    const issue = vi.fn(async () => issued);
+    let receivedDraft: MajikLicenseDraft | undefined;
+    let receivedOptions: IssueOptions | undefined;
+    const issue = vi.fn(async (draft: MajikLicenseDraft, options?: IssueOptions) => {
+      receivedDraft = draft;
+      receivedOptions = options;
+      return issued;
+    });
     const root = createRoot({ issuer: { issue } });
-    const issueOptions = {};
+    const issueOptions: IssueOptions = {};
 
     const result = await root.issueSingleUserLicense({
       ...profileClaims("issued-single-user-license"),
@@ -382,9 +389,28 @@ describe("MajikLicense root orchestrator", () => {
     expect(result).toBe(issued);
     expect(issue).toHaveBeenCalledOnce();
     expect(issue).toHaveBeenCalledWith(expect.any(MajikLicenseDraft), issueOptions);
-    const [draft] = issue.mock.calls[0] ?? [];
-    expect(draft).toBeInstanceOf(MajikLicenseDraft);
-    expect(draft?.payload.subjects).toEqual([{ subjectId: "user-001" }]);
+    expect(receivedDraft).toBeInstanceOf(MajikLicenseDraft);
+    expect(receivedDraft?.payload.subjects).toEqual([{ subjectId: "user-001" }]);
+    expect(receivedOptions).toBe(issueOptions);
+  });
+
+  it("rejects accessor-backed profile options without executing their getters", () => {
+    const root = createRoot();
+    const input = {
+      ...profileClaims("accessor-profile"),
+      subject: { subjectId: "user-001" },
+    };
+    let invoked = false;
+    Object.defineProperty(input, "issuer", {
+      enumerable: true,
+      get: () => {
+        invoked = true;
+        throw new Error("getter must not execute");
+      },
+    });
+
+    expect(() => root.createSingleUserLicenseDraft(input)).toThrow(MajikLicenseInputError);
+    expect(invoked).toBe(false);
   });
 
   it("fails closed when an issue shortcut is used without an issuer facade", () => {

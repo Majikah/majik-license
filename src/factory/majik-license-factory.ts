@@ -11,6 +11,26 @@ import type {
 } from "./types.js";
 import type { MjklicDocumentV1 } from "../core/types/document.js";
 import { MajikLicenseV1CborWireCodec } from "../protocol/v1/cbor-wire-codec.js";
+import { assertPlainRecord } from "../core/validation/guards.js";
+
+function copyProfileRecord(value: unknown, field: string): Record<string, unknown> {
+  const source = assertPlainRecord(value, field);
+  const copy: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+  for (const key of Reflect.ownKeys(source)) {
+    if (typeof key !== "string") {
+      throw new MajikLicenseInputError(`${field} must not contain symbol keys`);
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(source, key);
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor) ||
+        descriptor.get !== undefined || descriptor.set !== undefined) {
+      throw new MajikLicenseInputError(`${field} must contain enumerable own data properties only`, {
+        context: { field, key },
+      });
+    }
+    copy[key] = descriptor.value;
+  }
+  return copy;
+}
 
 /** The single validated construction and document-parsing boundary. */
 export class MajikLicenseFactory {
@@ -34,55 +54,46 @@ export class MajikLicenseFactory {
     return MajikLicenseDraft.create(input, options.limits);
   }
 
-  createDraft(input: unknown): MajikLicenseDraft {
-    return MajikLicenseFactory.createDraft(input, { limits: this.#limits });
-  }
-
   createSingleUserLicenseDraft(input: SingleUserLicenseDraftOptions): MajikLicenseDraft {
-    if (!input || typeof input !== "object" || Array.isArray(input)) {
-      throw new MajikLicenseInputError("Single-user license options must be an object");
-    }
-    const { subject, ...claims } = input;
-    return this.createDraft({
+    const claims = copyProfileRecord(input, "singleUserLicense");
+    const subject = claims.subject;
+    delete claims.subject;
+    return MajikLicenseFactory.createDraft({
       ...claims,
       schema: "MJKLIC-PAYLOAD",
       schemaVersion: 1,
       subjects: [subject],
-    });
+    }, { limits: this.#limits });
   }
 
   createMultiUserLicenseDraft(input: MultiUserLicenseDraftOptions): MajikLicenseDraft {
-    if (!input || typeof input !== "object" || Array.isArray(input) ||
-        !Array.isArray(input.subjects) || input.subjects.length < 2) {
+    const claims = copyProfileRecord(input, "multiUserLicense");
+    const subjects = claims.subjects;
+    if (!Array.isArray(subjects) || subjects.length < 2) {
       throw new MajikLicenseInputError("Multi-user license options must include at least two subjects");
     }
-    const { subjects, ...claims } = input;
-    return this.createDraft({
+    delete claims.subjects;
+    return MajikLicenseFactory.createDraft({
       ...claims,
       schema: "MJKLIC-PAYLOAD",
       schemaVersion: 1,
       subjects,
-    });
+    }, { limits: this.#limits });
   }
 
   createPerpetualLicenseDraft(input: PerpetualLicenseDraftOptions): MajikLicenseDraft {
-    if (!input || typeof input !== "object" || Array.isArray(input) ||
-        !input.validity || typeof input.validity !== "object" || Array.isArray(input.validity)) {
-      throw new MajikLicenseInputError("Perpetual license options must include a validity object");
-    }
-    if (Object.prototype.hasOwnProperty.call(input.validity, "expiresAt")) {
+    const claims = copyProfileRecord(input, "perpetualLicense");
+    const validity = copyProfileRecord(claims.validity, "perpetualLicense.validity");
+    if (Object.hasOwn(validity, "expiresAt")) {
       throw new MajikLicenseInputError("Perpetual license validity must not include expiresAt");
     }
-    const { validity, ...claims } = input;
-    return this.createDraft({
+    delete claims.validity;
+    return MajikLicenseFactory.createDraft({
       ...claims,
       schema: "MJKLIC-PAYLOAD",
       schemaVersion: 1,
-      validity: {
-        issuedAt: validity.issuedAt,
-        ...(validity.notBefore !== undefined ? { notBefore: validity.notBefore } : {}),
-      },
-    });
+      validity,
+    }, { limits: this.#limits });
   }
 
   fromJSON(input: unknown): MajikLicense {
