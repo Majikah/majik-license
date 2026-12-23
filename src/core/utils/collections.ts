@@ -1,3 +1,4 @@
+/** Options controlling how string collections are compared. */
 export interface StringSetComparisonOptions {
   /** Reject duplicates instead of comparing the unique members of each list. */
   readonly rejectDuplicates?: boolean;

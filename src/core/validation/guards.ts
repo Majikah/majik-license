@@ -1,8 +1,10 @@
 import { MajikLicenseInputError, MajikLicenseLimitError } from "../errors/index.js";
 import type { JsonObject, JsonValue } from "../types/common.js";
 
+/** Plain string-keyed record shape accepted at validated input boundaries. */
 export type DataRecord = Record<string, unknown>;
 
+/** Check whether an untrusted value is a plain object without inherited enumerable properties. */
 export function isPlainRecord(value: unknown): value is DataRecord {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype: object | null = Object.getPrototypeOf(value);
@@ -13,6 +15,7 @@ export function isPlainRecord(value: unknown): value is DataRecord {
   return true;
 }
 
+/** Require a plain record and reject arrays, class instances, and inherited properties. */
 export function assertPlainRecord(value: unknown, field: string): DataRecord {
   if (!isPlainRecord(value)) {
     throw new MajikLicenseInputError(`${field} must be a plain object without inherited properties`, {
@@ -22,6 +25,7 @@ export function assertPlainRecord(value: unknown, field: string): DataRecord {
   return value;
 }
 
+/** Require every own property to be an enumerable data property and reject keys outside the allowlist. */
 export function assertExactKeys(
   value: DataRecord,
   allowed: readonly string[],
@@ -44,6 +48,7 @@ export function assertExactKeys(
   }
 }
 
+/** Require a non-empty trimmed string whose UTF-8 representation is within the supplied byte limit. */
 export function assertString(value: unknown, field: string, maximumLength: number): asserts value is string {
   if (
     typeof value !== "string" ||
@@ -57,6 +62,7 @@ export function assertString(value: unknown, field: string, maximumLength: numbe
   }
 }
 
+/** Require a standard dense array with only enumerable data entries and bounded length. */
 export function assertDenseArray<T>(
   value: unknown,
   field: string,
@@ -124,6 +130,7 @@ export function assertNoUndefinedFields(record: DataRecord, field: string): void
   }
 }
 
+/** Require a canonical ISO 8601 UTC timestamp with no alternate textual representation. */
 export function assertCanonicalTimestamp(value: unknown, field: string): asserts value is string {
   if (
     typeof value !== "string" ||

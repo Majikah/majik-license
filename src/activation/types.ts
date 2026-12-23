@@ -140,6 +140,7 @@ export interface ActivationEnrollmentSigningRequest {
 
 /** A local/non-exporting key provider used to produce the transient recipient proof. */
 export interface ActivationEnrollmentSigningProvider {
+  /** Sign the exact activation-enrollment statement with the recipient's local key handle and return a detached signature record. */
   signDetached(request: ActivationEnrollmentSigningRequest): Promise<JsonObject>;
 }
 

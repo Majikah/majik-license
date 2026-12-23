@@ -15,8 +15,11 @@ export { v1PayloadFromCborWire, v1PayloadToCborWire } from "./payload-wire.js";
 /** V1's normative binary wire value is one top-level deterministic CBOR map. */
 export type MjklicV1WireDocument = MjklicDocumentV1;
 
+/** Binary codec contract for deterministic-CBOR MJKLIC V1 document bytes. */
 export interface MjklicV1WireCodec {
+/** Encode the normalized V1 document into its deterministic-CBOR wire representation. */
   encode(document: MjklicV1WireDocument): Uint8Array;
+/** Decode MJKLIC V1 bytes and return a normalized outer document representation. */
   decode(bytes: Uint8Array): MjklicV1WireDocument;
 }
 
@@ -60,19 +63,23 @@ function finalizationFromWire(
 export class MajikLicenseV1WireMapper {
   readonly #signatures: MajikSignatureV2CborWireCodec;
 
+/** Create the V1 wire mapper using the Majik Signature V2 envelope wire mapper. */
   constructor(signatures: MajikSignatureV2CborWireCodec) {
     this.#signatures = signatures;
     Object.freeze(this);
   }
 
+/** Map the validated V1 payload to the allowlisted CBOR wire value. */
   payloadToWire(payload: LicensePayloadV1): CborValue {
     return v1PayloadToCborWire(payload);
   }
 
+/** Map a decoded V1 payload wire value to the normalized domain representation. */
   payloadFromWire(input: unknown): unknown {
     return v1PayloadFromCborWire(input);
   }
 
+/** Map the complete normalized V1 document and its proofs to the binary wire value. */
   documentToWire(document: MjklicDocumentV1): CborValue {
     const signatureEnvelope = this.#signatures.envelopeToWire(document.proofs.signatureEnvelope);
     return toV1CborValue({

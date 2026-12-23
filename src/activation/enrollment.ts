@@ -282,6 +282,7 @@ export function computeActivationRecipientKeyBindingDigestV1(
   return toLicenseDigest(MajikHash.digest(encoded).toJSON());
 }
 
+/** Inputs used to build a first-time activation enrollment statement bound to a finalized license, subject, authority, public key set, and persisted challenge. */
 export interface BuildActivationRecipientKeyProofStatementV1Options {
   readonly license: MajikLicense;
   readonly subjectId: string;
@@ -294,6 +295,7 @@ export interface BuildActivationRecipientKeyProofStatementV1Options {
 
 /** Reconstruct the recipient proof statement from the finalized license and provider challenge. */
 export function buildActivationRecipientKeyProofStatementV1(
+/** Inputs used to build a first-time activation enrollment statement bound to a finalized license, subject, authority, public key set, and persisted challenge. */
   options: BuildActivationRecipientKeyProofStatementV1Options,
 ): ActivationRecipientKeyProofStatementV1 {
   const {
@@ -478,7 +480,9 @@ export function encodeActivationRecipientKeyProofStatementV1(
   return bytes.slice();
 }
 
+/** Local signing capability and policy used to create the transient activation-time recipient proof. */
 export interface CreateActivationRecipientKeyProofV1Options
+/** Inputs used to build a first-time activation enrollment statement bound to a finalized license, subject, authority, public key set, and persisted challenge. */
   extends BuildActivationRecipientKeyProofStatementV1Options {
   readonly signingProvider: ActivationEnrollmentSigningProvider;
   readonly allowExperimental?: boolean;
@@ -486,6 +490,7 @@ export interface CreateActivationRecipientKeyProofV1Options
 
 /** Sign a fresh activation-enrollment proof through a local key handle without exporting private material. */
 export async function createActivationRecipientKeyProofV1(
+/** Local signing capability and policy used to create the transient activation-time recipient proof. */
   options: CreateActivationRecipientKeyProofV1Options,
 ): Promise<ActivationRecipientKeyProofV1> {
   if (!options.signingProvider || typeof options.signingProvider.signDetached !== "function") {
@@ -509,7 +514,9 @@ export async function createActivationRecipientKeyProofV1(
   });
 }
 
+/** Trusted activation-host context and persisted challenge required to verify a transient first-key proof. */
 export interface VerifyActivationRecipientKeyProofV1Options
+/** Inputs used to build a first-time activation enrollment statement bound to a finalized license, subject, authority, public key set, and persisted challenge. */
   extends Omit<BuildActivationRecipientKeyProofStatementV1Options, "challenge" | "provedAt"> {
   /** The exact provider-issued challenge loaded from trusted activation state. */
   readonly expectedChallenge: ActivationChallengeV1;
@@ -525,6 +532,7 @@ export interface VerifyActivationRecipientKeyProofV1Options
  * ActivationReceiptV1. The expected challenge must come from persisted state.
  */
 export async function verifyActivationRecipientKeyProofV1(
+/** Trusted activation-host context and persisted challenge required to verify a transient first-key proof. */
   options: VerifyActivationRecipientKeyProofV1Options,
 ): Promise<boolean> {
   try {

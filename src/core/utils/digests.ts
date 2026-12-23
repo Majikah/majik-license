@@ -1,5 +1,6 @@
 import type { LicenseDigest } from "../types/proofs.js";
 
+/** JSON-normalized digest shape returned by Majik Signature's hash API. */
 export interface MajikHashJson {
   readonly alg: string;
   readonly hash: string;
@@ -13,6 +14,7 @@ export function toLicenseDigest(digest: MajikHashJson): LicenseDigest {
   });
 }
 
+/** Compare two digest descriptors by algorithm and digest value. */
 export function equalLicenseDigests(left: LicenseDigest, right: LicenseDigest): boolean {
   return left.algorithm === right.algorithm && left.value === right.value;
 }
