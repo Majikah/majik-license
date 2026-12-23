@@ -101,8 +101,14 @@ function assertMetadataBudget(value: JsonValue, limits: LicenseLimits): void {
     } else if (item.value !== null && typeof item.value === "object") {
       if (Array.isArray(item.value)) {
         for (let index = 0; index < item.value.length; index += 1) {
+          const child = item.value[index];
+          if (child === undefined) {
+            throw new MajikLicenseInputError(
+              item.path + " must be a dense array without undefined values",
+            );
+          }
           pending.push({
-            value: item.value[index]!,
+            value: child,
             depth: item.depth + 1,
             path: item.path + "[" + index + "]",
           });
