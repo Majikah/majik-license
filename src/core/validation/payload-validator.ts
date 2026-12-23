@@ -30,17 +30,6 @@ import type { LicenseRelationship, RevocationReference } from "../types/revocati
 import type { LicenseExtension } from "../types/extensions.js";
 import type { JsonObject } from "../types/common.js";
 
-function requireString(value: unknown, field: string, maximumLength: number): string {
-  assertString(value, field, maximumLength);
-  return value;
-}
-
-function requireCanonicalTimestamp(value: unknown, field: string): string {
-  assertCanonicalTimestamp(value, field);
-  return value;
-}
-
-
 function jsonObjectValue(
   value: unknown,
   field: string,

@@ -19,11 +19,12 @@ import type {
 import type { PublicKeyDescriptor, SignerDescriptor, SubjectKeyBinding } from "../core/types/key.js";
 import type { SubjectId } from "../core/types/common.js";
 import type { MajikLicenseFactory } from "../factory/majik-license-factory.js";
-import { assertCanonicalTimestamp, assertPlainRecord } from "../core/validation/guards.js";
+import { assertCanonicalTimestamp } from "../core/validation/guards.js";
 import { decodeBase64UrlToBase64 } from "../core/utils/encoding.js";
 import { equalStringSets } from "../core/utils/collections.js";
 import { equalSignerSets, toExpectedSignerDescriptor } from "../core/utils/signers.js";
 import { toLicenseDigest } from "../core/utils/digests.js";
+import { stableStringify } from "../core/utils/serialization.js";
 import {
   DeterministicCborV1PayloadCanonicalizer,
   MJKLIC_V1_ACCEPTANCE_DOMAIN,
@@ -266,11 +267,11 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
       );
     }
     const existingBySigner = new Map(
-      envelope.signatures.map((record) => [record.signerId, stableJson(record.toJSON())]),
+      envelope.signatures.map((record) => [record.signerId, stableStringify(record.toJSON())]),
     );
     for (const [signerId, serialized] of existingBySigner) {
       const returned = appended.signatures.find((record) => record.signerId === signerId);
-      if (!returned || stableJson(returned.toJSON()) !== serialized) {
+      if (!returned || stableStringify(returned.toJSON()) !== serialized) {
         throw new MajikLicenseAuthorizationError(
           "The local signing adapter changed or removed an existing envelope signature",
         );

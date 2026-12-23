@@ -34,11 +34,11 @@ import { MajikSignatureV2CborWireCodec } from "../adapters/majik-signature/v2-cb
 import type { MajikSignatureAdapter } from "../adapters/majik-signature/types.js";
 import { toMajikKeyIds } from "../adapters/majik-signature/key-ids.js";
 import { toMajikSignatureEnvelopeV2Data } from "../adapters/majik-signature/sdk-data.js";
-import { assertPlainRecord } from "../core/validation/guards.js";
 import { decodeBase64UrlToBase64 } from "../core/utils/encoding.js";
 import { equalStringSets } from "../core/utils/collections.js";
 import { equalSignerSets, toExpectedSignerDescriptor } from "../core/utils/signers.js";
 import { toLicenseDigest } from "../core/utils/digests.js";
+import { stableStringify } from "../core/utils/serialization.js";
 import type {
   GeneratedRecipientKeyIssueResult,
   RecipientKeyProvisioningOutput,
@@ -235,7 +235,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         "Acceptance can only be collected from unsealed pending licenses",
       );
     }
-    if (stableJson(currentPending.payload) !== stableJson(recipientResponse.payload)) {
+    if (stableStringify(currentPending.payload) !== stableStringify(recipientResponse.payload)) {
       throw new MajikLicenseAuthorizationError(
         "Recipient response must preserve the exact issuer-signed license payload",
       );
@@ -253,12 +253,12 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     const responseVerified = await this.#verifyEnvelope(recipientResponse.payload, responseEnvelope);
 
     const currentBySigner = new Map(
-      currentEnvelope.signatures.map((record) => [record.signerId, stableJson(record.toJSON())]),
+      currentEnvelope.signatures.map((record) => [record.signerId, stableStringify(record.toJSON())]),
     );
     const newRecords = responseEnvelope.signatures.filter((record) => {
       const existing = currentBySigner.get(record.signerId);
       if (existing !== undefined) {
-        if (existing !== stableJson(record.toJSON())) {
+        if (existing !== stableStringify(record.toJSON())) {
           throw new MajikLicenseAuthorizationError(
             "Recipient response attempts to replace an existing issuer/acceptance signature",
           );
