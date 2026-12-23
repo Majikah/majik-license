@@ -81,9 +81,9 @@ export interface SubjectEnrollmentChallengeConsumptionRequest
 }
 
 export type SubjectEnrollmentChallengeConsumptionResult =
-  | { readonly status: "consumed" }
-  /** Only for the exact same proof digest and full challenge context while still fresh. */
-  | { readonly status: "already-consumed" }
+  | { readonly status: "consumed"; readonly consumedAt: IsoDateTime }
+  /** Returns the original persisted consumedAt for the exact same proof digest/context while fresh. */
+  | { readonly status: "already-consumed"; readonly consumedAt: IsoDateTime }
   | { readonly status: "challenge-not-found" }
   | { readonly status: "challenge-expired" }
   | { readonly status: "challenge-binding-mismatch" }
