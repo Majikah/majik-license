@@ -83,6 +83,9 @@ export interface DeviceProofChallengeIssueRequest {
   readonly subjectId: SubjectId;
   readonly audience: AudienceId;
   readonly deviceId: string;
+  readonly deviceSignerId: string;
+  /** Digest of the exact registered public-key descriptor set. */
+  readonly deviceKeySetDigest: LicenseDigest;
   readonly deviceKeyFingerprint: KeyFingerprint;
   readonly requiredAlgorithms: readonly AlgorithmId[];
   readonly now: IsoDateTime;
@@ -129,6 +132,8 @@ export interface DeviceProofStatementV1 {
   readonly audience: AudienceId;
   readonly subjectId: SubjectId;
   readonly deviceId: string;
+  readonly deviceSignerId: string;
+  readonly deviceKeySetDigest: LicenseDigest;
   readonly deviceKeyFingerprint: KeyFingerprint;
   readonly requiredAlgorithms: readonly AlgorithmId[];
   readonly challengeId: string;
