@@ -1513,14 +1513,14 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
   ): Promise<string | undefined> {
     if (!options.subjectId) return "DEVICE_SUBJECT_REQUIRED";
     if (!options.audience) return "DEVICE_AUDIENCE_REQUIRED";
+    const proof: DeviceProofV1 | undefined = options.deviceProof;
+    if (!proof) return "DEVICE_PROOF_REQUIRED";
     if (typeof options.deviceKeyFingerprint !== "string" ||
         options.deviceKeyFingerprint.length === 0 ||
         options.deviceKeyFingerprint.length > 256 ||
         options.deviceKeyFingerprint.trim() !== options.deviceKeyFingerprint) {
       return "DEVICE_FINGERPRINT_REQUIRED";
     }
-    const proof: DeviceProofV1 | undefined = options.deviceProof;
-    if (!proof) return "DEVICE_PROOF_REQUIRED";
     if (!this.#deviceProofState) return "DEVICE_STATE_UNAVAILABLE";
 
     try {
