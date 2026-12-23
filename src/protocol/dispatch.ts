@@ -36,7 +36,7 @@ export class MajikLicenseProtocolDispatcher {
       }
       const schemaVersions = [...handler.supportedPayloadSchemaVersions];
       const containerVersions = [...handler.supportedContainerVersions];
-      for (const version of [...schemaVersions, ...containerVersions]) {
+      for (const version: number of [...schemaVersions, ...containerVersions]) {
         if (!Number.isSafeInteger(version) || version < 1) {
           throw new MajikLicenseInputError("Supported schema and container versions must be positive safe integers");
         }
