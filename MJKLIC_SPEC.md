@@ -297,7 +297,7 @@ MJKLIC V1 MUST include an explicit, issuer-signed activationPolicy in the payloa
 
 Activation policy is independent of recipient acceptance, subject key binding, session proof, and device binding. In particular, acceptancePolicy: { mode: "none" } permits issuer-only finalization without recipient co-signature, but it does not override activationPolicy: { mode: "required" }. Conversely, disabling activation does not disable a separately configured session proof or device requirement.
 
-An activation receipt MUST be a separate issuer- or delegated-activation-authority-signed artifact. It MUST bind the exact finalized license digest, license ID, issuer, subject, activation authority, the full public SubjectKeyBinding attested during activation, its key fingerprint, exact required signature-algorithm set, unique activation/challenge IDs, and activation time; it MAY additionally bind a device key, explicit receipt expiry, seat reference, and activation scope. If the license already embeds a subject binding, the receipt binding MUST exactly match it. The current V1 verifier requires a pre-enrolled subject binding in the immutable issuer-signed license; authenticated first-time enrollment is not implemented. A future enrollment-capable protocol may define a separate attested enrollment flow without mutating the finalized license. The verifier MUST resolve the receipt signer from independent trust or an issuer-authorized delegation. The receipt MUST NOT mutate the finalized license or be inserted into the .mjklic proof bundle.
+An activation receipt MUST be a separate issuer- or delegated-activation-authority-signed artifact. It MUST bind the exact finalized license digest, license ID, issuer, subject, activation authority, the full public SubjectKeyBinding attested during activation, its key fingerprint, exact required signature-algorithm set, unique activation/challenge IDs, and activation time; it MAY additionally bind a device key, explicit receipt expiry, seat reference, and activation scope. If the license already embeds a subject binding, the receipt binding MUST exactly match it; a mismatched existing binding MUST NOT fall back to first-time enrollment. If the selected subject has zero issuer-signed key bindings, the activation authority MAY perform authenticated first-time enrollment only after authenticating the account-to-subject mapping, verifying a fresh recipient proof over the complete proposed public-key set, and including that proof evidence in the authority-signed receipt. First-time enrollment MUST NOT be used when an existing binding is present, and MUST NOT satisfy recipient-acceptance or subject-session policies that require a pre-enrolled key. This V1 extension is specified in [the activation-time first-key enrollment design](docs/superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md); the current SDK verifier remains pre-enrolled-only until implementation is completed. The verifier MUST resolve the receipt signer from independent trust or an issuer-authorized delegation. The receipt MUST NOT mutate the finalized license or be inserted into the .mjklic proof bundle.
 
 The normalized V1 detached receipt data model is:
 
@@ -317,6 +317,17 @@ interface ActivationReceiptV1 {
     subjectId: string;
     recipientKeyBinding: SubjectKeyBinding;
     recipientKeyFingerprint: string;
+    /** Present only for authenticated first-time enrollment when the subject has no issuer-signed binding. */
+    recipientKeyProof?: {
+      nonce: Base64Url;
+      challengeIssuedAt: string;
+      challengeExpiresAt: string;
+      provedAt: string;
+      recipientKeyBindingDigest: LicenseDigest;
+      requiredAlgorithms: readonly AlgorithmId[];
+      signature: JsonObject;
+    };
+    /** Activation authority's exact receipt-signature algorithm set. */
     requiredAlgorithms: readonly AlgorithmId[];
     deviceKeyFingerprint?: string;
     activationId: string;
@@ -330,7 +341,7 @@ interface ActivationReceiptV1 {
 }
 ~~~
 
-The V1 implementation provides canonical deterministic-CBOR statement encoding and domain separation, exact Majik Signature V2 detached-record verification, independent directly trusted activation-authority resolution, and exact license/issuer/subject/pre-enrolled key binding. The verifier consumes one-time activation challenges through `ActivationStateProvider`; that provider's durable storage and atomic seat-policy implementation remain host responsibilities. Issuer-delegated authorities, authenticated first-time enrollment, transfer/reactivation, and offline leases remain deferred.
+The V1 implementation provides canonical deterministic-CBOR statement encoding and domain separation, exact Majik Signature V2 detached-record verification, independent directly trusted activation-authority resolution, and exact license/issuer/subject/pre-enrolled key binding. The verifier consumes one-time activation challenges through `ActivationStateProvider`; that provider's durable storage and atomic seat-policy implementation remain host responsibilities. Authenticated first-time enrollment has a separate V1 design and plan, but is not implemented by the current verifier. Issuer-delegated authorities, transfer/reactivation, and offline leases remain deferred.
 
 A required activation MUST be verified before the runtime grants entitlements. A locally toggled status, an unsigned receipt, or a recipient self-signature without issuer-authorized activation is not sufficient. When activation mode is none and the issuer also configures no subject/session/device proof, the license has bearer semantics: possession of a copy may be sufficient for use. A public-key descriptor alone does not prevent copying or transfer. Online activation authorities MUST enforce replay, seat, device-count, transfer, and reactivation rules with server-side state. Offline activation can use a pre-issued signed artifact, but cannot promise global one-time use or current seat/revocation status without trusted online state.
 
