@@ -9,6 +9,7 @@ import { validateLicenseDocumentV1 } from "../../src/core/validation/document-va
 import { MajikSignatureV2CborWireCodec } from "../../src/adapters/majik-signature/v2-cbor-wire-codec.js";
 import {
   MajikLicenseV1WireMapper,
+  toV1CborValue,
   v1PayloadToCborWire,
 } from "../../src/protocol/v1/wire.js";
 import { DeterministicCborV1PayloadCanonicalizer } from "../../src/protocol/v1/canonical.js";
@@ -129,6 +130,23 @@ function createDocumentWithFinalization() {
 }
 
 describe("MJKLIC V1 CBOR wire mapping", () => {
+  it("constructs detached CBOR values without trusting broad domain assertions", () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const nested = new Map<string, unknown>([["bytes", bytes], ["label", "metadata"]]);
+    const converted = toV1CborValue({ nested }) as {
+      nested: Map<string, Uint8Array | string>;
+    };
+
+    expect(converted.nested.get("bytes")).toEqual(bytes);
+    expect(converted.nested.get("bytes")).not.toBe(bytes);
+    expect(converted.nested.get("label")).toBe("metadata");
+    expect(() => toV1CborValue({ value: Number.NaN })).toThrow(/safe integer/i);
+    expect(() => toV1CborValue(Object.defineProperty({}, "value", {
+      enumerable: true,
+      get: () => "not-data",
+    }))).toThrow(/data properties/i);
+  });
+
   it("maps only subject public-key fields to byte strings and leaves metadata text intact", () => {
     const pending = createPendingDocument("all");
     const payload = {
