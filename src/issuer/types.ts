@@ -6,7 +6,6 @@ import type { SubjectEnrollmentChallengeV1 } from "../core/types/subject-enrollm
 import type {
   GeneratedRecipientKeyIssueResult,
   RecipientKeyProvisioningProvider,
-  RecipientKeyRecoveryProfileRequest,
 } from "../provisioning/types.js";
 
 export interface CreateSubjectEnrollmentChallengeOptions extends Omit<IssueOptions, "subjectEnrollmentProofs"> {
@@ -20,8 +19,6 @@ export interface IssueWithGeneratedRecipientKeyOptions extends IssueOptions {
   readonly subjectId: SubjectId;
   /** Explicit secret-bearing capability; never added to MajikKeyProvider. */
   readonly recipientKeyProvisioner: RecipientKeyProvisioningProvider;
-  /** Optional recovery-profile selection; the provider remains authoritative for actual semantics. */
-  readonly recoveryProfile?: RecipientKeyRecoveryProfileRequest;
 }
 
 export interface MajikLicenseIssuerPort {
