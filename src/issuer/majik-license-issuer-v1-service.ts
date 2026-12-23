@@ -64,13 +64,7 @@ import { stableStringify } from "../core/utils/serialization.js";
 import type {
   GeneratedRecipientKeyIssueResult,
   RecipientKeyProvisioningOutput,
-  RecipientKeyRecoveryProfileRequest,
 } from "../provisioning/types.js";
-import {
-  assertRecipientKeyRecoveryProfileDescriptor,
-  assertRecipientKeyRecoveryProfileMatches,
-  assertRecipientKeyRecoveryProfileRequest,
-} from "../provisioning/recovery-profile.js";
 import type {
   CreateSubjectEnrollmentChallengeOptions,
   IssueWithGeneratedRecipientKeyOptions,
@@ -303,19 +297,15 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       }
     }
 
-    if (options.recoveryProfile !== undefined) {
-      assertRecipientKeyRecoveryProfileRequest(options.recoveryProfile);
-    }
     const algorithmIds = this.#resolveAlgorithms(options);
     const generated = await options.recipientKeyProvisioner.generateRecipientKey({
       licenseId: draft.payload.licenseId,
       subjectId: options.subjectId,
       requiredAlgorithms: algorithmIds,
-      ...(options.recoveryProfile !== undefined ? { recoveryProfile: options.recoveryProfile } : {}),
     });
     const material = generated?.recoveryMaterial;
     try {
-      this.#assertGeneratedBinding(generated, algorithmIds, options.recoveryProfile);
+      this.#assertGeneratedBinding(generated, algorithmIds);
       const subject = draft.payload.subjects[0];
       if (!subject) {
         throw new MajikLicensePolicyError("Generated-recipient-key issuance requires one matching subject");
@@ -1243,7 +1233,6 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
   #assertGeneratedBinding(
     output: RecipientKeyProvisioningOutput,
     algorithms: readonly string[],
-    requestedRecoveryProfile?: RecipientKeyRecoveryProfileRequest,
   ): void {
     if (!output || !output.publicKeyBinding || !output.recoveryMaterial) {
       throw new MajikLicenseConfigurationError(
@@ -1252,15 +1241,13 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     }
     const material = output.recoveryMaterial;
     if (typeof material.keyFingerprint !== "string" || material.keyFingerprint.length === 0 ||
-        typeof material.takeMnemonic !== "function" ||
+        typeof material.takeRecoveryMaterial !== "function" ||
         typeof material.dispose !== "function" ||
         material.keyFingerprint !== output.publicKeyBinding.fingerprint) {
       throw new MajikLicenseConfigurationError(
         "Recipient recovery handle and public key binding must expose matching identities",
       );
     }
-    assertRecipientKeyRecoveryProfileDescriptor(material);
-    assertRecipientKeyRecoveryProfileMatches(requestedRecoveryProfile, material);
     this.#signerDescriptorFromBinding(output.publicKeyBinding, algorithms);
   }
 }

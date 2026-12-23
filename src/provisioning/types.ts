@@ -4,54 +4,31 @@ import type { LicenseId, SubjectId } from "../core/types/common.js";
 import type { SubjectKeyBinding } from "../core/types/key.js";
 import type { SubjectEnrollmentSigningProvider } from "../subject-enrollment/types.js";
 
-/**
- * Opaque provider-declared recovery profile selection.
- *
- * The SDK does not interpret the identifier or certify that a profile is
- * registered by Majik Key. It only forwards this selection and validates the
- * descriptor returned by the provider. Profile semantics remain owned by the
- * key library that implements them.
- */
-export interface RecipientKeyRecoveryProfileRequest {
-  readonly recoveryProfileId: string;
-  readonly mnemonicLanguage?: string;
-  readonly entropyBits?: 128 | 256;
-}
-
-/** Non-secret metadata required to interpret a one-time recovery phrase. */
-export interface RecipientKeyRecoveryProfileDescriptor {
-  /** Opaque, versioned identifier declared by the key-generation provider. */
-  readonly recoveryProfileId: string;
-  /** Canonical language identifier used to generate and validate the mnemonic. */
-  readonly mnemonicLanguage: string;
-  /** BIP-39 source entropy size. */
-  readonly entropyBits: 128 | 256;
-  /** Must be 12 for 128-bit entropy or 24 for 256-bit entropy. */
-  readonly wordCount: 12 | 24;
-}
-
 /** Exact key algorithm set resolved by the issuer for this license. */
 export interface RecipientKeyProvisioningRequest {
   readonly licenseId: LicenseId;
   readonly subjectId: SubjectId;
   readonly requiredAlgorithms: readonly AlgorithmId[];
-  /** Optional explicit profile request; omitted means the provider selects its default. */
-  readonly recoveryProfile?: RecipientKeyRecoveryProfileRequest;
 }
 
 /**
- * One-time access to recipient recovery material.
+ * One-time access to provider-defined recovery material.
  *
- * Implementations MUST reveal the phrase at most once. dispose() invalidates
- * unrevealed material. JavaScript strings cannot be reliably zeroized, so the
- * caller must still treat the returned string as a credential.
+ * MajikLicense treats the returned string as opaque: it does not interpret a
+ * mnemonic format, recovery profile, language, entropy size, or derivation
+ * policy. The host application must retain any provider-specific information
+ * needed to restore the account through the matching key-management library.
  *
- * This handle MUST NOT expose an enumerable mnemonic/seed/private-key property
- * or a generic toJSON() method. Recovery profile fields are public metadata.
+ * Implementations MUST reveal the material at most once. dispose() invalidates
+ * unrevealed material. The handle MUST NOT expose enumerable secret properties
+ * or a generic toJSON() method. JavaScript strings cannot be reliably zeroized.
  */
-export interface OneTimeRecipientProvisioningMaterial extends RecipientKeyRecoveryProfileDescriptor {
+export interface OneTimeRecipientProvisioningMaterial {
+  /** Must match the fingerprint on the public key binding returned by the provider. */
   readonly keyFingerprint: string;
-  takeMnemonic(): string;
+  /** Reveal provider-defined recovery material once; callers own its interpretation and custody. */
+  takeRecoveryMaterial(): string;
+  /** Invalidate unrevealed recovery material and release provider-owned resources. */
   dispose(): void;
 }
 

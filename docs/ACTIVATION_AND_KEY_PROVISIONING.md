@@ -1,6 +1,6 @@
 # Activation and Recipient Key Provisioning
 
-**Status:** The SDK implements the signed V1 activation policy, canonical detached receipt encoding, direct-trust activation-authority signature verification, exact finalized-license/issuer/subject/key binding, runtime activation gating, pre-enrolled and first-time key enrollment, and state-provider challenge consumption/replay outcomes. It defines transactional challenge issuance and seat reservation/commit through `ActivationStateProvider`; publishers must supply the durable shared database and trusted seat policy. The issuer-side `issueWithGeneratedRecipientKey()` orchestration is implemented. The SDK now forwards an optional opaque recovery-profile request and validates the non-secret descriptor returned by the provider, including language, entropy, word-count consistency, and request/output equality. This is structural contract validation only: Majik Key 1.4.0 does not yet export a registered recovery-profile identifier/descriptor, so the SDK does not claim that any profile ID is registered or that a provider conforms to the proposed V1 semantics. A concrete conforming provider and authenticated mnemonic delivery remain host/provider work. See [the recovery-profile design](superpowers/specs/2026-12-23-majik-key-recovery-profile-design.md) and its [implementation plan](superpowers/plans/2026-12-23-majik-key-recovery-profile.md). Pre-issuance subject-key enrollment is implemented by the SDK issuer flow and requires a `SubjectEnrollmentStateProvider`; publishers still own account authentication and production durable shared challenge storage. Activation-time first-key enrollment was implemented in PR #48: the authority host authenticates the subject and verifies the transient recipient proof before signing the unchanged receipt. Issuer-delegated authorities, transfer/reactivation, revocation databases, and offline leases remain separate open workstreams.
+**Status:** The SDK implements the signed V1 activation policy, canonical detached receipt encoding, direct-trust activation-authority signature verification, exact finalized-license/issuer/subject/key binding, runtime activation gating, pre-enrolled and first-time key enrollment, and state-provider challenge consumption/replay outcomes. It defines transactional challenge issuance and seat reservation/commit through `ActivationStateProvider`; publishers must supply the durable shared database and trusted seat policy. The issuer-side `issueWithGeneratedRecipientKey()` orchestration is implemented. The generated-key provisioning contract is provider-neutral: MajikLicense does not define a recovery-profile identifier, recovery material format, language, entropy size, or derivation policy. The host-supplied provider uses the selected key-management library (including Majik Key when chosen) and returns provider-defined recovery material through a one-time opaque handle. The SDK checks the public-key fingerprint binding and handle lifecycle only; authenticated recovery delivery and provider-specific metadata remain host/application responsibilities. No upstream Majik Key recovery-profile registration is a prerequisite. Pre-issuance subject-key enrollment is implemented by the SDK issuer flow and requires a `SubjectEnrollmentStateProvider`; publishers still own account authentication and production durable shared challenge storage. Activation-time first-key enrollment was implemented in PR #48: the authority host authenticates the subject and verifies the transient recipient proof before signing the unchanged receipt. Issuer-delegated authorities, transfer/reactivation, revocation databases, and offline leases remain separate open workstreams.
 
 This document supplements the [MJKLIC specification](../MJKLIC_SPEC.md), [issuance lifecycle](ISSUANCE_LIFECYCLE.md), and [threat model](THREAT_MODEL.md).
 
@@ -156,11 +156,11 @@ The runtime's `hasEntitlement()`, `assertEntitlement()`, and `protect()` operati
 
 The preferred custody model is that the end-user application provisions a Majik Key locally. The recipient application sends only the public-key descriptor/fingerprint to the publisher's authenticated enrollment or issuance service. The publisher binds the public key into the issuer-signed license after the required enrollment checks.
 
-The mnemonic/recovery phrase remains under recipient control and never passes through the publisher's issuance service. This is the strongest separation between publisher authority and recipient key custody.
+The recipient's recovery material remains under recipient control and never passes through the publisher's issuance service. This is the strongest separation between publisher authority and recipient key custody.
 
 ### 5.2 Issuer-generated recipient key — explicit convenience mode
 
-For publishers that need a zero-setup issuance experience, MajikLicense may provide a dedicated operation such as:
+For publishers that need a zero-setup recipient experience, MajikLicense provides an explicit, opt-in operation. The application supplies the key-generation provider and retains ownership of its key-management and recovery workflow:
 
 ~~~typescript
 const result = await issuer.issueWithGeneratedRecipientKey(draft, {
@@ -170,77 +170,56 @@ const result = await issuer.issueWithGeneratedRecipientKey(draft, {
 
 const licenseBytes = result.license.toBytes();
 
-// Sensitive one-time disclosure. Deliver it separately from licenseBytes.
-const mnemonic = result.recipientProvisioning.takeMnemonic();
+try {
+  // Provider-defined text; interpret it only with the matching key library.
+  const recoveryMaterial = result.recipientProvisioning.takeRecoveryMaterial();
+  await deliverThroughSeparateAuthenticatedChannel(recoveryMaterial);
+} finally {
+  result.recipientProvisioning.dispose();
+}
+
+// Deliver licenseBytes through the normal license channel.
 ~~~
 
-The implemented method accepts a separate `RecipientKeyProvisioningProvider`, not the ordinary `MajikKeyProvider`. This provider is a deliberately narrow, security-sensitive capability that performs recipient key generation. The recovery-profile design proposes `urn:majikah:majik-key:recovery:1` as a V1 identifier, but it remains a proposal until Majik Key registers and exports the canonical profile descriptor. The SDK treats `recoveryProfileId` as an opaque provider-declared value and validates only its non-empty canonical form plus the returned language/entropy/word-count metadata; that validation does not certify that a profile is registered or that its derivation semantics are supported. The SDK forwards an optional requested identifier, language, and entropy size and rejects a provider result that differs from the requested values. Profile semantics and key derivation remain owned by Majik Key. The provider must not be silently added to every issuer instance or exposed through generic key-resolution/signing operations.
+The implemented method accepts a dedicated `RecipientKeyProvisioningProvider`, not the ordinary `MajikKeyProvider`. The provider is an application-supplied, security-sensitive capability. MajikLicense passes only the exact license ID, authenticated subject ID, and issuer-resolved required signature algorithms. It does not request or validate a recovery-profile ID, mnemonic language, entropy size, word count, or derivation scheme.
 
-The proposed response is a dedicated sensitive result, not the ordinary issue() result:
+MajikLicense retains `@majikah/majik-key` as a direct dependency for its concrete key/signature adapters. When the application uses Majik Key to create or recover an account, the developer calls Majik Key's public APIs directly and owns account labels, local vault passphrases, storage, unlocking, recovery format, and any provider-specific metadata needed for restoration. MajikLicense does not clone these features or wrap them in a second account-management API.
+
+The provider returns a public `SubjectKeyBinding`, a `SubjectEnrollmentSigningProvider` bound to that exact generated key handle, and a one-time recovery-material handle:
 
 ~~~typescript
-import type { SubjectEnrollmentSigningProvider } from "../src/subject-enrollment/types.js";
-
 interface RecipientKeyProvisioningRequest {
   readonly licenseId: string;
   readonly subjectId: string;
   readonly requiredAlgorithms: readonly string[];
-  readonly recoveryProfile?: {
-    readonly recoveryProfileId: string;
-    readonly mnemonicLanguage?: string;
-    readonly entropyBits?: 128 | 256;
-  };
-}
-
-interface RecipientKeyProvisioningOutput {
-  readonly publicKeyBinding: SubjectKeyBinding;
-  /** Signs the SDK-built enrollment statement with this exact generated key handle. */
-  readonly signingProvider: SubjectEnrollmentSigningProvider;
-  readonly recoveryMaterial: OneTimeRecipientProvisioningMaterial;
-}
-
-interface RecipientKeyProvisioningProvider {
-  generateRecipientKey(
-    request: RecipientKeyProvisioningRequest,
-  ): Promise<RecipientKeyProvisioningOutput>;
-}
-
-interface GeneratedRecipientKeyIssueResult {
-  readonly license: MajikLicense;
-  readonly publicKeyBinding: SubjectKeyBinding;
-  readonly recipientProvisioning: OneTimeRecipientProvisioningMaterial;
 }
 
 interface OneTimeRecipientProvisioningMaterial {
   readonly keyFingerprint: string;
-  readonly recoveryProfileId: string; // Opaque provider-declared identifier; not registry-verified by MJKLIC.
-  readonly mnemonicLanguage: string;
-  readonly entropyBits: 128 | 256;
-  readonly wordCount: 12 | 24;
-  takeMnemonic(): string; // Must succeed at most once.
-  dispose(): void; // Invalidates unrevealed recovery material.
+  takeRecoveryMaterial(): string; // Provider-defined opaque text; succeeds at most once.
+  dispose(): void; // Invalidates unrevealed material.
 }
 ~~~
 
-The response contains the finalized .mjklic model, the exact public key binding included in the selected subject, and the recipient's separate recovery-material handle. The mnemonic is **not part of the license document, its payload, proofs, metadata, extensions, or serialized bytes**. The public key/fingerprint may be included in the issuer-signed license; the private key and mnemonic may not.
+The response contains the finalized .mjklic model, the exact public-key binding included in the selected subject, and the separate provider-owned recovery-material handle. The SDK verifies that the handle fingerprint matches the public binding and guards one-time reveal, disposal, and failed-result cleanup. It does not interpret or serialize recovery material. Any format/version metadata needed by the recipient must be defined, retained, and delivered by the host/provider through its own recovery contract; it is not part of the signed license.
 
-The implemented issuer orchestration requires a single-subject draft, `acceptancePolicy: { mode: "none" }`, and `subjectProofPolicy` omitted or `{ mode: "none" }` so it can return a finalized license in one issuance operation. The provisioning provider must return a `signingProvider` bound to the exact generated key handle. The issuer uses that capability to sign its SDK-generated pre-issuance enrollment statement and verifies the proof before binding the generated public key into the license. This proves that the trusted provisioning provider controlled the generated key during issuance; it does not prove that the recipient has received or controls it. When `activationPolicy` is required, the separate activation challenge can prove recipient possession after delivery. The facade returns the issuer-enrolled public binding and validates the finalized result. The host still supplies the secure key-generation provider, recovery profile, custody boundary, and authenticated delivery channel. It must not silently treat key provisioning as recipient acceptance or bypass an all/threshold acceptance requirement. Acceptance-enabled workflows continue through the normal pending/accept/collect/finalize lifecycle.
+The implemented issuer orchestration requires a single-subject draft, `acceptancePolicy: { mode: "none" }`, and `subjectProofPolicy` omitted or `{ mode: "none" }` so it can return a finalized license in one issuance operation. The provider's signing capability must use the same generated key handle as the returned public binding. The issuer verifies its fresh enrollment proof before embedding that binding in the license. This proves provider control of the generated key during issuance; it does not prove that the recipient has received or controls it. When `activationPolicy` is required, the separate activation challenge can prove recipient possession after delivery. The host must not treat provisioning as recipient acceptance or bypass an all/threshold acceptance requirement.
 
-This is a **publisher-custodial provisioning mode**: the publisher's trusted provisioning process temporarily has access to the recipient's recovery secret. It is not equivalent to recipient-side generation and does not prove exclusive recipient custody. It must be opt-in, clearly documented, and never the default for high-assurance deployments. The provisioning provider must use cryptographically secure randomness and a versioned Majik Key-compatible recovery profile. It must return only the public-key binding, a `SubjectEnrollmentSigningProvider` bound to the same generated key handle, and a dedicated recovery-material handle; it must not return an ordinary unlocked private-key export. Any transient private-key handle created during generation should be disposed as soon as the license has been signed and the recovery material prepared. If generation fails before a handle is returned, the provider must clean up its own temporary state. If signing, finalization, validation, or result construction fails after the handle is returned, the issuer port must dispose that handle before propagating the error. This disposal does not erase the publisher's custody risk: anyone retaining the mnemonic can reconstruct the key.
+This is a **publisher-custodial provisioning mode**: the publisher's trusted provisioning process temporarily has access to provider-defined recovery material. It is not equivalent to recipient-side generation and does not prove exclusive recipient custody. It must be opt-in and clearly documented. The provider must use cryptographically secure key-generation facilities from the chosen key-management library, and it must keep private material inside that library's key boundary. Any transient signing handle should be disposed or locked as soon as the issuer's enrollment proof is complete and before recovery material is disclosed. If generation fails before returning a handle, the provider cleans up its own temporary state. If signing, finalization, validation, or result construction fails after the handle is returned, the issuer port disposes that handle before propagating the error. This disposal does not erase publisher custody risk: anyone retaining the recovery material may be able to reconstruct the account.
 
-The ordinary issue() method, MajikLicense model, codecs, standard MajikKeyProvider, adapters, and generic service results must never expose mnemonic material. The dedicated RecipientKeyProvisioningProvider is a separate, explicitly secret-bearing capability used only by issueWithGeneratedRecipientKey(); it must return a typed public-key binding plus a one-time recovery-material handle, not a generic unlocked key export. The dedicated result type is the sole, explicit API exception. The issuer facade wraps the provider handle so takeMnemonic() succeeds at most once, dispose() is idempotent, and disposal prevents later reveal attempts. The handle does not provide a generic toJSON() or serialize the sensitive material with the license. JavaScript strings cannot be reliably zeroized; callers must still treat the process memory as sensitive.
+The ordinary `issue()` method, `MajikLicense` model, codecs, standard `MajikKeyProvider`, adapters, and generic service results never expose recovery material. The dedicated `RecipientKeyProvisioningProvider` is a separate, explicitly secret-bearing capability used only by `issueWithGeneratedRecipientKey()`; it returns a typed public-key binding plus a one-time opaque handle, not a generic unlocked private-key export. The dedicated result type is the sole API exception. The issuer facade wraps the provider handle so `takeRecoveryMaterial()` succeeds at most once, `dispose()` is idempotent, and disposal prevents later reveal attempts. The handle does not provide a generic `toJSON()` method or serialize the sensitive material with the license. JavaScript strings cannot be reliably zeroized; callers must still treat the process memory as sensitive.
 
 ## 6. Secure delivery requirements
 
-The publisher is responsible for delivering the mnemonic separately from the license file:
+The publisher is responsible for delivering the recovery material separately from the license file:
 
 - Deliver the .mjklic through the normal license delivery channel.
-- Deliver the recovery phrase through a separate, authenticated, recipient-specific channel with re-authentication or an equivalent strong identity check.
-- Prefer a short-lived, single-use authenticated reveal page in the publisher's account portal. Email may notify the user or carry a one-time claim link, but must not contain the plaintext mnemonic.
-- An in-app banner may initiate the reveal only inside an authenticated recipient session; it must not expose the phrase to an unauthenticated browser, shared device, telemetry, analytics, or third-party scripts.
-- Do not place the mnemonic in URLs, query strings, shell arguments, logs, crash reports, analytics events, support tickets, ordinary email bodies, or persistent application telemetry.
-- Do not retain the phrase in publisher databases or ordinary logs. Restrict access to the provisioning response, use short-lived handling, and define incident/reissue procedures.
-- Tell the recipient to store the recovery phrase securely and never share it. Do not dismiss the only reveal opportunity before the recipient has had a clear chance to save it.
+- Deliver recovery material through a separate, authenticated, recipient-specific channel with re-authentication or an equivalent strong identity check.
+- Prefer a short-lived, single-use authenticated reveal page in the publisher's account portal. Email may notify the user or carry a one-time claim link, but must not contain the plaintext recovery material.
+- An in-app banner may initiate the reveal only inside an authenticated recipient session; it must not expose the recovery secret to an unauthenticated browser, shared device, telemetry, analytics, or third-party scripts.
+- Do not place the recovery material in URLs, query strings, shell arguments, logs, crash reports, analytics events, support tickets, ordinary email bodies, or persistent application telemetry.
+- Do not retain the recovery secret in publisher databases or ordinary logs. Restrict access to the provisioning response, use short-lived handling, and define incident/reissue procedures.
+- Tell the recipient to store the recovery material securely and never share it. Do not dismiss the only reveal opportunity before the recipient has had a clear chance to save it.
 
 Email and banner delivery are transport/UI choices, not core SDK behavior. MajikLicense should return a typed result; the publisher implements delivery using its own authenticated account and messaging systems.
 
@@ -252,13 +231,13 @@ For a no-co-signature, issuer-generated-key issuance:
 2. The dedicated issuance method asks the configured Majik Key provisioning provider to generate a recipient keypair and recovery material.
 3. The issuer includes only the recipient's public-key descriptor/fingerprint in the payload, signs the license, and finalizes it immediately.
 4. The method returns GeneratedRecipientKeyIssueResult: a finalized MajikLicense plus separate sensitive provisioning material.
-5. The publisher delivers the final license and recovery phrase through separate channels.
+5. The publisher delivers the final license and recovery material through separate channels.
 6. When activation is required, the recipient imports/unlocks the key locally and completes a fresh proof-of-possession challenge. The activation authority returns a signed activation receipt.
 7. The application verifies the finalized license and receipt before granting entitlements.
 
 For activationPolicy.mode === "none", step 6 is skipped. This does not waive any independently configured session proof, device binding, revocation, validity, or entitlement rules.
 
-For recipient-generated keys, the flow starts with local key creation and public-key enrollment; no mnemonic is returned to the publisher.
+For recipient-generated keys, the flow starts with local key creation and public-key enrollment; no recovery material is returned to the publisher.
 
 ## 8. Offline activation and enforcement limits
 
@@ -275,10 +254,10 @@ Phase 1 scaffolds the signed activation policy and validator, the detached activ
 - Implement canonical activation-receipt signing bytes and signature verification using Majik Signature, including authority trust/delegation.
 - Integrate the `ActivationReceiptVerifier` port with the concrete verifier so `activationStatus` and `usable` derive only from authenticated receipt/policy results.
 - Implement the `issueWithGeneratedRecipientKey()` port orchestration: request the exact required algorithms from the dedicated provisioning provider, sign the immutable draft plus public key binding, finalize, and return the sensitive one-time handle; dispose the handle on every failed post-generation path.
-- Select and implement the versioned Majik Key recovery profile/provider before producing a mnemonic; verify its key fingerprint and public binding match.
+- Keep recovery-format selection and restoration behavior inside the host-supplied provider and its key-management library; verify that the returned key fingerprint matches the public binding.
 - Complete positive/negative tests for activation receipts, publisher key-provisioning custody, secure delivery boundaries, and offline limitations.
 - Add tests proving secrets never enter `.mjklic`, generic API results, logs, CLI arguments, JSON/CBOR, telemetry, or activation receipts.
 
-Email/banner delivery remains publisher application responsibility; the SDK returns the typed sensitive result and does not send or display the mnemonic.
+Email/banner delivery remains publisher application responsibility; the SDK returns the typed sensitive result and does not send or display provider-defined recovery material.
 
 Related implementation work belongs across issuance, verification, and activation phases in [ROADMAP.md](../ROADMAP.md).

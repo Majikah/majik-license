@@ -11,7 +11,8 @@ Tracked by [Issue #23](https://github.com/Majikah/majik-license/issues/23), clos
 **Latest report:** [docs/TYPE_SAFETY_AUDIT_AST.md](docs/TYPE_SAFETY_AUDIT_AST.md) scans **129** source files and reports **0 compiler diagnostics**, **0 explicit `any`**, **0 inferred `any`**, **0 double assertions**, and **0 non-null assertions**. The remaining 296 findings are review signals (including intentional `unknown` boundaries and locally justified assertions), not 296 automatic defects.
 
 - [x] Complete batches 1–6 across validation/domain construction, serialization/wire mapping, cryptographic adapters, lifecycle services, CLI/provider contracts, and compiler-backed type remediation (PRs #31–#36).
-- [x] Regenerate and commit the post-remediation AST report (PR #36); refresh it after the recovery-profile changes in PR #50.
+- [x] Regenerate and commit the baseline post-remediation AST report (PR #36).
+- [ ] Regenerate and review `docs/TYPE_SAFETY_AUDIT_AST.md` after the PR #52 source changes; run `npm run audit:types:check` before merging.
 - [x] Run the manual type-audit gate and retain runtime validation at all untrusted-data boundaries.
 - [x] Record maintainer-run typecheck, test, audit, and build validation for the completed batches.
 - Keep `unknown` at genuine untrusted-data boundaries; review remaining assertions, index signatures, and broad records contextually rather than replacing them with `any`.
@@ -137,12 +138,10 @@ The pre-issuance subject-key enrollment protocol is implemented in the SDK: chal
 - [x] Implement authenticated subject-key proof-of-possession before issuing any key-bound license; verify one proof for every embedded binding and write issuer-generated enrollment provenance. Production account authentication and durable shared challenge storage remain host responsibilities.
 - [x] Implement issuer-side opt-in `issueWithGeneratedRecipientKey()` orchestration with a dedicated sensitive result; preserve draft claims, keep recovery material outside the license, and dispose it if any post-generation issuance stage fails. A concrete secure provider and authenticated delivery remain provider/application responsibilities.
 - [x] Define and enforce that this initial convenience operation cannot bypass `all` or `threshold` recipient acceptance; use it for immediate finalization only when acceptance is `none`.
-- [x] Define the versioned Majik Key recovery-profile identifier and secure recipient key-generation contract (design PR #49). The proposed V1 profile identifier is `urn:majikah:majik-key:recovery:1`; Majik Key registration and the MajikLicense provider implementation remain separate follow-up work. See [the recovery-profile design](docs/superpowers/specs/2026-12-23-majik-key-recovery-profile-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-majik-key-recovery-profile.md).
-- [x] Implement generic recovery-profile request/descriptor metadata on the dedicated provisioning contract (PR #50): forward the opaque profile selection, validate language/entropy/word-count consistency, and reject request/output mismatches. This does not register or certify a Majik Key profile.
-- [ ] Register and export the canonical V1 recovery profile identifier/descriptor in Majik Key; reconcile `urn:majikah:majik-key:recovery:1` with the upstream implementation before claiming conformance.
-
-**Current dependency gate (2026-12-23):** the inspected public Majik Key main/package baseline is version 1.4.0 and does not yet export a recovery-profile registry/descriptor contract. The next concrete implementation PR therefore belongs in [Majik Key](https://github.com/Majikah/majik-key): register and export the canonical semantics plus compatibility vectors there first. Only after that upstream API is available should MajikLicense add a named binding and concrete provider adapter. PR #50 intentionally validates opaque metadata only; it does not establish profile registration or conformance.
-- [ ] Implement a concrete Majik Key provisioning provider with exact-algorithm key generation and recovery round-trip tests. Authenticated recovery delivery, durable secret custody, and account authentication remain host/application responsibilities.
+- [x] Review the recovery-profile design (PR #49) and descriptor-validation implementation (PR #50), then supersede the SDK-level profile metadata because recovery-format and account-lifecycle policy belong to the selected key-management library and host application (PR #52).
+- [x] Keep `@majikah/majik-key` as a direct dependency for first-party adapters while keeping mnemonic generation, account creation, recovery, unlocking, storage, and derivation policy out of MajikLicense core (PR #52).
+- [x] Make the generated-recipient provisioning request provider-neutral and reduce its one-time recovery handle to a matching key fingerprint, opaque `takeRecoveryMaterial()`, and `dispose()` (PR #52).
+- [ ] Implement host/application-specific provisioning, authenticated recovery delivery, durable secret custody, and account authentication using the public APIs of the selected key-management library.
 - [x] Bind only proof-verified public-key descriptors/fingerprints into the issuer-signed payload; never export subject private keys.
 - [ ] Define issuer key rotation/delegation baseline.
 - [x] Implement issuer-side `none` / `all` / `threshold` acceptance policy handling; keep `all` / `threshold` licenses pending until the required distinct-subject signatures have been collected.
@@ -215,8 +214,8 @@ The pre-issuance subject-key enrollment protocol is implemented in the SDK: chal
 - [x] Implement typed entitlement checks and `protect()` wrapper; runtime checks reverify through the verifier and remain defense in depth.
 - [x] Document wrapper limitations and backend enforcement requirements in the threat model.
 - [ ] Test production device re-registration, cloned metadata, registry concurrency, replay-state atomicity, and stale challenges against host providers.
-- [ ] Integrate the activation receipt flow in publisher applications without moving mnemonic delivery into the core SDK.
-- [ ] Document the authenticated one-time recovery-phrase reveal process; email must only send a notification/claim link.
+- [ ] Integrate the activation receipt flow in publisher applications without moving provider-defined recovery-material delivery into the core SDK.
+- [ ] Document the authenticated one-time provider-defined recovery-material reveal process; email must only send a notification/claim link.
 
 **Exit:** reference app integration works without making unsupported tamper-proof claims.
 

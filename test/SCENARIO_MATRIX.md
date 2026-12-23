@@ -1,6 +1,6 @@
 # MajikLicense test scenario matrix
 
-This matrix separates focused unit tests, provider-contract/integration tests, and full lifecycle end-to-end tests. A scenario is marked covered only where a test exists; that label does not imply the test has passed in every environment. The maintainer has manually validated the merged SDK implementation batches through PR #50 using the repository's test, typecheck, audit, and build commands. There is no CI workflow; rerun the full set on the release candidate. Host-owned production integration remains unclaimed.
+This matrix separates focused unit tests, provider-contract/integration tests, and full lifecycle end-to-end tests. A scenario is marked covered only where a test exists; that label does not imply the test has passed in every environment. The maintainer has manually validated the merged SDK implementation batches through PR #51 using the repository's test, typecheck, audit, and build commands. There is no CI workflow; rerun the full set on the release candidate. Host-owned production integration remains unclaimed.
 
 ## Scenario map
 
@@ -58,17 +58,17 @@ The SDK enrollment implementation has real-key unit coverage, and maintainer exe
 | UNIT-11 | Subject-key enrollment statement and issuer gate | Full-algorithm proof; issuer/license/subject/audience/key-set binding; fresh 32-byte nonce; exact purpose-domain verification; missing provider/proof; wrong signer; partial hybrid proof; malformed nonce; forged provenance; exact-proof idempotency and changed-proof replay; multi-subject proof completeness; keyless issuance. | `test/unit/subject-enrollment.test.ts`; `test/helpers/subject-enrollment.ts` | Phase 3 SDK authenticated subject enrollment |
 | INT-13 | Publisher authenticated enrollment integration | Authenticate publisher account before challenge issuance; map identity to authoritative subject ID; persist challenges in durable shared storage; enforce atomic cross-worker consumption, rate limits, and account/session binding. | Planned — publisher identity and production state-provider integration are host-owned. | Phase 3 host enrollment integration |
 
-## Recovery-profile descriptor validation coverage
+## Provider-neutral generated-key provisioning coverage
 
 | Scenario | Expected behavior | Primary test coverage | Validation status |
 |---|---|---|---|
-| Recovery-profile request shape | Accept a canonical opaque provider-declared ID and supported optional language/entropy parameters; reject unknown fields and malformed values. | `test/unit/provisioning-recovery-profile.test.ts` | Implemented in PR #50; merged |
-| Descriptor entropy and word count | Accept 128-bit/12-word and 256-bit/24-word pairs; reject inconsistent metadata. | `test/unit/provisioning-recovery-profile.test.ts`, `test/unit/issuer-lifecycle-v1.test.ts` | Implemented in PR #50; merged |
-| Requested-versus-returned profile match | Reject a provider descriptor that differs from the requested profile, language, or entropy. | `test/unit/provisioning-recovery-profile.test.ts`, `test/unit/issuer-lifecycle-v1.test.ts` | Implemented in PR #50; merged |
-| Recovery metadata remains outside license bytes | Ensure profile metadata and the one-time mnemonic are not serialized into the license document. | `test/unit/issuer-lifecycle-v1.test.ts`, `test/unit/document-serialization.test.ts` | Implemented in PR #50; merged |
-| Handle cleanup on invalid descriptor | Dispose the returned one-time recovery handle when descriptor validation fails. | `test/unit/issuer-lifecycle-v1.test.ts` | Implemented in PR #50; merged |
+| Provider request boundary | The provider receives only the license ID, authenticated subject ID, and exact issuer-required signing algorithms; no SDK recovery-profile fields are present. | `test/unit/issuer-lifecycle-v1.test.ts` | Added by PR #52; local execution required |
+| Opaque recovery handle | A provider-defined recovery string is revealed through `takeRecoveryMaterial()` at most once and is invalidated by `dispose()`. | `test/unit/issuer-lifecycle-v1.test.ts`, `test/unit/issuer-recipient.test.ts` | Added by PR #52; local execution required |
+| Key-binding consistency | The handle fingerprint must match the exact public binding returned and inserted into the issuer-signed license. | `test/unit/issuer-lifecycle-v1.test.ts`, `test/unit/issuer-recipient.test.ts` | Existing and updated coverage; local execution required |
+| Secret isolation | Provider-defined recovery material and extra enumerable handle properties are rejected from license serialization and the public recovery handle. | `test/unit/issuer-recipient.test.ts`, `test/unit/document-serialization.test.ts` | Existing and updated coverage; local execution required |
+| Failure cleanup | Invalid provider results, issuer validation failures, failed one-time reveals, and caller disposal invalidate the unrevealed handle. | `test/unit/issuer-lifecycle-v1.test.ts`, `test/unit/issuer-recipient.test.ts` | Existing and updated coverage; local execution required |
 
-**Conformance boundary:** PR #50 validates generic provider-declared metadata only. It does not register the proposed profile in Majik Key, prove 12-/24-word recovery round trips, or establish a concrete Majik Key provisioning provider.
+**Ownership boundary:** MajikLicense does not validate mnemonic format, BIP-39 language/entropy, recovery-profile identifiers, or key derivation. The host/provider and selected key-management library own recovery semantics, compatibility metadata, authenticated delivery, and production custody. The direct `@majikah/majik-key` dependency remains for the first-party adapters; no upstream recovery-profile registry is a prerequisite.
 
 ## Phase 5 device-proof coverage
 
@@ -93,7 +93,7 @@ The SDK does not currently ship production implementations for the following hos
 
 - Durable multi-process activation storage, transactional seat reservation, and deployment-specific concurrency behavior.
 - Production account authentication and durable shared subject-enrollment challenge storage; production device registration/enrollment, device proof replay storage, multi-process registry/seat concurrency, platform secure-storage adapters, and independently rooted hardware attestation. SDK subject-enrollment, subject-session, and registered-device proof cryptography/verifier contracts are SDK-owned; production shared persistence and device registry/platform integrations remain host-owned.
-- Secure generated-recipient-key recovery phrase delivery, publisher notification/claim workflow, and production secret/log/telemetry review.
+- Secure generated-recipient-key provider-defined recovery-material delivery, publisher notification/claim workflow, and production secret/log/telemetry review.
 - Issuer-delegated activation authority chains, transfer/reactivation, and bounded offline leases.
 - Running the published V1 conformance vectors against an independent MJKLIC implementation and expanding them to full canonical payload/statement/signature cases.
 - Sustained coverage-guided fuzz/property testing and differential CBOR testing against external implementations.
