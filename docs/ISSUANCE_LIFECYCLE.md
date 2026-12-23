@@ -170,7 +170,7 @@ const draft = MajikLicenseFactory.createDraft({
       subjectId: "account_123",
       identity: { type: "publisher-account", value: "account_123" },
       acceptanceKeyBindingFingerprint: recipientKeyFingerprint,
-      keyBindings: [recipientEnrolledKeyBinding],
+      keyBindings: [recipientKeyBinding],
     },
   ],
   entitlements: [
@@ -186,10 +186,14 @@ const draft = MajikLicenseFactory.createDraft({
   activationPolicy: { mode: "required" },
 });
 
-// The issuer signs first. For all/threshold, this returns an unsealed Pending license.
+// First complete the enrollment proof flow in §6.1.1 for every subject key binding.
+const subjectEnrollmentProofs = await publisherEnrollmentFlow.enrollEveryBinding(draft);
+
+// The issuer verifies all proofs before signing. For all/threshold, this returns an unsealed Pending license.
 const issued = await issuer.issue(draft, {
   // Omit to use Hybrid Standard (Ed25519 + ML-DSA-87).
   signaturePolicy: { algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
+  subjectEnrollmentProofs,
 });
 
 const pendingBytes = issued.toBytes();
@@ -198,7 +202,7 @@ const pendingBytes = issued.toBytes();
 
 ### 6.1.1 Pre-issuance subject-key enrollment
 
-Every public `SubjectKeyBinding` in a new license must be proved before the issuer signs it, even when the signed `subjectProofPolicy` is `none`. The host first authenticates the account and maps it to the authoritative subject ID. Configure the issuer service with a `SubjectEnrollmentStateProvider`; production implementations must persist challenges in durable shared storage and atomically consume them across workers.
+Every public `SubjectKeyBinding` in a new license must be proved before the issuer signs it, even when the signed `subjectProofPolicy` is `none`. The host first authenticates the account and maps it to the authoritative subject ID. Configure the issuer service with a `SubjectEnrollmentStateProvider`; production implementations must persist challenges in durable shared storage and atomically consume them across workers. `publisherEnrollmentFlow` in the preceding example is publisher-application orchestration, not an SDK export; it performs one challenge/sign/response round-trip per binding and returns the exact `SubjectEnrollmentProofInputV1[]` passed to `issue()`.
 
 For each subject/key binding, the issuer prepares a fresh challenge. The client signs the SDK-generated statement with the local key handle; the issuer then verifies the detached signature and all required algorithm components before consuming the challenge.
 
@@ -234,7 +238,7 @@ Supply one proof for each embedded binding; multi-subject and multi-binding draf
 
 The SDK supplies challenge and verification contracts, not account authentication or a production database. An in-memory state provider is suitable for tests only.
 
-The issuer key and its private material remain on trusted publisher infrastructure. `recipientEnrolledKeyBinding` contains public descriptors only; it is not an unlocked key export. The service builds the signer allowlist from the issuer and the exact designated acceptance binding for each eligible subject. It resolves required algorithms from Majik Signature and maps payload `validity.expiresAt` to every signature record's `validUntil`.
+The issuer key and its private material remain on trusted publisher infrastructure. `recipientKeyBinding` contains public descriptors only; it is not an unlocked key export. The service builds the signer allowlist from the issuer and the exact designated acceptance binding for each eligible subject. It resolves required algorithms from Majik Signature and maps payload `validity.expiresAt` to every signature record's `validUntil`.
 
 ### 6.2 Recipient application
 
