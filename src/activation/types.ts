@@ -144,6 +144,7 @@ export interface ActivationEnrollmentSigningProvider {
   signDetached(request: ActivationEnrollmentSigningRequest): Promise<JsonObject>;
 }
 
+/** Outcome of issuing an activation challenge, including the challenge or a seat-limit rejection. */
 export type ActivationChallengeIssueResult =
   | { readonly status: "issued"; readonly challenge: ActivationChallengeV1 }
   | { readonly status: "seat-limit-exceeded" };
@@ -177,6 +178,7 @@ export type ActivationStateConsumptionRequest = ActivationStateConsumptionReques
     }
 );
 
+/** Outcome of atomically consuming an activation challenge and updating its seat/activation state. */
 export type ActivationStateConsumptionResult =
   | { readonly status: "consumed" }
   /** Idempotent only for the exact same still-active activation tuple. */
