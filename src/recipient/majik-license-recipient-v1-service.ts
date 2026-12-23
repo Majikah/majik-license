@@ -22,7 +22,12 @@ import type { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import { assertCanonicalTimestamp } from "../core/validation/guards.js";
 import { decodeBase64UrlToBase64 } from "../core/utils/encoding.js";
 import { equalStringSets } from "../core/utils/collections.js";
-import { equalSignerSets, toExpectedSignerDescriptor } from "../core/utils/signers.js";
+import {
+  buildSignerDescriptorFromBinding,
+  buildSignerDescriptorFromTrustedKey,
+  equalSignerSets,
+  toExpectedSignerDescriptor,
+} from "../core/utils/signers.js";
 import { toLicenseDigest } from "../core/utils/digests.js";
 import { stableStringify } from "../core/utils/serialization.js";
 import {
@@ -588,53 +593,37 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
     trusted: TrustedIssuerKey,
     algorithmIds: readonly string[],
   ): SignerDescriptor {
-    if (!Array.isArray(trusted.keys)) {
+    const result = buildSignerDescriptorFromTrustedKey(trusted, algorithmIds);
+    if (result.success) return result.descriptor;
+    if (result.reason === "invalid-public-key") throw result.cause;
+    if (result.reason === "missing-key-list") {
       throw new MajikLicenseTrustError("Trusted issuer key must contain a public-key descriptor array");
     }
-    const keys: readonly PublicKeyDescriptor[] = Array.from(trusted.keys);
-    const selected: PublicKeyDescriptor[] = [];
-    for (const algorithmId of algorithmIds) {
-      const matches = keys.filter((key) => key.algorithmId === algorithmId);
-      const matchingKey = matches[0];
-      if (matches.length !== 1 || !matchingKey) {
-        throw new MajikLicenseTrustError(
-          "The trusted issuer descriptor must contain exactly one public key for algorithm " + algorithmId,
-        );
-      }
-      selected.push(matchingKey);
+    if (result.reason === "algorithm-key-not-unique") {
+      throw new MajikLicenseTrustError(
+        "The trusted issuer descriptor must contain exactly one public key for algorithm " + result.algorithmId,
+      );
     }
-    if (selected.some((key) => key.keyId !== key.algorithmId || key.encoding !== "base64url")) {
-      throw new MajikLicenseTrustError("Trusted issuer public-key descriptors are not canonical");
-    }
-    for (const key of selected) {
-      base64UrlToBase64(key.publicKey, "trusted issuer public key");
-    }
-    return Object.freeze({
-      signerId: trusted.signerId,
-      keys: Object.freeze(selected.map((key) => Object.freeze({ ...key }))),
-    });
+    throw new MajikLicenseTrustError("Trusted issuer public-key descriptors are not canonical");
   }
 
   #signerDescriptorFromBinding(
     binding: SubjectKeyBinding,
     algorithmIds: readonly string[],
   ): SignerDescriptor {
-    const keys = Array.from(binding.keys);
-    if (!sameStrings(keys.map((key) => key.algorithmId), algorithmIds) ||
-        keys.length !== algorithmIds.length ||
-        keys.some((key) => key.keyId !== key.algorithmId || key.encoding !== "base64url")) {
+    const result = buildSignerDescriptorFromBinding(binding, algorithmIds);
+    if (result.success) return result.descriptor;
+    if (result.reason === "invalid-public-key") throw result.cause;
+    if (result.reason === "algorithm-set-mismatch") {
       throw new MajikLicensePolicyError(
         "Subject acceptance-key binding must contain exactly the issuer-selected public-key algorithm set",
         { context: { fingerprint: binding.fingerprint, requiredAlgorithms: algorithmIds.join(",") } },
       );
     }
-    for (const key of keys) {
-      base64UrlToBase64(key.publicKey, "subject " + binding.fingerprint + " public key");
-    }
-    return Object.freeze({
-      signerId: binding.fingerprint,
-      keys: Object.freeze(keys.map((key) => Object.freeze({ ...key }))),
-    });
+    throw new MajikLicensePolicyError(
+      "Subject acceptance-key binding must contain canonical public-key descriptors",
+      { context: { fingerprint: binding.fingerprint, requiredAlgorithms: algorithmIds.join(",") } },
+    );
   }
 
   #createAcceptanceStatement(

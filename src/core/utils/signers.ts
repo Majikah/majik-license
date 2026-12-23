@@ -1,7 +1,95 @@
 import { MajikLicenseInputError } from "../errors/index.js";
-import type { SignerDescriptor } from "../types/key.js";
+import type { PublicKeyDescriptor, SignerDescriptor, SubjectKeyBinding } from "../types/key.js";
+import type { TrustedIssuerKey } from "../types/issuer.js";
+import { equalStringSets } from "./collections.js";
 import { decodeBase64UrlToBase64 } from "./encoding.js";
 import { stableStringify } from "./serialization.js";
+
+
+export type SignerDescriptorBuildFailure =
+  | { readonly reason: "missing-key-list" }
+  | { readonly reason: "algorithm-key-not-unique"; readonly algorithmId: string }
+  | { readonly reason: "algorithm-set-mismatch" }
+  | { readonly reason: "non-canonical-key" }
+  | { readonly reason: "invalid-public-key"; readonly cause: unknown };
+
+export type SignerDescriptorBuildResult =
+  | { readonly success: true; readonly descriptor: SignerDescriptor }
+  | ({ readonly success: false } & SignerDescriptorBuildFailure);
+
+function isCanonicalPublicKey(key: PublicKeyDescriptor): boolean {
+  return key.keyId === key.algorithmId && key.encoding === "base64url";
+}
+
+function isValidPublicKey(key: PublicKeyDescriptor, field: string): SignerDescriptorBuildFailure | undefined {
+  try {
+    decodeBase64UrlToBase64(key.publicKey, field);
+    return undefined;
+  } catch (cause) {
+    return { reason: "invalid-public-key", cause };
+  }
+}
+
+/** Build a signer descriptor from an independently trusted issuer key record. */
+export function buildSignerDescriptorFromTrustedKey(
+  trusted: TrustedIssuerKey,
+  algorithmIds: readonly string[],
+): SignerDescriptorBuildResult {
+  if (!Array.isArray(trusted.keys)) return { success: false, reason: "missing-key-list" };
+
+  const selected: PublicKeyDescriptor[] = [];
+  for (const algorithmId of algorithmIds) {
+    const matches = trusted.keys.filter((key) => key.algorithmId === algorithmId);
+    if (matches.length !== 1 || !matches[0]) {
+      return { success: false, reason: "algorithm-key-not-unique", algorithmId };
+    }
+    selected.push(matches[0]);
+  }
+  if (selected.some((key) => !isCanonicalPublicKey(key))) {
+    return { success: false, reason: "non-canonical-key" };
+  }
+  for (const key of selected) {
+    const failure = isValidPublicKey(key, "trusted issuer public key");
+    if (failure) return { success: false, ...failure };
+  }
+
+  return {
+    success: true,
+    descriptor: Object.freeze({
+      signerId: trusted.signerId,
+      keys: Object.freeze(selected.map((key) => Object.freeze({ ...key }))),
+    }),
+  };
+}
+
+/** Build a signer descriptor from a subject binding that exactly matches the issuer algorithm set. */
+export function buildSignerDescriptorFromBinding(
+  binding: SubjectKeyBinding,
+  algorithmIds: readonly string[],
+): SignerDescriptorBuildResult {
+  const keys = Array.from(binding.keys);
+  if (
+    keys.length !== algorithmIds.length ||
+    !equalStringSets(keys.map((key) => key.algorithmId), algorithmIds, { rejectDuplicates: true })
+  ) {
+    return { success: false, reason: "algorithm-set-mismatch" };
+  }
+  if (keys.some((key) => !isCanonicalPublicKey(key))) {
+    return { success: false, reason: "non-canonical-key" };
+  }
+  for (const key of keys) {
+    const failure = isValidPublicKey(key, `subject ${binding.fingerprint} public key`);
+    if (failure) return { success: false, ...failure };
+  }
+
+  return {
+    success: true,
+    descriptor: Object.freeze({
+      signerId: binding.fingerprint,
+      keys: Object.freeze(keys.map((key) => Object.freeze({ ...key }))),
+    }),
+  };
+}
 
 export interface ExpectedSignerDescriptor<TKeyId extends string = string> {
   readonly signerId: string;

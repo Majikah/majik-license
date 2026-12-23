@@ -46,7 +46,12 @@ import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
 import { assertCanonicalTimestamp, isJsonObjectValue } from "../core/validation/guards.js";
 import { decodeBase64UrlToBase64 } from "../core/utils/encoding.js";
 import { equalStringSets } from "../core/utils/collections.js";
-import { equalSignerSets, toExpectedSignerDescriptor } from "../core/utils/signers.js";
+import {
+  buildSignerDescriptorFromBinding,
+  buildSignerDescriptorFromTrustedKey,
+  equalSignerSets,
+  toExpectedSignerDescriptor,
+} from "../core/utils/signers.js";
 import { toLicenseDigest, equalLicenseDigests } from "../core/utils/digests.js";
 import { compareNumericVersionStrings } from "../core/utils/versions.js";
 import type { MajikLicenseFactory } from "../factory/majik-license-factory.js";
@@ -105,40 +110,27 @@ function descriptorFromTrustedKey(
   trusted: TrustedIssuerKey,
   algorithmIds: readonly string[],
 ): SignerDescriptor {
-  if (!Array.isArray(trusted.keys)) throw new Error("Trusted issuer has no public-key descriptors");
-  const keys = algorithmIds.map((algorithmId) => {
-    const matches = trusted.keys.filter((key) => key.algorithmId === algorithmId);
-    if (matches.length !== 1) {
-      throw new Error("Trusted issuer must contain exactly one key for " + algorithmId);
-    }
-    const key = matches[0];
-    if (!key) throw new Error("Trusted issuer must contain exactly one key for " + algorithmId);
-    if (key.keyId !== key.algorithmId || key.encoding !== "base64url") {
-      throw new Error("Trusted issuer public-key descriptor is not canonical");
-    }
-    base64UrlToBase64(key.publicKey, "trusted issuer public key");
-    return Object.freeze({ ...key });
-  });
-  return Object.freeze({ signerId: trusted.signerId, keys: Object.freeze(keys) });
+  const result = buildSignerDescriptorFromTrustedKey(trusted, algorithmIds);
+  if (result.success) return result.descriptor;
+  if (result.reason === "invalid-public-key") throw result.cause;
+  if (result.reason === "missing-key-list") throw new Error("Trusted issuer has no public-key descriptors");
+  if (result.reason === "algorithm-key-not-unique") {
+    throw new Error("Trusted issuer must contain exactly one key for " + result.algorithmId);
+  }
+  throw new Error("Trusted issuer public-key descriptor is not canonical");
 }
 
 function descriptorFromBinding(
   binding: SubjectKeyBinding,
   algorithmIds: readonly string[],
 ): SignerDescriptor {
-  const keys = Array.from(binding.keys);
-  if (
-    keys.length !== algorithmIds.length ||
-    !sameStrings(keys.map((key) => key.algorithmId), algorithmIds) ||
-    keys.some((key) => key.keyId !== key.algorithmId || key.encoding !== "base64url")
-  ) {
+  const result = buildSignerDescriptorFromBinding(binding, algorithmIds);
+  if (result.success) return result.descriptor;
+  if (result.reason === "invalid-public-key") throw result.cause;
+  if (result.reason === "algorithm-set-mismatch") {
     throw new Error("Subject acceptance-key binding does not contain the exact issuer algorithm set");
   }
-  for (const key of keys) base64UrlToBase64(key.publicKey, "subject public key");
-  return Object.freeze({
-    signerId: binding.fingerprint,
-    keys: Object.freeze(keys.map((key) => Object.freeze({ ...key }))),
-  });
+  throw new Error("Subject acceptance-key descriptor is not canonical");
 }
 
 const digestBytes = (bytes: Uint8Array): LicenseDigest =>

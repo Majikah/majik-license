@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildLicensePayloadV1,
+  buildSignerDescriptorFromBinding,
   compareNumericVersionStrings,
   createLicenseDocumentV1,
   createLicenseDraft,
@@ -84,6 +85,26 @@ describe("core utility primitives", () => {
   it("serializes nested JSON objects with stable key ordering", () => {
     expect(stableStringify({ z: 1, a: { y: true, b: null } }))
       .toBe(stableStringify({ a: { b: null, y: true }, z: 1 }));
+  });
+
+  it("builds subject signer descriptors using the exact issuer algorithm set", () => {
+    const result = buildSignerDescriptorFromBinding({
+      fingerprint: "subject-key-fingerprint",
+      keys: [
+        { keyId: "ed25519", algorithmId: "classic:ed25519", encoding: "base64url", publicKey: "YWJj" },
+      ],
+    }, ["classic:ed25519"]);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.descriptor).toEqual({
+        signerId: "subject-key-fingerprint",
+        keys: [{ keyId: "ed25519", algorithmId: "classic:ed25519", encoding: "base64url", publicKey: "YWJj" }],
+      });
+    }
+    expect(buildSignerDescriptorFromBinding({
+      fingerprint: "subject-key-fingerprint",
+      keys: [],
+    }, ["classic:ed25519"])).toEqual({ success: false, reason: "algorithm-set-mismatch" });
   });
 
   it("normalizes signer descriptors and compares signer sets independent of order", () => {
