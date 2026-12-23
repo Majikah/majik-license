@@ -172,6 +172,11 @@ export function cloneAndFreezeJson(
   }
 }
 
+/** Type guard for a non-array JSON object produced by validated JSON cloning. */
+export function isJsonObjectValue(value: JsonValue): value is JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 /** Clone an untrusted plain object into an immutable JSON object with no retained caller references. */
 export function cloneAndFreezeJsonObject(
   value: unknown,
@@ -181,7 +186,7 @@ export function cloneAndFreezeJsonObject(
 ): JsonObject {
   assertPlainRecord(value, field);
   const cloned = cloneAndFreezeJson(value, maximumDepth, field, new WeakSet<object>(), 0, maximumStringBytes);
-  if (cloned === null || typeof cloned !== "object" || Array.isArray(cloned)) {
+  if (!isJsonObjectValue(cloned)) {
     throw new MajikLicenseInputError(`${field} must be a JSON object`, { context: { field } });
   }
   return cloned;
