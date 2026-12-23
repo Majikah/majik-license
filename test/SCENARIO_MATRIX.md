@@ -93,7 +93,7 @@ The SDK does not currently ship production implementations for the following hos
 
 - Durable multi-process activation storage, transactional seat reservation, and deployment-specific concurrency behavior.
 - Production account authentication and durable shared subject-enrollment challenge storage; production device registration/enrollment, device proof replay storage, multi-process registry/seat concurrency, platform secure-storage adapters, and independently rooted hardware attestation. SDK subject-enrollment, subject-session, and registered-device proof cryptography/verifier contracts are SDK-owned; production shared persistence and device registry/platform integrations remain host-owned.
-- Secure generated-recipient-key recovery phrase delivery, publisher notification/claim workflow, and production secret/log/telemetry review.
+- Secure generated-recipient-key provider-defined recovery-material delivery, publisher notification/claim workflow, and production secret/log/telemetry review.
 - Issuer-delegated activation authority chains, transfer/reactivation, and bounded offline leases.
 - Running the published V1 conformance vectors against an independent MJKLIC implementation and expanding them to full canonical payload/statement/signature cases.
 - Sustained coverage-guided fuzz/property testing and differential CBOR testing against external implementations.
