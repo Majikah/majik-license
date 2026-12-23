@@ -131,15 +131,23 @@ function validatedTimestamp(value: unknown, field: string): string {
   return value;
 }
 
+function assertNoUndefinedFields(record: Record<string, unknown>, field: string): void {
+  for (const key of Object.keys(record)) {
+    if (record[key] === undefined) throw new Error(`${field}.${key} must not be undefined`);
+  }
+}
+
 function validateBinding(value: unknown): SubjectKeyBinding {
   const binding = assertPlainRecord(value, "activationReceipt.statement.recipientKeyBinding");
   assertExactKeys(binding, BINDING_KEYS, "activationReceipt.statement.recipientKeyBinding");
+  assertNoUndefinedFields(binding, "activationReceipt.statement.recipientKeyBinding");
   const fingerprint = validatedString(binding.fingerprint, "recipientKeyBinding.fingerprint", 256);
   assertDenseArray<unknown>(binding.keys, "recipientKeyBinding.keys", 32, 1);
   const keys = binding.keys.map((value, index) => {
     const field = `recipientKeyBinding.keys[${index}]`;
     const key = assertPlainRecord(value, field);
     assertExactKeys(key, PUBLIC_KEY_KEYS, field);
+    assertNoUndefinedFields(key, field);
     const keyId = validatedString(key.keyId, `${field}.keyId`, 256);
     const algorithmId = validatedString(key.algorithmId, `${field}.algorithmId`, 128);
     const publicKey = validatedString(key.publicKey, `${field}.publicKey`, 8192);
@@ -185,6 +193,7 @@ function validateBinding(value: unknown): SubjectKeyBinding {
 function validateStatementShape(value: unknown): ActivationReceiptStatementV1 {
   const statement = assertPlainRecord(value, "activationReceipt.statement");
   assertExactKeys(statement, STATEMENT_KEYS, "activationReceipt.statement");
+  assertNoUndefinedFields(statement, "activationReceipt.statement");
   if (
     statement.protocolVersion !== 1 ||
     statement.payloadSchemaVersion !== 1 ||
@@ -220,11 +229,13 @@ function validateStatementShape(value: unknown): ActivationReceiptStatementV1 {
 
   const authority = assertPlainRecord(statement.activationAuthority, "activationReceipt.statement.activationAuthority");
   assertExactKeys(authority, AUTHORITY_KEYS, "activationReceipt.statement.activationAuthority");
+  assertNoUndefinedFields(authority, "activationReceipt.statement.activationAuthority");
   const authorityId = validatedString(authority.authorityId, "activationAuthority.authorityId", 256);
   const authorityKeyId = validatedString(authority.keyId, "activationAuthority.keyId", 256);
 
   const digest = assertPlainRecord(statement.finalizedLicenseDigest, "activationReceipt.statement.finalizedLicenseDigest");
   assertExactKeys(digest, DIGEST_KEYS, "activationReceipt.statement.finalizedLicenseDigest");
+  assertNoUndefinedFields(digest, "activationReceipt.statement.finalizedLicenseDigest");
   const digestAlgorithm = validatedString(digest.algorithm, "finalizedLicenseDigest.algorithm", 64);
   const digestValue = validatedString(digest.value, "finalizedLicenseDigest.value", 256);
 
