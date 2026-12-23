@@ -430,4 +430,23 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
       reasonCode: "ACTIVATION_AUTHORITY_NOT_ALLOWED_FOR_ISSUER",
     });
   });
+  it("rejects activation signature data with inherited properties before cryptographic verification", async () => {
+    const receipt = await createReceipt();
+    const inheritedSignature = Object.assign(
+      Object.create({ injected: true }) as JsonObject,
+      receipt.authoritySignature,
+    );
+    const malformed: ActivationReceiptV1 = {
+      ...receipt,
+      authoritySignature: inheritedSignature,
+    };
+    const { provider } = authorityTrust();
+
+    const result = await createVerifier(provider.resolve).verify(malformed, currentContext());
+    expect(result).toMatchObject({
+      valid: false,
+      reasonCode: "ACTIVATION_RECEIPT_INVALID",
+    });
+  });
+
 });
