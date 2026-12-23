@@ -24,6 +24,21 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 - Add compile-time type-contract regression tests and record justified exceptions in a type-safety report.
 - Deliver the audit in small, manually validated PRs. This workstream does not add CI or GitHub Actions.
 
+### Signed LicenseMetadata V1 — planned next feature
+
+**Status:** Design and implementation plan recorded; runtime implementation pending.
+
+Add an optional `payload.metadata` property carrying issuer-authenticated descriptive information about the software, issuer/publisher, target application, and platform. Follow MajikTicket's typed generic metadata and strict immutable-value pattern, while placing license metadata inside the canonical signed payload rather than on the unsigned outer document.
+
+- [ ] Add core `LicenseMetadata` types with required software/issuer/application names and optional versions, identifiers, URLs, build/channel, and platform information.
+- [ ] Support publisher-defined required and optional custom fields through TypeScript generic parameters; validate custom runtime values as bounded safe JSON.
+- [ ] Add strict validation, deep clone/freeze behavior, reserved-field handling, and bounded metadata values.
+- [ ] Include metadata in V1 payload canonicalization, issuer signatures, JSON/CBOR round trips, and tamper-detection tests.
+- [ ] Keep metadata descriptive only: cryptographic issuer identity and application audience remain authoritative, and metadata MUST NOT drive authorization decisions.
+- [ ] Document the schema, compatibility boundary, usage, and threat-model constraints.
+
+See [LicenseMetadata V1 design proposal](docs/superpowers/specs/2026-12-23-license-metadata-v1-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-license-metadata-v1.md). The repository's V1 schema is not frozen; older strict readers may reject newly issued payloads containing this new optional field, while new readers must continue to accept legacy payloads without it.
+
 
 ## Phase 0 — Repository and design baseline
 
