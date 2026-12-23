@@ -1,6 +1,6 @@
 # Activation and Recipient Key Provisioning
 
-**Status:** The SDK implements the signed V1 activation policy, canonical detached receipt encoding, direct-trust activation-authority signature verification, exact finalized-license/issuer/subject/key binding, runtime activation gating, pre-enrolled and first-time key enrollment, and state-provider challenge consumption/replay outcomes. It defines transactional challenge issuance and seat reservation/commit through `ActivationStateProvider`; publishers must supply the durable shared database and trusted seat policy. The issuer-side `issueWithGeneratedRecipientKey()` orchestration is implemented, but a concrete secure key-generation provider and authenticated mnemonic delivery remain host/provider work. The V1 Majik Key recovery profile and secure provisioning contract are specified in [the recovery-profile design](superpowers/specs/2026-12-23-majik-key-recovery-profile-design.md); implementation is a separate follow-up. Pre-issuance subject-key enrollment is implemented by the SDK issuer flow and requires a `SubjectEnrollmentStateProvider`; publishers still own account authentication and production durable shared challenge storage. Activation-time first-key enrollment was implemented in PR #48: the authority host authenticates the subject and verifies the transient recipient proof before signing the unchanged receipt. Issuer-delegated authorities, transfer/reactivation, revocation databases, and offline leases remain separate open workstreams.
+**Status:** The SDK implements the signed V1 activation policy, canonical detached receipt encoding, direct-trust activation-authority signature verification, exact finalized-license/issuer/subject/key binding, runtime activation gating, pre-enrolled and first-time key enrollment, and state-provider challenge consumption/replay outcomes. It defines transactional challenge issuance and seat reservation/commit through `ActivationStateProvider`; publishers must supply the durable shared database and trusted seat policy. The issuer-side `issueWithGeneratedRecipientKey()` orchestration is implemented. The SDK now forwards an optional opaque recovery-profile request and validates the non-secret descriptor returned by the provider, including language, entropy, word-count consistency, and request/output equality. This is structural contract validation only: Majik Key 1.4.0 does not yet export a registered recovery-profile identifier/descriptor, so the SDK does not claim that any profile ID is registered or that a provider conforms to the proposed V1 semantics. A concrete conforming provider and authenticated mnemonic delivery remain host/provider work. See [the recovery-profile design](superpowers/specs/2026-12-23-majik-key-recovery-profile-design.md) and its [implementation plan](superpowers/plans/2026-12-23-majik-key-recovery-profile.md). Pre-issuance subject-key enrollment is implemented by the SDK issuer flow and requires a `SubjectEnrollmentStateProvider`; publishers still own account authentication and production durable shared challenge storage. Activation-time first-key enrollment was implemented in PR #48: the authority host authenticates the subject and verifies the transient recipient proof before signing the unchanged receipt. Issuer-delegated authorities, transfer/reactivation, revocation databases, and offline leases remain separate open workstreams.
 
 This document supplements the [MJKLIC specification](../MJKLIC_SPEC.md), [issuance lifecycle](ISSUANCE_LIFECYCLE.md), and [threat model](THREAT_MODEL.md).
 
@@ -174,7 +174,7 @@ const licenseBytes = result.license.toBytes();
 const mnemonic = result.recipientProvisioning.takeMnemonic();
 ~~~
 
-The implemented method accepts a separate `RecipientKeyProvisioningProvider`, not the ordinary `MajikKeyProvider`. This provider is a deliberately narrow, security-sensitive capability that performs recipient key generation using the versioned Majik Key recovery profile. The recovery-profile design proposes `urn:majikah:majik-key:recovery:1` as the V1 identifier; it names BIP-39 mnemonic recovery semantics and the immutable Majik Key per-key derivation registry, not the account-at-rest KDF or npm package version. Majik Key must register/export the canonical identifier and descriptor before a MajikLicense provider claims conformance. The profile descriptor also carries the selected BIP-39 language and 128/256-bit entropy parameters. See [the recovery-profile design](superpowers/specs/2026-12-23-majik-key-recovery-profile-design.md). The provider must not be silently added to every issuer instance or exposed through generic key-resolution/signing operations.
+The implemented method accepts a separate `RecipientKeyProvisioningProvider`, not the ordinary `MajikKeyProvider`. This provider is a deliberately narrow, security-sensitive capability that performs recipient key generation. The recovery-profile design proposes `urn:majikah:majik-key:recovery:1` as a V1 identifier, but it remains a proposal until Majik Key registers and exports the canonical profile descriptor. The SDK treats `recoveryProfileId` as an opaque provider-declared value and validates only its non-empty canonical form plus the returned language/entropy/word-count metadata; that validation does not certify that a profile is registered or that its derivation semantics are supported. The SDK forwards an optional requested identifier, language, and entropy size and rejects a provider result that differs from the requested values. Profile semantics and key derivation remain owned by Majik Key. The provider must not be silently added to every issuer instance or exposed through generic key-resolution/signing operations.
 
 The proposed response is a dedicated sensitive result, not the ordinary issue() result:
 
@@ -185,6 +185,11 @@ interface RecipientKeyProvisioningRequest {
   readonly licenseId: string;
   readonly subjectId: string;
   readonly requiredAlgorithms: readonly string[];
+  readonly recoveryProfile?: {
+    readonly recoveryProfileId: string;
+    readonly mnemonicLanguage?: string;
+    readonly entropyBits?: 128 | 256;
+  };
 }
 
 interface RecipientKeyProvisioningOutput {
@@ -208,7 +213,7 @@ interface GeneratedRecipientKeyIssueResult {
 
 interface OneTimeRecipientProvisioningMaterial {
   readonly keyFingerprint: string;
-  readonly recoveryProfileId: "urn:majikah:majik-key:recovery:1";
+  readonly recoveryProfileId: string; // Opaque provider-declared identifier; not registry-verified by MJKLIC.
   readonly mnemonicLanguage: string;
   readonly entropyBits: 128 | 256;
   readonly wordCount: 12 | 24;
