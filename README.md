@@ -6,15 +6,13 @@
 
 ![npm](https://img.shields.io/npm/v/@majikah/majik-license) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-license) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-license)](https://badge.socket.dev/npm/package/@majikah/majik-license) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
 
-[![IANA MJKSIG](https://img.shields.io/badge/IANA-vnd.majikah.mjklic-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjklic)
+[![IANA media type proposal](https://img.shields.io/badge/IANA-media%20type%20proposal-orange?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjklic)
 
-**Majik Signature** is an algorithm-agile TypeScript SDK for signing and verifying content. Its V2 protocol combines classical **Ed25519** with post-quantum **ML-DSA-87 (FIPS 204)** by default, while allowing applications to select other registered signature algorithms.
+MajikLicense is a provider-neutral TypeScript SDK and command-line tool for creating, issuing, accepting, finalizing, serializing, inspecting, and verifying cryptographically authenticated software licenses. It supports single- and multi-subject grants, configurable entitlements, recipient acceptance policies, activation requirements, and runtime authorization checks.
 
-Sign raw content or streams, embed signatures into supported file formats, or keep them in portable detached envelopes. The SDK also provides multi-party signing, signer policies, envelope sealing, revision chains, batch manifests, and optional trusted-timestamp integration.
+The proposed media type is `application/vnd.majikah.mjklic`. The IANA registry link is intentionally retained for the planned vendor-tree registration. The subtype is not yet listed in the IANA registry, so this badge identifies the proposal rather than claiming a completed assignment.
 
-[![Click here for the full API reference](https://img.shields.io/badge/Click_here_for_the_full_API_reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
-
-MajikLicense helps software publishers create, issue, distribute, inspect, and verify cryptographically authenticated software licenses. It supports licenses for one end user or multiple end users, configurable feature rights, recipient acceptance, activation requirements, and runtime entitlement checks.
+[![API reference](https://img.shields.io/badge/API_reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
 
 The portable license file uses the **`.mjklic`** extension. MJKLIC V1 uses RFC 8949 core-deterministic CBOR for its binary representation; strict JSON is supported for draft input and inspection.
 
