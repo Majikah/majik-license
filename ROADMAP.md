@@ -183,7 +183,7 @@ The pre-issuance subject-key enrollment protocol is implemented in the SDK: chal
 - [x] Integrate the `ActivationReceiptVerifier` port with the concrete verifier implementation; derive `activationStatus` and `usable` from receipt-verification results and signed policy, never a local status flag.
 - [x] Implement authenticated first-time recipient key enrollment during activation (merged in PR #48). The SDK provides the proof helper, verifier eligibility rules, first-time state-consumption bindings, and focused unit/integration coverage. The activation host still authenticates the account/subject, verifies the transient proof before receipt signing, and supplies production durable shared storage.
 
-  Design and implementation plan: [activation-time first-key enrollment design](docs/superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-activation-time-first-key-enrollment.md). Keep this item open until maintainer-run validation and review are complete.
+  Design and implementation plan: [activation-time first-key enrollment design](docs/superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-activation-time-first-key-enrollment.md). Production identity authentication and durable shared activation storage remain host responsibilities.
 - [x] Distinguish finalized, cryptographically verified, activated, and usable states in detailed verification/runtime results.
 - [ ] Implement account-key binding checks.
 - [x] Implement concrete V1 detached activation-receipt signature verification and integrate it with `activationPolicy` for directly trusted authorities.
