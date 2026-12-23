@@ -98,7 +98,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Trusted issuer keys are resolved independently of the license file.
 - [x] Embedded public keys cannot self-establish trust.
 - [x] Specify the V1 subject-key enrollment purpose, challenge/state boundary, complete key-set binding, and issuer-side gate (design-only PR #42).
-- [ ] Implement and enforce authenticated subject-key enrollment before issuing any license containing a public subject key binding; proof must cover every binding, independent of ongoing session policy.
+- [x] Implement and enforce authenticated subject-key enrollment before issuing any license containing a public subject key binding; proof covers every binding, independent of ongoing session policy. Production account authentication and durable shared challenge storage remain host responsibilities.
 - [x] Subject-session proof challenges bind protocol, purpose, exact license/payload, issuer, subject, one audience, enrolled key fingerprint, exact algorithm set, expiry, and a 32-byte nonce.
 - [x] Subject-session challenges are consumed through the `SubjectSessionProofStateProvider`; expired, context-mismatched, and replayed proofs fail, with exact-proof idempotency only while fresh.
 - [x] Activation/session proof-of-possession policy is modeled separately from recipient acceptance policy; V1 session proofs are verified independently from activation receipts and recipient acceptance.
@@ -271,7 +271,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Runtime tests prove that a cryptographically valid but activation-pending license is not usable and cannot pass `hasEntitlement()`, `assertEntitlement()`, or `protect()`.
 - [x] Generated-recipient-key tests cover finalized license output, matching public binding, separate one-time recovery handle, disposal on failure, and exclusion from license serialization; local execution remains required.
 - [ ] Secure-delivery tests verify one-time claim/reveal authorization and ensure email, URLs, logs, analytics, CLI output, and serialization never contain the mnemonic.
-- [ ] Subject key enrollment proof tests cover valid, wrong-key, mismatched-fingerprint, and missing-key cases.
+- [x] Subject key enrollment proof tests cover valid full-algorithm proof, wrong key, partial hybrid signature, malformed nonce, caller-forged provenance, replay/idempotency, multi-subject proof completeness, no-key issuance, and unavailable provider (`test/unit/subject-enrollment.test.ts`).
 - [ ] Activation receipt and ongoing session proof tests cover nonce replay, challenge expiry, wrong audience/subject/license, and partial hybrid signatures.
 - [x] Tests reject secret-bearing document metadata before model creation/serialization and at the V1 wire-codec boundary; ensure additional secret-shaped fields remain covered as the schema expands.
 - [x] Online revocation tests cover exact reference binding, freshness, expiry, revoked/unknown status, missing provider, and provider failure; offline-grace behavior remains open.
