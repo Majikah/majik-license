@@ -13,6 +13,7 @@ export * from "./revocation.js";
 export * from "./extensions.js";
 export * from "./payload.js";
 export * from "./proofs.js";
+export * from "./license-metadata.js";
 export * from "./document.js";
 export * from "./algorithm.js";
 export * from "./options.js";
