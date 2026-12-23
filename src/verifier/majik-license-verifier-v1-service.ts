@@ -44,7 +44,6 @@ import type { DeterministicCborCodec } from "../core/cbor/types.js";
 import { toCborValue } from "../core/cbor/value.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
 import { assertCanonicalTimestamp, isJsonObjectValue } from "../core/validation/guards.js";
-import { decodeBase64UrlToBase64 } from "../core/utils/encoding.js";
 import { equalStringSets } from "../core/utils/collections.js";
 import {
   buildSignerDescriptorFromBinding,
@@ -99,7 +98,6 @@ const INITIAL_CHECKS: CheckMap = {
   extensions: "not-applicable",
 };
 
-const base64UrlToBase64 = decodeBase64UrlToBase64;
 const sameStrings = (left: readonly string[], right: readonly string[]): boolean =>
   equalStringSets(left, right, { rejectDuplicates: true });
 const sameSignerSets = equalSignerSets;

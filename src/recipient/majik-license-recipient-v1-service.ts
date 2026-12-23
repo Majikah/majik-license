@@ -16,11 +16,10 @@ import type {
   MajikSignatureEnvelopeV2Data,
   RecipientAcceptanceStatementV1,
 } from "../core/types/proofs.js";
-import type { PublicKeyDescriptor, SignerDescriptor, SubjectKeyBinding } from "../core/types/key.js";
+import type { SignerDescriptor, SubjectKeyBinding } from "../core/types/key.js";
 import type { SubjectId } from "../core/types/common.js";
 import type { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import { assertCanonicalTimestamp } from "../core/validation/guards.js";
-import { decodeBase64UrlToBase64 } from "../core/utils/encoding.js";
 import { equalStringSets } from "../core/utils/collections.js";
 import {
   buildSignerDescriptorFromBinding,
@@ -40,7 +39,6 @@ import { toMajikKeyIds } from "../adapters/majik-signature/key-ids.js";
 import { toMajikSignatureEnvelopeV2Data } from "../adapters/majik-signature/sdk-data.js";
 import type { MajikLicenseRecipientPort, RecipientAcceptOptions } from "./types.js";
 
-const base64UrlToBase64 = decodeBase64UrlToBase64;
 const sameStrings = equalStringSets;
 const sameSignerSets = equalSignerSets;
 const toExpectedSigner = (descriptor: SignerDescriptor): ExpectedSignerV2 =>
