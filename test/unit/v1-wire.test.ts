@@ -133,13 +133,17 @@ describe("MJKLIC V1 CBOR wire mapping", () => {
   it("constructs detached CBOR values without trusting broad domain assertions", () => {
     const bytes = new Uint8Array([1, 2, 3]);
     const nested = new Map<string, unknown>([["bytes", bytes], ["label", "metadata"]]);
-    const converted = toV1CborValue({ nested }) as {
-      nested: Map<string, Uint8Array | string>;
-    };
+    const converted = toV1CborValue({ nested });
+    if (converted === null || typeof converted !== "object" || !("nested" in converted)) {
+      throw new Error("Expected a converted CBOR object");
+    }
+    const nestedValue = converted.nested;
+    expect(nestedValue).toBeInstanceOf(Map);
+    if (!(nestedValue instanceof Map)) throw new Error("Expected a converted CBOR map");
 
-    expect(converted.nested.get("bytes")).toEqual(bytes);
-    expect(converted.nested.get("bytes")).not.toBe(bytes);
-    expect(converted.nested.get("label")).toBe("metadata");
+    expect(nestedValue.get("bytes")).toEqual(bytes);
+    expect(nestedValue.get("bytes")).not.toBe(bytes);
+    expect(nestedValue.get("label")).toBe("metadata");
     expect(() => toV1CborValue({ value: Number.NaN })).toThrow(/safe integer/i);
     expect(() => toV1CborValue(Object.defineProperty({}, "value", {
       enumerable: true,
