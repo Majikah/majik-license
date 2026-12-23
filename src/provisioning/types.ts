@@ -4,11 +4,39 @@ import type { LicenseId, SubjectId } from "../core/types/common.js";
 import type { SubjectKeyBinding } from "../core/types/key.js";
 import type { SubjectEnrollmentSigningProvider } from "../subject-enrollment/types.js";
 
+/**
+ * Opaque provider-declared recovery profile selection.
+ *
+ * The SDK does not interpret the identifier or certify that a profile is
+ * registered by Majik Key. It only forwards this selection and validates the
+ * descriptor returned by the provider. Profile semantics remain owned by the
+ * key library that implements them.
+ */
+export interface RecipientKeyRecoveryProfileRequest {
+  readonly recoveryProfileId: string;
+  readonly mnemonicLanguage?: string;
+  readonly entropyBits?: 128 | 256;
+}
+
+/** Non-secret metadata required to interpret a one-time recovery phrase. */
+export interface RecipientKeyRecoveryProfileDescriptor {
+  /** Opaque, versioned identifier declared by the key-generation provider. */
+  readonly recoveryProfileId: string;
+  /** Canonical language identifier used to generate and validate the mnemonic. */
+  readonly mnemonicLanguage: string;
+  /** BIP-39 source entropy size. */
+  readonly entropyBits: 128 | 256;
+  /** Must be 12 for 128-bit entropy or 24 for 256-bit entropy. */
+  readonly wordCount: 12 | 24;
+}
+
 /** Exact key algorithm set resolved by the issuer for this license. */
 export interface RecipientKeyProvisioningRequest {
   readonly licenseId: LicenseId;
   readonly subjectId: SubjectId;
   readonly requiredAlgorithms: readonly AlgorithmId[];
+  /** Optional explicit profile request; omitted means the provider selects its default. */
+  readonly recoveryProfile?: RecipientKeyRecoveryProfileRequest;
 }
 
 /**
@@ -19,11 +47,10 @@ export interface RecipientKeyProvisioningRequest {
  * caller must still treat the returned string as a credential.
  *
  * This handle MUST NOT expose an enumerable mnemonic/seed/private-key property
- * or a generic toJSON() method.
+ * or a generic toJSON() method. Recovery profile fields are public metadata.
  */
-export interface OneTimeRecipientProvisioningMaterial {
+export interface OneTimeRecipientProvisioningMaterial extends RecipientKeyRecoveryProfileDescriptor {
   readonly keyFingerprint: string;
-  readonly recoveryProfileId: string;
   takeMnemonic(): string;
   dispose(): void;
 }
