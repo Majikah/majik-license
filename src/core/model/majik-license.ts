@@ -127,7 +127,6 @@ export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1,
 
   /** A V1 .mjklic file is exactly one deterministic CBOR document item. */
   toBytes(): Uint8Array {
-  /** Serialize the document to deterministic-CBOR bytes. */
     return this.toCBOR();
   }
 

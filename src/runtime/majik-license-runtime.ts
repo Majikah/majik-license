@@ -42,13 +42,13 @@ export class MajikLicenseRuntime {
 
   /** Return whether the current license passes verification. */
   async verify(): Promise<boolean> {
-  /** Run verification using the configured static context and any fresh per-call context. */
+
     return (await this.verifyDetailed()).valid;
   }
 
   /** Throw a structured verification error when the current license does not pass. */
   async verifyOrThrow(): Promise<void> {
-  /** Run verification using the configured static context and any fresh per-call context. */
+
     const result = await this.verifyDetailed();
     if (!result.valid) throw new MajikLicenseVerificationError(result);
   }
@@ -56,7 +56,7 @@ export class MajikLicenseRuntime {
   /** Return true only when the license is verified, finalized, usable, and grants the requested entitlement. */
   async hasEntitlement(requirement: EntitlementRequirement): Promise<boolean> {
     this.assertRequirement(requirement);
-  /** Run verification using the configured static context and any fresh per-call context. */
+
     const result = await this.verifyDetailed();
     if (!result.valid || !result.finalized || !result.usable) return false;
     return this.hasEntitlementAfterVerification(requirement);
@@ -65,7 +65,7 @@ export class MajikLicenseRuntime {
   /** Require a usable license and the requested entitlement, throwing when either check fails. */
   async assertEntitlement(requirement: EntitlementRequirement): Promise<void> {
     this.assertRequirement(requirement);
-  /** Run verification using the configured static context and any fresh per-call context. */
+
     const result = await this.verifyDetailed();
     if (!result.valid || !result.finalized) throw new MajikLicenseVerificationError(result);
     if (!result.usable) {

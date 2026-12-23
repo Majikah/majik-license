@@ -54,6 +54,7 @@ function toLicenseDigestAlgorithm(algorithm: string): string {
  * the dependency's V2 parser; those bytes are never emitted as MJKLIC output.
  */
 export class MajikSignatureV2CborWireCodec {
+  /** Create the Majik Signature V2 wire mapper. */
   constructor() {
     Object.freeze(this);
   }
@@ -82,6 +83,7 @@ export class MajikSignatureV2CborWireCodec {
     }
   }
 
+  /** Convert one normalized V2 signature record into the supported MJKLIC CBOR wire shape. */
   signatureRecordToWire(input: JsonObject): CborValue {
     try {
       const signature = MajikSignatureRecordV2.fromJSON(input);
@@ -91,6 +93,7 @@ export class MajikSignatureV2CborWireCodec {
     }
   }
 
+  /** Normalize one decoded V2 signature record into its JSON-oriented representation. */
   signatureRecordFromWire(input: unknown): JsonObject {
     try {
       const bytes = encodeMajikSignatureCBOR(input);
@@ -114,6 +117,7 @@ export class MajikSignatureV2CborWireCodec {
     }
   }
 
+  /** Convert a decoded MajikHash wire value into a normalized license digest. */
   licenseDigestFromWire(input: unknown): LicenseDigest {
     try {
       const hash = MajikHash.fromCBOR(input).toJSON();
