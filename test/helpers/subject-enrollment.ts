@@ -29,17 +29,26 @@ export function createSubjectEnrollmentTestStateProvider(): SubjectEnrollmentSta
     issueChallenge: async (request) => {
       nextId += 1;
       const issuedAt = request.now;
-      const challenge: SubjectEnrollmentChallengeV1 = Object.freeze({
-        challengeId: "test-subject-enrollment-" + String(nextId),
-        nonce: new Uint8Array(32).fill(nextId & 0xff),
+      const challengeId = "test-subject-enrollment-" + String(nextId);
+      const nonce = new Uint8Array(32).fill(nextId & 0xff);
+      const issuedChallenge: SubjectEnrollmentChallengeV1 = Object.freeze({
+        challengeId,
+        nonce: Uint8Array.from(nonce),
         issuedAt,
         expiresAt: new Date(Date.parse(issuedAt) + 60_000).toISOString(),
       });
-      challenges.set(challenge.challengeId, {
-        request,
-        challenge,
+      const storedChallenge: SubjectEnrollmentChallengeV1 = Object.freeze({
+        ...issuedChallenge,
+        nonce: Uint8Array.from(issuedChallenge.nonce),
       });
-      return challenge;
+      challenges.set(challengeId, {
+        request,
+        challenge: storedChallenge,
+      });
+      return Object.freeze({
+        ...issuedChallenge,
+        nonce: Uint8Array.from(issuedChallenge.nonce),
+      });
     },
     consumeChallenge: async (
       request: SubjectEnrollmentChallengeConsumptionRequest,
