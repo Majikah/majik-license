@@ -268,10 +268,15 @@ function validateIssuer(value: unknown): IssuerDescriptor {
 
 function validateAcceptancePolicy(value: unknown, subjectCount: number): RecipientAcceptancePolicy {
   const policy = assertPlainRecord(value, "acceptancePolicy");
-  if (policy.mode === "none" || policy.mode === "all") {
+  if (policy.mode === "none") {
     assertExactKeys(policy, ["mode"], "acceptancePolicy");
     assertNoUndefinedFields(policy, "acceptancePolicy");
-    return Object.freeze({ mode: policy.mode });
+    return Object.freeze({ mode: "none" });
+  }
+  if (policy.mode === "all") {
+    assertExactKeys(policy, ["mode"], "acceptancePolicy");
+    assertNoUndefinedFields(policy, "acceptancePolicy");
+    return Object.freeze({ mode: "all" });
   }
   if (policy.mode === "threshold") {
     assertExactKeys(policy, ["mode", "threshold"], "acceptancePolicy");
@@ -292,10 +297,15 @@ function validateAcceptancePolicy(value: unknown, subjectCount: number): Recipie
 
 function validateActivationPolicy(value: unknown): LicenseActivationPolicyV1 {
   const policy = assertPlainRecord(value, "activationPolicy");
-  if (policy.mode === "none" || policy.mode === "required") {
+  if (policy.mode === "none") {
     assertExactKeys(policy, ["mode"], "activationPolicy");
     assertNoUndefinedFields(policy, "activationPolicy");
-    return Object.freeze({ mode: policy.mode });
+    return Object.freeze({ mode: "none" });
+  }
+  if (policy.mode === "required") {
+    assertExactKeys(policy, ["mode"], "activationPolicy");
+    assertNoUndefinedFields(policy, "activationPolicy");
+    return Object.freeze({ mode: "required" });
   }
   throw new MajikLicenseInputError("Unsupported license activation policy");
 }
@@ -303,10 +313,15 @@ function validateActivationPolicy(value: unknown): LicenseActivationPolicyV1 {
 function validateProofPolicy(value: unknown): SubjectProofPolicy | undefined {
   if (value === undefined) return undefined;
   const policy = assertPlainRecord(value, "subjectProofPolicy");
-  if (policy.mode === "none" || policy.mode === "enrollment") {
+  if (policy.mode === "none") {
     assertExactKeys(policy, ["mode"], "subjectProofPolicy");
     assertNoUndefinedFields(policy, "subjectProofPolicy");
-    return Object.freeze({ mode: policy.mode });
+    return Object.freeze({ mode: "none" });
+  }
+  if (policy.mode === "enrollment") {
+    assertExactKeys(policy, ["mode"], "subjectProofPolicy");
+    assertNoUndefinedFields(policy, "subjectProofPolicy");
+    return Object.freeze({ mode: "enrollment" });
   }
   if (policy.mode === "session") {
     assertExactKeys(policy, ["mode", "maxAgeSeconds"], "subjectProofPolicy");
@@ -361,8 +376,15 @@ function validateRelationships(value: unknown, licenseId: string): readonly Lice
     const reason = relationship.reason === undefined
       ? undefined
       : stringValue(relationship.reason, `${field}.reason`, 1_024);
+    if (relationship.kind === "supersedes") {
+      return Object.freeze({
+        kind: "supersedes",
+        licenseId: relatedLicenseId,
+        ...(reason !== undefined ? { reason } : {}),
+      });
+    }
     return Object.freeze({
-      kind: relationship.kind,
+      kind: "revokes",
       licenseId: relatedLicenseId,
       ...(reason !== undefined ? { reason } : {}),
     });
@@ -400,11 +422,19 @@ function validateConstraints(
         ...(subjectId !== undefined ? { subjectId } : {}),
       });
     }
-    if (constraint.type === "minimum-version" || constraint.type === "maximum-version") {
+    if (constraint.type === "minimum-version") {
       assertExactKeys(constraint, ["type", "version"], field);
       assertNoUndefinedFields(constraint, field);
       return Object.freeze({
-        type: constraint.type,
+        type: "minimum-version",
+        version: stringValue(constraint.version, "constraint.version", 128),
+      });
+    }
+    if (constraint.type === "maximum-version") {
+      assertExactKeys(constraint, ["type", "version"], field);
+      assertNoUndefinedFields(constraint, field);
+      return Object.freeze({
+        type: "maximum-version",
         version: stringValue(constraint.version, "constraint.version", 128),
       });
     }
