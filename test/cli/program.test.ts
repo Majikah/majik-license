@@ -129,6 +129,23 @@ describe("MajikLicense Commander program", () => {
     }
   });
 
+  it("rejects missing input files and malformed license containers", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "majik-license-cli-invalid-files-"));
+    try {
+      const missingPath = join(directory, "missing.mjklic");
+      const malformedPath = join(directory, "malformed.mjklic");
+      await writeFile(malformedPath, new Uint8Array([0xff]));
+
+      const handlers = createDefaultCliHandlers();
+      await expect(handlers.inspect({ inputPath: missingPath }))
+        .rejects.toMatchObject({ code: "ENOENT" });
+      await expect(handlers.inspect({ inputPath: malformedPath }))
+        .rejects.toThrow();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("distinguishes unconfigured lifecycle providers from unconfigured verifier providers", async () => {
     const handlers = createDefaultCliHandlers();
     const results = await Promise.all([

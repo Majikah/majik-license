@@ -57,6 +57,30 @@ export const handlers = {
     }
   });
 
+  it("rejects provider exports whose command properties are not functions", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "majik-license-cli-provider-shape-"));
+    try {
+      const providerPath = join(directory, "provider.mjs");
+      await writeFile(providerPath, `
+export const handlers = {
+  validateDraft: () => ({}),
+  issue: {},
+  accept: () => ({}),
+  collect: () => ({}),
+  finalize: () => ({}),
+  inspect: () => ({}),
+  verify: () => ({}),
+  entitlements: () => ({})
+};
+`, "utf8");
+
+      await expect(loadCliHandlers(providerPath))
+        .rejects.toThrow(/did not return all required command handlers/i);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("uses safe defaults when no provider module is configured", async () => {
     const handlers = await loadCliHandlers("");
     await expect(handlers.accept({

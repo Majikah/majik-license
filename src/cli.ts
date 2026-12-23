@@ -24,9 +24,21 @@ export type {
 } from "./cli-core/lifecycle.js";
 export type * from "./cli-core/types.js";
 
+function hasFunctionProperty(value: unknown, property: string): boolean {
+  if (
+    value === null ||
+    (typeof value !== "object" && typeof value !== "function")
+  ) {
+    return false;
+  }
+  try {
+    return typeof Reflect.get(value, property) === "function";
+  } catch {
+    return false;
+  }
+}
+
 function isCliHandlers(value: unknown): value is MajikLicenseCliHandlers {
-  if (!value || typeof value !== "object") return false;
-  const handlers = value as Record<string, unknown>;
   return [
     "validateDraft",
     "issue",
@@ -36,7 +48,7 @@ function isCliHandlers(value: unknown): value is MajikLicenseCliHandlers {
     "inspect",
     "verify",
     "entitlements",
-  ].every((name) => typeof handlers[name] === "function");
+  ].every((name) => hasFunctionProperty(value, name));
 }
 
 /**
@@ -51,7 +63,7 @@ export async function loadCliHandlers(
   let loaded: unknown;
   try {
     const moduleUrl = pathToFileURL(resolve(providerModulePath)).href;
-    loaded = await import(moduleUrl) as unknown;
+    loaded = await import(moduleUrl);
   } catch (error) {
     throw new MajikLicenseConfigurationError(
       "Unable to load the configured MJKLIC CLI provider module",
@@ -65,19 +77,20 @@ export async function loadCliHandlers(
     );
   }
 
-  const moduleRecord = loaded as Record<string, unknown>;
-  const defaultExport = moduleRecord.default;
-  const defaultRecord = defaultExport && typeof defaultExport === "object"
-    ? defaultExport as Record<string, unknown>
+  const defaultExport = Reflect.get(loaded, "default");
+  const defaultRecord = defaultExport !== null && typeof defaultExport === "object"
+    ? defaultExport
     : undefined;
-  const createHandlers = moduleRecord.createMajikLicenseCliHandlers ??
-    defaultRecord?.createMajikLicenseCliHandlers;
+  const createHandlers = Reflect.get(loaded, "createMajikLicenseCliHandlers") ??
+    (defaultRecord ? Reflect.get(defaultRecord, "createMajikLicenseCliHandlers") : undefined);
 
   let handlers: unknown;
   if (typeof createHandlers === "function") {
-    handlers = await (createHandlers as () => unknown | Promise<unknown>)();
+    handlers = await Reflect.apply(createHandlers, undefined, []);
   } else {
-    handlers = moduleRecord.handlers ?? defaultRecord?.handlers ?? defaultExport;
+    handlers = Reflect.get(loaded, "handlers") ??
+      (defaultRecord ? Reflect.get(defaultRecord, "handlers") : undefined) ??
+      defaultExport;
   }
 
   if (!isCliHandlers(handlers)) {

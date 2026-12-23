@@ -9,13 +9,13 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issues/23). This audit spans the complete SDK source tree and public contracts rather than being folded into a single feature phase.
 
 - [x] Enumerate the 103 current TypeScript source files under `src/` and record the initial lexical baseline in [docs/TYPE_SAFETY_AUDIT.md](docs/TYPE_SAFETY_AUDIT.md). This first pass is not AST-backed and does not close the audit.
-- [ ] Complete the AST/compiler-backed inventory of explicit/inferred `any`, unnecessary `unknown`, broad index signatures, unsafe assertions, and weakly typed inputs across `src/`.
+- [ ] Complete and review the AST/compiler-backed inventory of explicit/inferred `any`, `unknown`, broad index signatures, assertions, and non-null assertions. A reproducible runner is now available as `npm run audit:types`; generate the report with `npm run audit:types -- --write`.
 - [x] Batch 1 — validated domain construction: rewrite payload/document/activation-receipt validation to build immutable typed domain values and add focused regression tests. Merged in PR #31 after maintainer validation.
 - [x] Batch 2 — serialization and protocol wire mappings: checked V1 CBOR payload/document conversion and strict JSON traversal. Merged in PR #32.
 - [x] Batch 3 — cryptographic adapter boundaries: checked SDK JSON/CBOR conversion, explicit V2 envelope/version validation, and typed signer algorithm mapping. Merged in PR #33.
-- [ ] Batch 4 — issuer, recipient, activation, and verifier lifecycle service contracts (in progress: checked algorithm-to-KeyId conversion, SDK envelope/CBOR narrowing, and explicit trust/subject/index guards; maintainer validation pending).
-- [ ] Batch 5 — CLI/provider and public API contracts.
-- [ ] Batch 6 — final compiler/AST-backed audit, residual exception review, and maintainer-run validation record.
+- [x] Batch 4 — issuer, recipient, activation, and verifier lifecycle service contracts. Merged in PR #34.
+- [ ] Batch 5 — CLI/provider and public API contracts, detached receipt input validation, and Issue #20 CLI coverage gaps (current PR).
+- [ ] Batch 6 — run/review the compiler-backed inventory, remediate remaining repository-owned findings, document justified exceptions, and record maintainer-run validation.
 - Strengthen exported API inputs, options, provider/adapter contracts, callbacks, and return types with named interfaces, generics, and discriminated unions.
 - Keep runtime validation at untrusted JSON, CBOR, CLI, filesystem, and provider boundaries. Use `unknown` only where appropriate for data that must be narrowed before entering domain logic.
 - Remove avoidable `any`, double assertions, and unchecked casts; isolate and document unavoidable third-party boundary assertions.

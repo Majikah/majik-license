@@ -18,11 +18,18 @@ import type { MajikLicenseVerifier } from "../src/verifier/majik-license-verifie
 import type { RecipientAcceptancePolicy, SubjectProofPolicy } from "../src/core/types/acceptance.js";
 import type { ActivationReceiptV1, ActivationStatus, LicenseActivationPolicyV1 } from "../src/core/types/activation.js";
 import type { ActivationReceiptVerificationContext, ActivationReceiptVerifier } from "../src/activation/types.js";
+import { parseActivationReceiptV1 } from "../src/activation/activation-receipt-verifier-v1.js";
 import type { GeneratedRecipientKeyIssueResult, RecipientKeyProvisioningProvider } from "../src/provisioning/types.js";
 import type { SubjectKeyBinding } from "../src/core/types/key.js";
 import type { VerificationResult } from "../src/core/types/result.js";
 import type { ProtectedCallback } from "../src/runtime/types.js";
 import type { DraftValidationSummary } from "../src/cli-core/types.js";
+import type {
+  CliResult,
+  MajikLicenseCliHandlers,
+  MajikLicenseCliMainOptions,
+  MajikLicenseCliProviderModule,
+} from "../src/cli.js";
 
 describe("public API type contracts", () => {
   it("exports the concrete Phase 2 codecs from the package root", () => {
@@ -98,6 +105,45 @@ describe("public API type contracts", () => {
       }>>();
     expectTypeOf<VerificationResult["activationStatus"]>().toEqualTypeOf<ActivationStatus>();
     expectTypeOf<VerificationResult["usable"]>().toEqualTypeOf<boolean>();
+  });
+
+  it("exposes a parser that narrows untrusted activation receipt input", () => {
+    expectTypeOf<typeof parseActivationReceiptV1>()
+      .parameter(0).toEqualTypeOf<unknown>();
+    expectTypeOf<ReturnType<typeof parseActivationReceiptV1>>()
+      .toEqualTypeOf<ActivationReceiptV1>();
+  });
+
+  it("publishes deliberate CLI handler, provider-module, and result contracts", () => {
+    expectTypeOf<MajikLicenseCliHandlers["validateDraft"]>()
+      .parameter(0).toEqualTypeOf<{ readonly inputPath: string }>();
+    expectTypeOf<ReturnType<MajikLicenseCliHandlers["issue"]>>()
+      .toEqualTypeOf<Promise<CliResult>>();
+    expectTypeOf<MajikLicenseCliProviderModule["handlers"]>()
+      .toEqualTypeOf<MajikLicenseCliHandlers | undefined>();
+    expectTypeOf<MajikLicenseCliMainOptions["providerModulePath"]>()
+      .toEqualTypeOf<string | undefined>();
+
+    const successful: CliResult<string> = {
+      ok: true,
+      command: "custom",
+      data: "typed",
+    };
+    const failed: CliResult<string> = {
+      ok: false,
+      command: "custom",
+      code: "CUSTOM_FAILURE",
+      message: "The operation failed",
+    };
+    expect(successful.ok).toBe(true);
+    expect(failed.ok).toBe(false);
+
+    // @ts-expect-error Success data must retain its generic result type.
+    const invalidSuccess: CliResult<string> = { ok: true, command: "custom", data: 42 };
+    // @ts-expect-error Failure results do not carry success data.
+    const invalidFailure: CliResult<string> = { ok: false, command: "custom", code: "X", data: "unexpected" };
+    expect(invalidSuccess).toBeDefined();
+    expect(invalidFailure).toBeDefined();
   });
 
   it("keeps callback wrappers asynchronous and type preserving", () => {

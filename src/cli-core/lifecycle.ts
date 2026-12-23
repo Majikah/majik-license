@@ -11,6 +11,7 @@ import type { MajikLicense } from "../core/model/majik-license.js";
 import type { MajikLicenseIssuer } from "../issuer/majik-license-issuer.js";
 import type { MajikLicenseRecipient } from "../recipient/majik-license-recipient.js";
 import { StrictJsonCodecV1 } from "../serialization/json/strict-json-codec.js";
+import { parseActivationReceiptV1 } from "../activation/activation-receipt-verifier-v1.js";
 import {
   readBinaryFile,
   readUtf8File,
@@ -71,6 +72,21 @@ export interface LifecycleCliDependencies {
 }
 
 const strictJson = new StrictJsonCodecV1();
+function readProperty(value: unknown, property: string): unknown {
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) {
+    return undefined;
+  }
+  try {
+    return Reflect.get(value, property);
+  } catch {
+    return undefined;
+  }
+}
+
+function hasFunctionProperty(value: unknown, property: string): boolean {
+  return typeof readProperty(value, property) === "function";
+}
+
 
 async function readDraft(path: string) {
   const text = await readUtf8File(path);
@@ -94,7 +110,7 @@ async function readActivationReceipt(path: string): Promise<ActivationReceiptV1>
     rejectDuplicateObjectKeys: true,
     rejectPrototypeSensitiveKeys: true,
   });
-  return input as ActivationReceiptV1;
+  return parseActivationReceiptV1(input);
 }
 
 function verificationOptions(
@@ -118,8 +134,11 @@ function verifierNotConfigured(command: string): CliResult {
 }
 
 function assertVerifier(value: unknown): asserts value is MajikLicenseVerifier {
-  if (!value || typeof value !== "object" ||
-      typeof (value as MajikLicenseVerifier).verifyDetailed !== "function") {
+  if (
+    !hasFunctionProperty(value, "verifyDetailed") ||
+    !hasFunctionProperty(value, "verify") ||
+    !hasFunctionProperty(value, "verifyOrThrow")
+  ) {
     throw new MajikLicenseConfigurationError(
       "CLI verifier resolver must return a configured MajikLicenseVerifier facade",
     );
@@ -256,10 +275,12 @@ async function writeLicense(
 }
 
 function assertIssuerContext(value: unknown): asserts value is MajikLicenseIssuer {
-  if (!value || typeof value !== "object" ||
-      typeof (value as MajikLicenseIssuer).issue !== "function" ||
-      typeof (value as MajikLicenseIssuer).collectAcceptance !== "function" ||
-      typeof (value as MajikLicenseIssuer).finalize !== "function") {
+  if (
+    !hasFunctionProperty(value, "issue") ||
+    !hasFunctionProperty(value, "issueWithGeneratedRecipientKey") ||
+    !hasFunctionProperty(value, "collectAcceptance") ||
+    !hasFunctionProperty(value, "finalize")
+  ) {
     throw new MajikLicenseConfigurationError(
       "CLI issuer resolver must return a configured MajikLicenseIssuer facade",
     );
@@ -267,15 +288,13 @@ function assertIssuerContext(value: unknown): asserts value is MajikLicenseIssue
 }
 
 function assertRecipientContext(value: unknown): asserts value is CliRecipientContext {
-  if (!value || typeof value !== "object") {
-    throw new MajikLicenseConfigurationError(
-      "CLI recipient resolver must return a recipient facade and local key provider",
-    );
-  }
-  const context = value as Partial<CliRecipientContext>;
-  if (!context.recipient || typeof context.recipient.accept !== "function" ||
-      !context.keyProvider ||
-      typeof context.keyProvider.getSubjectKeyBindings !== "function") {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    !hasFunctionProperty(readProperty(value, "recipient"), "accept") ||
+    !hasFunctionProperty(readProperty(value, "keyProvider"), "getSubjectKeyBindings") ||
+    !hasFunctionProperty(readProperty(value, "keyProvider"), "sign")
+  ) {
     throw new MajikLicenseConfigurationError(
       "CLI recipient resolver must return a recipient facade and local key provider",
     );

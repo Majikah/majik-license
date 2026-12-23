@@ -7,7 +7,10 @@ import {
 import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
 import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-provider-adapter.js";
 import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
-import { MajikLicenseActivationReceiptVerifierV1 } from "../../src/activation/activation-receipt-verifier-v1.js";
+import {
+  MajikLicenseActivationReceiptVerifierV1,
+  parseActivationReceiptV1,
+} from "../../src/activation/activation-receipt-verifier-v1.js";
 import { activationReceiptStatementToCborWire, encodeActivationReceiptStatementV1 } from "../../src/protocol/v1/activation-receipt.js";
 import { MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN } from "../../src/protocol/v1/canonical.js";
 import type { ActivationReceiptV1, ActivationReceiptStatementV1 } from "../../src/core/types/activation.js";
@@ -180,6 +183,27 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
   afterAll(() => {
     authorityKey?.lock();
     recipientKey?.lock();
+  });
+
+  it("parses, detaches, and freezes untrusted activation receipt JSON", async () => {
+    const receipt = await createReceipt();
+    const source = {
+      ...receipt,
+      authoritySignature: JSON.parse(JSON.stringify(receipt.authoritySignature)),
+    };
+    const parsed = parseActivationReceiptV1(source);
+
+    expect(parsed).not.toBe(source);
+    expect(parsed.authoritySignature).not.toBe(source.authoritySignature);
+    expect(Object.isFrozen(parsed)).toBe(true);
+    expect(Object.isFrozen(parsed.statement)).toBe(true);
+    expect(Object.isFrozen(parsed.authoritySignature)).toBe(true);
+    expect(parsed.statement).toEqual(receipt.statement);
+
+    expect(() => parseActivationReceiptV1({
+      ...source,
+      unexpected: true,
+    })).toThrow(/unsupported field/i);
   });
 
   it("maps only schema-defined recipient public-key fields to CBOR byte strings", async () => {

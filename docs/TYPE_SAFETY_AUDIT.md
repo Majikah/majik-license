@@ -1,6 +1,6 @@
 # MajikLicense TypeScript Type-Safety Audit — Baseline
 
-**Status:** Baseline inventory complete. Batches 1–3 were merged in PRs #31–#33. Batch 4 (issuer, recipient, activation, and verifier lifecycle service contracts) is in progress on `refactor/type-safety-lifecycle-services`; maintainer-run validation is pending.  
+**Status:** Batches 1–4 are merged in PRs #31–#34. Batch 5 (CLI/provider and public contracts, including lifecycle test-coverage close-out for Issue #20) is in progress on `refactor/type-safety-cli-and-lifecycle-coverage`. A compiler-backed inventory runner is included; its generated report and final remediation review remain pending maintainer execution.  
 **Tracking:** [Issue #23](https://github.com/Majikah/majik-license/issues/23).  
 **Baseline:** `main` at `9eab77b898a65331996f0476fbfebed63929ba5a132183c5c54e1dd8e3c97388` (after Phase 6 PR #29 was merged).
 
@@ -119,7 +119,7 @@ The external SDK remains the owner of its V2 cryptographic object schemas. The l
 
 ### Batch 4 — Lifecycle service contracts
 
-**Implementation in progress:** proposed on `refactor/type-safety-lifecycle-services`.
+**Implementation:** merged in PR #34.
 
 - `src/adapters/majik-signature/key-ids.ts`: add one checked conversion from public algorithm identifier strings to the `KeyId` union returned by the Majik Signature registry. Empty, unsupported, and duplicate identifiers fail rather than being asserted into the key type.
 - `src/issuer/majik-license-issuer-v1-service.ts`: use checked algorithm identifiers for MajikKey operations and expected-signer construction; replace SDK envelope `toJSON()` double assertions with detached, validated V2 envelope snapshots; convert acceptance statements through the shared CBOR value mapper; remove unchecked stable-record and array/index assertions.
@@ -129,7 +129,24 @@ The external SDK remains the owner of its V2 cryptographic object schemas. The l
 
 The changes are service-boundary typing and explicit invariant checks only. The existing issuer trust, exact signer allowlist, algorithm-set, acceptance-counting, timestamp/expiry, signature verification, seal, finalization, and activation decision rules are intended to remain unchanged. No public service-port signature or protocol semantics are intentionally changed.
 
-**Validation status:** The assistant has not run TypeScript, Vitest, or build. Maintainer-run validation remains pending.
+**Validation status:** PR #34 was merged by the maintainer. No individual command output was reported in this audit; this document does not infer a successful test/typecheck/build run from the merge alone.
+
+
+### Batch 5 — CLI/provider and lifecycle test contracts
+
+**Implementation in progress:** proposed on `refactor/type-safety-cli-and-lifecycle-coverage`.
+
+- `src/activation/activation-receipt-verifier-v1.ts`: expose `parseActivationReceiptV1(unknown)` as the structural validation boundary; enforce exact receipt keys/version, construct the typed statement, and clone/freeze the authority signature JSON before a typed receipt reaches verification.
+- `src/cli-core/lifecycle.ts`: route detached activation-receipt files through the validated parser instead of asserting decoded JSON to `ActivationReceiptV1`; narrow verifier, issuer, and recipient resolver outputs through guarded callable-property checks.
+- `src/cli.ts`: remove broad module-record and provider-factory assertions; inspect dynamically imported module exports as unknown values, verify every required command handler, and invoke an explicitly checked factory.
+- `test/cli/provider.test.ts`, `test/cli/lifecycle.test.ts`, and `test/cli/verification.test.ts`: cover non-function provider exports, incomplete resolver facades, and malformed activation receipt JSON rejected before verifier invocation.
+- `test/type-contracts.test.ts`: assert the exported CLI handler, provider-module, main-option, and generic `CliResult` contracts, including invalid result combinations.
+- `scripts/type-safety-audit.mjs` and the `audit:types` package command: add a TypeScript compiler-API inventory for explicit/inferred `any`, explicit `unknown`, broad records/index signatures, type assertions, double assertions, and non-null assertions. Run with `npm run audit:types`; add `-- --write` to generate `docs/TYPE_SAFETY_AUDIT_AST.md`.
+- `test/SCENARIO_MATRIX.md` and `CHECKLIST.md`: map the Issue #20 lifecycle coverage areas, including concurrent in-memory activation reservation/consumption contract coverage, and add the additional CLI/provider boundary cases.
+
+The CLI handler signatures and runtime lifecycle policy are intended to remain unchanged. The receipt parser adds explicit structural validation before verification; it does not establish authority trust, verify cryptographic signatures, or consume activation state. The scenario matrix maps existing repository-owned test coverage and does not claim production host adapters, independent interoperability, sustained fuzzing, or external security review.
+
+**Validation status:** The assistant has not run TypeScript, Vitest, the AST audit, or the build. Maintainer-run validation remains required. The compiler-backed runner is included but its output has not yet been generated or reviewed.
 
 ## 4. Priority map for remediation PRs
 
@@ -137,8 +154,8 @@ The changes are service-boundary typing and explicit invariant checks only. The 
 2. **Serialization and protocol wire types:** replace avoidable casts in JSON/CBOR codecs and V1 wire mappers with typed recursive conversion helpers. Runtime rejection of malformed or unsupported values must remain unchanged.
 3. **Cryptographic adapter boundaries:** define narrow, explicit local representations for Majik Signature V2 `toJSON()`, signatures, signer descriptors, and envelope wire data. Any third-party assertion that remains must be localized and documented.
 4. **Issuer, recipient, activation, and verifier services:** consume the stronger types from the previous batches and remove repeated casts/non-null assertions where the invariant can be represented directly.
-5. **CLI/provider and public contracts:** tighten dynamic handler loading, provider input/output types, public facade generics, and CLI results. Extend compile-time type-contract tests for supported and rejected API combinations.
-6. **Audit closure:** rerun the full source inventory, document justified residual `unknown`/assertions, and record maintainer-run typecheck, test, and build results.
+5. **CLI/provider and lifecycle test contracts:** validate detached receipt input, narrow dynamic providers, check public CLI contracts, and align the CLI tests with the Issue #20 matrix.
+6. **Audit closure:** run/review the compiler-backed inventory, remediate remaining repository-owned findings, document justified residual `unknown`/assertions, and record maintainer-run typecheck, tests, and build.
 
 ## 5. Non-goals and security constraints
 

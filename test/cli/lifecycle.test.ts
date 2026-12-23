@@ -11,6 +11,7 @@ import type { MajikLicense } from "../../src/core/model/majik-license.js";
 import type { MajikLicenseIssuer } from "../../src/issuer/majik-license-issuer.js";
 import type { MajikLicenseRecipient } from "../../src/recipient/majik-license-recipient.js";
 import type { MajikKeyProvider } from "../../src/adapters/majik-key/types.js";
+import type { CliRecipientContext } from "../../src/cli-core/lifecycle.js";
 
 describe("Phase 3 lifecycle CLI handlers", () => {
   afterEach(() => {
@@ -29,11 +30,15 @@ describe("Phase 3 lifecycle CLI handlers", () => {
 
       const issuer = {
         issue: vi.fn(async () => pending),
+        issueWithGeneratedRecipientKey: vi.fn(async () => {
+          throw new Error("Generated-key issuance is not exercised by this test");
+        }),
         collectAcceptance: vi.fn(async () => pending),
         finalize: vi.fn(async () => finalized),
       } as unknown as MajikLicenseIssuer;
       const keyProvider = {
         getSubjectKeyBindings: vi.fn(async () => []),
+        sign: vi.fn(async () => []),
       } as unknown as MajikKeyProvider;
       const recipient = {
         accept: vi.fn(async (license: MajikLicense) => license),
@@ -133,6 +138,59 @@ describe("Phase 3 lifecycle CLI handlers", () => {
     }
   });
 
+  it("rejects incomplete issuer and recipient resolver facades", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "majik-license-cli-invalid-provider-"));
+    try {
+      const factory = new MajikLicenseFactory({
+        cbor: new CborXDeterministicCodec(),
+        json: new StrictJsonCodecV1(),
+      });
+      const pending = factory.fromJSON(createPendingDocument("all"));
+      const draftPath = join(directory, "draft.json");
+      const pendingPath = join(directory, "pending.mjklic");
+      await writeFile(draftPath, JSON.stringify(createPendingDocument("all").payload), "utf8");
+      await writeFile(pendingPath, pending.toBytes());
+
+      const incompleteIssuer = {
+        issue: vi.fn(async () => pending),
+      } as unknown as MajikLicenseIssuer;
+      const issuerHandlers = createLifecycleCliHandlers({
+        factory,
+        resolveIssuer: vi.fn(async () => incompleteIssuer),
+        resolveRecipient: vi.fn(async () => {
+          throw new Error("Recipient resolver should not be used");
+        }),
+      });
+      await expect(issuerHandlers.issue({
+        draftPath,
+        issuerKeyPath: "./issuer-key",
+        outputPath: join(directory, "issued.mjklic"),
+      })).rejects.toThrow(/configured MajikLicenseIssuer facade/i);
+
+      const incompleteRecipient = {
+        recipient: {},
+        keyProvider: {},
+      } as unknown as CliRecipientContext;
+      const recipientHandlers = createLifecycleCliHandlers({
+        factory,
+        resolveIssuer: vi.fn(async () => {
+          throw new Error("Issuer resolver should not be used");
+        }),
+        resolveRecipient: vi.fn(async () => incompleteRecipient),
+      });
+      await expect(recipientHandlers.accept({
+        pendingPath,
+        subjectId: "subject-001",
+        audience: "com.publisher.desktop",
+        keyPath: "./recipient-key",
+        trustStorePath: "./trust.json",
+        outputPath: join(directory, "accepted.mjklic"),
+      })).rejects.toThrow(/recipient facade and local key provider/i);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("does not overwrite an existing license output", async () => {
     const directory = await mkdtemp(join(tmpdir(), "majik-license-cli-output-"));
     try {
@@ -146,6 +204,7 @@ describe("Phase 3 lifecycle CLI handlers", () => {
       } as unknown as MajikLicenseRecipient;
       const keyProvider = {
         getSubjectKeyBindings: vi.fn(async () => []),
+        sign: vi.fn(async () => []),
       } as unknown as MajikKeyProvider;
       const handlers = createLifecycleCliHandlers({
         factory,
