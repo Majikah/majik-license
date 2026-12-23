@@ -7,6 +7,47 @@ import type { CborValue } from "../../core/cbor/types.js";
 import type { LicensePayloadV1 } from "../../core/types/payload.js";
 
 /**
+ * Convert a validated JSON-shaped value into the CBOR model without asserting
+ * that a domain interface has a CBOR index signature. This also detaches all
+ * mutable byte strings and rejects values outside the protocol data model.
+ */
+export function toV1CborValue(input: unknown, field = "value"): CborValue {
+  if (input === null || typeof input === "string" || typeof input === "boolean") return input;
+  if (typeof input === "number") {
+    if (!Number.isSafeInteger(input)) {
+      throw new MajikLicenseInputError(`${field} must be a safe integer`);
+    }
+    return Object.is(input, -0) ? 0 : input;
+  }
+  if (input instanceof Uint8Array) return Uint8Array.from(input);
+  if (Array.isArray(input)) {
+    return input.map((item, index) => toV1CborValue(item, `${field}[${index}]`));
+  }
+  if (typeof input !== "object" || input === null) {
+    throw new MajikLicenseInputError(`${field} contains a value unsupported by the MJKLIC CBOR model`);
+  }
+  const prototype = Object.getPrototypeOf(input);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new MajikLicenseInputError(`${field} must be a plain object`);
+  }
+  const result: Record<string, CborValue> = Object.create(null) as Record<string, CborValue>;
+  for (const key of Reflect.ownKeys(input)) {
+    if (typeof key !== "string") {
+      throw new MajikLicenseInputError(`${field} must not contain symbol keys`);
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(input, key);
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor) || descriptor.get || descriptor.set) {
+      throw new MajikLicenseInputError(`${field} must contain enumerable data properties only`);
+    }
+    if (key === "__proto__" || key === "prototype" || key === "constructor") {
+      throw new MajikLicenseInputError(`${field} contains a prototype-sensitive key`);
+    }
+    result[key] = toV1CborValue(descriptor.value, `${field}.${key}`);
+  }
+  return result;
+}
+
+/**
  * Convert canonical unpadded Base64url public-key bytes to a CBOR byte string.
  * This function is called only for SubjectKeyBinding.keys[].publicKey; it does
  * not recursively convert arbitrary metadata strings.
@@ -33,7 +74,7 @@ function base64UrlToBytes(value: unknown, field: string): Uint8Array {
 function bytesToBase64Url(value: Uint8Array): string {
   let binary = "";
   for (const byte of value) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
 }
 
 function base64UrlFromBytes(value: unknown, field: string): string {
@@ -62,14 +103,11 @@ export function v1PayloadToCborWire(payload: LicensePayloadV1): CborValue {
         }
       : {}),
   }));
-  return {
-    ...payload,
-    subjects,
-  } as unknown as CborValue;
+  return toV1CborValue({ ...payload, subjects }, "payload");
 }
 
-/** Restore only schema-defined public-key byte strings to normalized Base64url. */
-export function v1PayloadFromCborWire(input: unknown): LicensePayloadV1 {
+/** Restore schema-defined public-key byte strings; validation owns domain construction. */
+export function v1PayloadFromCborWire(input: unknown): unknown {
   const payload = assertPlainRecord(input, "payload");
   if (!Array.isArray(payload.subjects)) {
     throw new MajikLicenseParseError("CBOR payload.subjects must be an array");
@@ -99,5 +137,5 @@ export function v1PayloadFromCborWire(input: unknown): LicensePayloadV1 {
     });
     return { ...subject, keyBindings };
   });
-  return { ...payload, subjects } as unknown as LicensePayloadV1;
+  return { ...payload, subjects };
 }
