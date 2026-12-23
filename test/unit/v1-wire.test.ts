@@ -10,6 +10,7 @@ import { MajikSignatureV2CborWireCodec } from "../../src/adapters/majik-signatur
 import {
   MajikLicenseV1WireMapper,
   toV1CborValue,
+  v1PayloadFromCborWire,
   v1PayloadToCborWire,
 } from "../../src/protocol/v1/wire.js";
 import { DeterministicCborV1PayloadCanonicalizer } from "../../src/protocol/v1/canonical.js";
@@ -221,6 +222,30 @@ describe("MJKLIC V1 CBOR wire mapping", () => {
 
     expect(validatedRestored).toEqual(document);
     expect(codecRoundTrip).toEqual(document);
+  });
+
+  it("round-trips Base64url characters that require URL-safe substitutions", () => {
+    const pending = createPendingDocument("all");
+    const payload = {
+      ...pending.payload,
+      subjects: [{
+        ...pending.payload.subjects[0]!,
+        keyBindings: [{
+          ...pending.payload.subjects[0]!.keyBindings![0]!,
+          keys: [{
+            ...pending.payload.subjects[0]!.keyBindings![0]!.keys[0]!,
+            publicKey: "-_8",
+          }],
+        }],
+      }],
+    } as LicensePayloadV1;
+
+    const restored = v1PayloadFromCborWire(v1PayloadToCborWire(payload));
+    expect(restored).toMatchObject({
+      subjects: [{
+        keyBindings: [{ keys: [{ publicKey: "-_8" }] }],
+      }],
+    });
   });
 
   it("rejects non-canonical Base64url public-key values", () => {
