@@ -204,14 +204,15 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 
 ## Device, account, and runtime enforcement
 
-**Phase 5 design:** [V1 device proof-of-possession design](docs/superpowers/specs/2026-12-23-device-proof-v1-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-device-proof-v1.md) are proposed for review. The checkboxes below remain open until implementation and maintainer validation.
+**Phase 5 implementation:** [V1 device proof-of-possession design](docs/superpowers/specs/2026-12-23-device-proof-v1-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-device-proof-v1.md) define the SDK boundary implemented in this PR. Source and test coverage is added; maintainer typecheck/test/build validation is still required. Production device registration, replay storage, secure storage, and attestation remain host/platform gates.
 
 
-- [ ] Device binding resolves a complete public key from a trusted registry scoped to the authenticated subject; a fingerprint alone never satisfies proof.
-- [ ] Device challenges bind the exact license, payload, issuer, subject, audience, device ID/fingerprint, algorithm set, purpose, nonce, and timestamps.
-- [ ] Device challenges are nonce-based, limited to five minutes, scoped, and atomically replay-resistant.
-- [ ] Device proof uses a separate purpose domain and registered-device algorithm set; subject-session proof cannot satisfy it.
-- [ ] Combined subject-session and device challenge preparation supports licenses requiring both proof purposes.
+- [x] Device binding resolves a complete public key from a trusted registry scoped to the authenticated subject; a fingerprint alone never satisfies proof.
+- [x] Device challenges bind the exact license, payload, issuer, subject, audience, device ID/signer/key-set digest/fingerprint, algorithm set, purpose, nonce, and timestamps.
+- [x] Device challenges are nonce-based, limited to five minutes, scoped, and consumed after signature verification through the state-provider contract.
+- [x] Device proof uses a separate purpose domain and exact registered-device algorithm set; subject-session proof cannot satisfy it.
+- [x] Combined subject-session and device challenge preparation supports licenses requiring both proof purposes.
+- [x] Runtime verification can obtain fresh contextual/proof evidence on every entitlement and protected-call operation.
 - [ ] Subject enrollment challenges are signed by the claimed user key before the issuer binds the public key to the subject.
 - [x] Subject session challenges are verified against the unique issuer-authenticated subject key binding; activation receipts continue to use the independently configured activation-authority verifier.
 - [x] Session proof signatures require every configured signing algorithm component; partial hybrid proofs fail.
@@ -308,12 +309,12 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Payload-validator tests cover sparse/invalid arrays, inherited and accessor properties, non-enumerable fields, and unexpected object prototypes; local execution remains required.
 - [x] Activation challenge replay, exact-repeat idempotency, changed activation replay, and seat exhaustion are covered with test providers; see `test/unit/activation-receipt-verifier-v1.test.ts` and `test/unit/verifier-activation.integration.test.ts`.
 - [x] A multi-subject finalized license verifies that each subject's activation receipt is isolated to its own subject and cannot activate another subject; see `test/unit/verifier-activation.integration.test.ts`.
-- [ ] Device challenge replay, stale device proofs, and platform device-key verification remain open because production device proof flows are not shipped.
+- [x] SDK device proof tests cover real-key success, wrong signer, partial hybrid proof, malformed nonce, signed fingerprint allowlist, challenge ceiling, exact-proof idempotency, changed-proof replay, and combined subject/device proofs; maintainer execution remains required.
 - [x] Test exact expiry, not-before, future issuance, and malformed verification time in `test/unit/verifier-v1.test.ts`; stale/future revocation evidence is covered in the same verifier suite.
 - [ ] Clock rollback and stale offline leases require a trusted host time/lease policy that is not implemented by the SDK; remain a release/integration gate.
 - [x] Verifier tests cover revoked/unknown/stale/expired/mismatched revocation results, missing providers, provider exceptions, and invalid freshness configuration; local execution remains required.
 - [x] Verify that self-asserted subject device metadata or `deviceKeyFingerprint` alone cannot satisfy a registered-device policy; see `test/unit/verifier-v1.test.ts`.
-- [ ] Production device-key proof, key substitution, and attestation verification remain open because no production device proof verifier is shipped.
+- [ ] Production device registry enrollment, multi-process challenge replay/atomicity, device replacement/re-registration, platform secure storage, and attestation verification remain host/platform release gates.
 - [x] Container tests reject malformed, truncated, concatenated, and ambiguous `.mjklic` CBOR inputs; see `test/unit/cbor-container.test.ts` and `test/unit/phase6-parser-hardening.test.ts`.
 - [x] Add a deterministic seeded parser mutation/property regression corpus plus shared JSON/CBOR value round trips; see `test/unit/phase6-parser-hardening.test.ts`. This is not a substitute for a sustained coverage-guided fuzz campaign.
 - [ ] Run a sustained coverage-guided fuzz campaign against parsers and canonicalization before stable release.
