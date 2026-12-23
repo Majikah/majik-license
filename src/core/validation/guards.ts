@@ -7,7 +7,7 @@ export function isPlainRecord(value: unknown): value is DataRecord {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) return false;
-  for (const key in value as Record<string, unknown>) {
+  for (const key in value) {
     if (!Object.hasOwn(value, key)) return false;
   }
   return true;
@@ -154,7 +154,7 @@ export function cloneAndFreezeJson(
     }
 
     const record = assertPlainRecord(value, field);
-    const result: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
+    const result: Record<string, JsonValue> = Object.create(null);
     for (const key of Reflect.ownKeys(record)) {
       if (typeof key !== "string") throw new MajikLicenseInputError(`${field} must not contain symbol keys`);
       if (key === "__proto__" || key === "prototype" || key === "constructor") {
