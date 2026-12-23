@@ -13,7 +13,7 @@ The SDK implementation is now present on `feat/subject-enrollment-proof-v1`:
 - Added public challenge/proof/statement/state-provider and local signing contracts.
 - Added the dedicated enrollment domain, deterministic-CBOR statement builder/encoder, and `createSubjectEnrollmentProofV1()`.
 - Added issuer challenge preparation and mandatory proof verification for every embedded subject-key binding.
-- Verified the detached signature and complete issuer-selected algorithm set before challenge consumption.
+- Verified the detached signature and complete issuer-selected algorithm set before challenge consumption; re-checks freshness immediately before verification and consumption, and supplies a separate `consumedAt` timestamp to the state provider.
 - Added issuer-generated `enrolledAt` / `enrollmentProofId` provenance and rejected caller-supplied values.
 - Extended generated-recipient-key issuance to sign the same enrollment statement through the generated key handle.
 - Added real-key issuer tests, in-memory replay-state test fixtures, and the subject-enrollment domain conformance vector.
