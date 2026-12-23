@@ -5,10 +5,12 @@ import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
 import { toCborValue } from "../core/cbor/value.js";
 import { assertCanonicalTimestamp, cloneAndFreezeJsonObject } from "../core/validation/guards.js";
 import type { MajikLicense } from "../core/model/majik-license.js";
-import type {
-  DeviceProofChallengeV1,
-  DeviceProofStatementV1,
-  RegisteredDeviceKeyV1,
+import {
+  MAX_DEVICE_PROOF_CHALLENGE_AGE_SECONDS,
+  type DeviceProofChallengeV1,
+  type DeviceProofStatementV1,
+  type DeviceProofV1,
+  type RegisteredDeviceKeyV1,
 } from "../core/types/device.js";
 import { toLicenseDigest } from "../core/utils/digests.js";
 import { DeterministicCborV1PayloadCanonicalizer, MJKLIC_V1_DEVICE_SESSION_DOMAIN } from "../protocol/v1/canonical.js";
@@ -46,15 +48,18 @@ export function buildDeviceProofStatementV1(
     !device ||
     device.subjectId !== subjectId ||
     typeof device.deviceId !== "string" ||
-    device.deviceId.length === 0 ||
+    device.deviceId.length === 0 || device.deviceId.length > 256 ||
     typeof device.fingerprint !== "string" ||
-    device.fingerprint.length === 0 ||
+    device.fingerprint.length === 0 || device.fingerprint.length > 256 ||
     typeof device.signerId !== "string" ||
-    device.signerId.length === 0 ||
+    device.signerId.length === 0 || device.signerId.length > 256 ||
     device.status !== "active" ||
     !Array.isArray(device.requiredAlgorithms) ||
     device.requiredAlgorithms.length === 0 ||
-    new Set(device.requiredAlgorithms).size !== device.requiredAlgorithms.length
+    device.requiredAlgorithms.length > 32 ||
+    new Set(device.requiredAlgorithms).size !== device.requiredAlgorithms.length ||
+    !Array.isArray(device.keys) ||
+    device.keys.length !== device.requiredAlgorithms.length
   ) {
     throw new MajikLicensePolicyError("Trusted registered-device context is invalid");
   }
@@ -72,6 +77,7 @@ export function buildDeviceProofStatementV1(
     !challenge ||
     typeof challenge.challengeId !== "string" ||
     challenge.challengeId.length === 0 ||
+    challenge.challengeId.length > 256 ||
     !(challenge.nonce instanceof Uint8Array) ||
     challenge.nonce.byteLength !== 32
   ) {
@@ -80,12 +86,31 @@ export function buildDeviceProofStatementV1(
   assertCanonicalTimestamp(challenge.issuedAt, "deviceProofChallenge.issuedAt");
   assertCanonicalTimestamp(challenge.expiresAt, "deviceProofChallenge.expiresAt");
   assertCanonicalTimestamp(provedAt, "deviceProof.provedAt");
+  assertCanonicalTimestamp(device.registeredAt, "registeredDeviceKey.registeredAt");
+  const challengeIssuedAtMs = Date.parse(challenge.issuedAt);
+  const challengeExpiresAtMs = Date.parse(challenge.expiresAt);
+  const provedAtMs = Date.parse(provedAt);
   if (
-    Date.parse(challenge.expiresAt) <= Date.parse(challenge.issuedAt) ||
-    Date.parse(provedAt) < Date.parse(challenge.issuedAt) ||
-    Date.parse(provedAt) >= Date.parse(challenge.expiresAt)
+    challengeExpiresAtMs <= challengeIssuedAtMs ||
+    challengeExpiresAtMs - challengeIssuedAtMs > MAX_DEVICE_PROOF_CHALLENGE_AGE_SECONDS * 1_000 ||
+    challengeIssuedAtMs < Date.parse(license.payload.validity.issuedAt) ||
+    challengeIssuedAtMs < Date.parse(license.payload.validity.notBefore ?? license.payload.validity.issuedAt) ||
+    challengeIssuedAtMs < Date.parse(device.registeredAt) ||
+    (license.payload.validity.expiresAt !== undefined &&
+      challengeExpiresAtMs > Date.parse(license.payload.validity.expiresAt)) ||
+    provedAtMs < challengeIssuedAtMs ||
+    provedAtMs >= challengeExpiresAtMs
   ) {
-    throw new MajikLicenseInputError("Device proof timestamps are outside the challenge window");
+    throw new MajikLicenseInputError("Device proof timestamps are outside the challenge or license window");
+  }
+  const canonicalRequiredAlgorithms = [...device.requiredAlgorithms].sort();
+  const descriptorAlgorithms = device.keys.map((key) => key.algorithmId).sort();
+  if (
+    descriptorAlgorithms.length !== canonicalRequiredAlgorithms.length ||
+    descriptorAlgorithms.some((algorithm, index) => algorithm !== canonicalRequiredAlgorithms[index]) ||
+    new Set(descriptorAlgorithms).size !== descriptorAlgorithms.length
+  ) {
+    throw new MajikLicensePolicyError("Registered device keys do not match the required algorithm set");
   }
 
   const canonicalPayload = new DeterministicCborV1PayloadCanonicalizer(cbor).encode(license.payload);
@@ -161,7 +186,7 @@ export interface CreateDeviceProofV1Options extends BuildDeviceProofStatementV1O
  */
 export async function createDeviceProofV1(
   options: CreateDeviceProofV1Options,
-): Promise<import("../core/types/device.js").DeviceProofV1> {
+): Promise<DeviceProofV1> {
   if (!options.signingProvider || typeof options.signingProvider.signDetached !== "function") {
     throw new MajikLicenseConfigurationError(
       "Device proof creation requires a DeviceProofSigningProvider",
