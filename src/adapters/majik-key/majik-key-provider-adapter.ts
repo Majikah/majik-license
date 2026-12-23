@@ -42,7 +42,7 @@ function resolveHandlers(
 ) {
   assertDenseArray<string>(requested, "requiredAlgorithms", 32, 1);
   const copy = Array.from(requested);
-  let handlers;
+  let handlers: ReturnType<typeof resolveSignatureAlgorithms>;
   try {
     handlers = resolveSignatureAlgorithms(copy);
   } catch (error) {
@@ -190,7 +190,7 @@ export class MajikKeyProviderAdapter implements MajikKeyAdapter {
           keyId: handler.keyId,
           algorithmId: handler.keyId,
           signature: bytesToBase64Url(signature),
-          encoding: "base64url" as const,
+          encoding: "base64url",
         }));
       }
     } catch (error) {
