@@ -8,6 +8,7 @@ import {
 import { CborXDeterministicCodec } from "../../src/core/cbor/cbor-x-codec.js";
 import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
 import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
+import { MajikLicenseIssuer } from "../../src/issuer/majik-license-issuer.js";
 import { MajikLicenseIssuerV1Service } from "../../src/issuer/majik-license-issuer-v1-service.js";
 import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-provider-adapter.js";
 import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
@@ -25,6 +26,10 @@ import type {
 import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
 import type { SignerDescriptor, SubjectKeyBinding } from "../../src/core/types/key.js";
 import type { JsonObject } from "../../src/core/types/common.js";
+import {
+  createSubjectEnrollmentProofInputs,
+  createSubjectEnrollmentTestStateProvider,
+} from "../helpers/subject-enrollment.js";
 
 const PASSPHRASE = "majik-license-activation-integration-test";
 const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
@@ -355,15 +360,34 @@ describe("V1 activation receipt integration", () => {
         acceptancePolicy: { mode: "none" },
         activationPolicy: { mode: "required" },
       };
-      const issuer = new MajikLicenseIssuerV1Service({
+      const issuerService = new MajikLicenseIssuerV1Service({
         issuerId: ISSUER_ID,
         issuerKeyId: ISSUER_KEY_ID,
         signingKey: issuerKey,
         factory,
         cbor,
         signatureAdapter: new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor }),
+        subjectEnrollmentStateProvider: createSubjectEnrollmentTestStateProvider(),
       });
-      const license = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+      const issuer = new MajikLicenseIssuer(issuerService);
+      const draft = MajikLicenseFactory.createDraft(payload);
+      const subjectEnrollmentProofs = await createSubjectEnrollmentProofInputs(
+        issuer,
+        draft,
+        cbor,
+        {
+          resolveSubjectKey: (subjectId, fingerprint) => {
+            if (subjectId === "subject-001" && fingerprint === recipientBinding.fingerprint) {
+              return recipientKey;
+            }
+            if (subjectId === "subject-002" && fingerprint === secondRecipientBinding.fingerprint) {
+              return secondRecipientKey;
+            }
+            return undefined;
+          },
+        },
+      );
+      const license = await issuer.issue(draft, { subjectEnrollmentProofs });
       expect(license.isFinalized).toBe(true);
 
       const digest = MajikHash.digest(license.toBytes()).toJSON();
@@ -529,15 +553,29 @@ describe("V1 activation receipt integration", () => {
       acceptancePolicy: { mode: "none" },
       activationPolicy: { mode: "required" },
     };
-    const issuer = new MajikLicenseIssuerV1Service({
+    const issuerService = new MajikLicenseIssuerV1Service({
       issuerId: ISSUER_ID,
       issuerKeyId: ISSUER_KEY_ID,
       signingKey: issuerKey,
       factory,
       cbor,
       signatureAdapter: new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor }),
+      subjectEnrollmentStateProvider: createSubjectEnrollmentTestStateProvider(),
     });
-    const license = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+    const issuer = new MajikLicenseIssuer(issuerService);
+    const draft = MajikLicenseFactory.createDraft(payload);
+    const subjectEnrollmentProofs = await createSubjectEnrollmentProofInputs(
+      issuer,
+      draft,
+      cbor,
+      {
+        resolveSubjectKey: (subjectId, fingerprint) =>
+          subjectId === "subject-001" && fingerprint === recipientBinding.fingerprint
+            ? recipientKey
+            : undefined,
+      },
+    );
+    const license = await issuer.issue(draft, { subjectEnrollmentProofs });
     expect(license.isFinalized).toBe(true);
 
     const digest = MajikHash.digest(license.toBytes()).toJSON();
