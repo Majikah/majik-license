@@ -66,6 +66,7 @@ import {
   assertDenseArray,
   assertExactKeys,
   assertNoUndefinedFields,
+  cloneAndFreezeJsonObject,
   assertPlainRecord,
   isJsonObjectValue,
 } from "../core/validation/guards.js";
@@ -577,6 +578,9 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       if (
         device.subjectId !== subjectId ||
         device.fingerprint !== deviceKeyFingerprint ||
+        typeof device.fingerprint !== "string" ||
+        device.fingerprint.length === 0 ||
+        device.fingerprint.length > 256 ||
         typeof device.deviceId !== "string" ||
         device.deviceId.trim().length === 0 ||
         device.deviceId.length > 256 ||
@@ -630,8 +634,10 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
         success: true,
         device: Object.freeze({
           ...device,
-          keys: Object.freeze(device.keys.map((key) => Object.freeze({ ...key }))),
-          requiredAlgorithms: Object.freeze(Array.from(device.requiredAlgorithms)),
+          keys: Object.freeze([...device.keys].sort((left, right) =>
+            left.algorithmId < right.algorithmId ? -1 : left.algorithmId > right.algorithmId ? 1 : 0,
+          ).map((key) => Object.freeze({ ...key }))),
+          requiredAlgorithms: Object.freeze([...device.requiredAlgorithms].sort()),
         }),
         signer: descriptorResult.descriptor,
       };
@@ -1487,7 +1493,12 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
   ): Promise<string | undefined> {
     if (!options.subjectId) return "DEVICE_SUBJECT_REQUIRED";
     if (!options.audience) return "DEVICE_AUDIENCE_REQUIRED";
-    if (!options.deviceKeyFingerprint) return "DEVICE_FINGERPRINT_REQUIRED";
+    if (typeof options.deviceKeyFingerprint !== "string" ||
+        options.deviceKeyFingerprint.length === 0 ||
+        options.deviceKeyFingerprint.length > 256 ||
+        options.deviceKeyFingerprint.trim() !== options.deviceKeyFingerprint) {
+      return "DEVICE_FINGERPRINT_REQUIRED";
+    }
     const proof: DeviceProofV1 | undefined = options.deviceProof;
     if (!proof) return "DEVICE_PROOF_REQUIRED";
     if (!this.#deviceProofState) return "DEVICE_STATE_UNAVAILABLE";
@@ -1518,6 +1529,16 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       !isJsonObjectValue(proof.signature)
     ) {
       return "DEVICE_CHALLENGE_INVALID";
+    }
+    let signatureRecord;
+    try {
+      signatureRecord = cloneAndFreezeJsonObject(
+        proof.signature,
+        16,
+        "deviceProof.signature",
+      );
+    } catch {
+      return "DEVICE_PROOF_INVALID";
     }
 
     let issuedAtMs: number;
@@ -1592,7 +1613,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
         return "DEVICE_PROOF_INVALID";
       }
       signatureValid = await this.#signature.verifyDetached({
-        record: proof.signature,
+        record: signatureRecord,
         payload: statementBytes,
         domain: MJKLIC_V1_DEVICE_SESSION_DOMAIN,
         requiredAlgorithms: device.requiredAlgorithms,
@@ -1610,7 +1631,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     let proofDigest: LicenseDigest;
     try {
       const signatureBytes = this.#cbor.encode(
-        toCborValue(proof.signature, "deviceProof.signature"),
+        toCborValue(signatureRecord, "deviceProof.signature"),
         MJKLIC_V1_CBOR_OPTIONS,
       );
       if (!(signatureBytes instanceof Uint8Array) || signatureBytes.byteLength === 0) {
