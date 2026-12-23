@@ -71,7 +71,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] `MajikLicenseIssuer.finalize()` exposes a separate issuer-controlled finalization boundary; full cryptographic revalidation belongs to the concrete issuer service implementation.
 - [x] Scaffold `issueWithGeneratedRecipientKey()` with an explicit `RecipientKeyProvisioningProvider`, one-subject/acceptance-none/subject-proof-none guard, exact public-key binding response, and `GeneratedRecipientKeyIssueResult` response type.
 - [x] Validate the provisioning result is finalized, retains the draft license/issuer/activation policy, and contains the provisioned public-key fingerprint for the selected subject.
-- [x] Keep the one-time mnemonic behind `takeMnemonic()` and exclude secret-bearing handle properties/serialization; the issuer facade enforces one reveal, idempotent disposal, and cleanup on failed result validation.
+- [x] Keep provider-defined recovery material behind `takeRecoveryMaterial()` and exclude additional enumerable handle properties/serialization; the issuer facade enforces one reveal, idempotent disposal, and cleanup on failed result validation.
 - [x] Async operations have accurately typed Promise-based APIs.
 - [x] Detailed, boolean, and throwing verification behaviors are scaffolded.
 - [x] `protect()` preserves callback argument/result types and delegates authorization to verifier/entitlement checks.
@@ -137,13 +137,13 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Majik Key private material is accessed through local key handles/providers and is never exported just to sign a challenge.
 - [x] Recipient-side local key generation is documented as the recommended default; only the public key is sent to the issuer.
 - [x] Define the dedicated `issueWithGeneratedRecipientKey()` facade/port, `RecipientKeyProvisioningProvider`, `GeneratedRecipientKeyIssueResult`, and one-time recovery handle contracts; restrict the initial contract to one subject, acceptance mode none, and subjectProofPolicy omitted/none.
-- [x] Keep the returned mnemonic outside `MajikLicense`, `.mjklic`, generic issue results, adapter results, serializers, and activation receipts.
+- [x] Keep provider-defined recovery material outside `MajikLicense`, `.mjklic`, generic issue results, adapter results, serializers, and activation receipts.
 - [x] Implement issuer-side cryptographic issue/collect/finalize orchestration and disposal of the generated-recipient recovery handle on failure. A concrete secure key-generation provider and authenticated delivery remain application/provider work.
-- [x] Define the proposed versioned Majik Key recovery-profile semantics (design PR #49) and add generic opaque request/descriptor metadata validation to the dedicated provisioning contract (PR #50).
-- [ ] Register and export the canonical recovery profile identifier/descriptor from Majik Key; the proposed `urn:majikah:majik-key:recovery:1` is not yet an upstream-registered profile.
-- [ ] Implement a concrete conforming Majik Key provisioning provider, exact-algorithm key generation, and 12-/24-word recovery round-trip tests after the upstream API is available.
-- [ ] Deliver the mnemonic separately through a recipient-authenticated, preferably one-time reveal channel; email may send a claim link but never the plaintext phrase. This remains host/application work after the SDK provider is implemented.
-- [ ] Verify real publisher integrations do not log, persist in ordinary databases, put in URLs, shell arguments, analytics, crash reports, or support tickets any provisioning mnemonic. This is a host/application release gate.
+- [x] Keep `@majikah/majik-key` as a direct dependency for first-party adapters while leaving account creation, recovery-format metadata, unlocking, storage, and derivation policy to Majik Key and the host application (PR #52).
+- [x] Keep `RecipientKeyProvisioningProvider` provider-neutral: the SDK request carries only license ID, authenticated subject ID, and exact required algorithms; the one-time handle exposes only a matching fingerprint and opaque recovery-material access/disposal (PR #52).
+- [ ] Implement host/application-specific key provisioning and recovery round-trip tests using the selected key-management library's own public API.
+- [ ] Deliver provider-defined recovery material separately through a recipient-authenticated, preferably one-time reveal channel; email may send a claim link but never the plaintext secret. This remains host/application work after the SDK provider is implemented.
+- [ ] Verify real publisher integrations do not log, persist in ordinary databases, put in URLs, shell arguments, analytics, crash reports, or support tickets any provider-defined provisioning recovery material. This is a host/application release gate.
 - [x] Explicitly disclose publisher custody and weaker separation compared with recipient-side generation; document that JavaScript cannot guarantee zeroization.
 - [ ] Issuer key rotation, delegation, compromise, and revocation are specified.
 - [ ] Hybrid/post-quantum profile and dependency versions are recorded in test vectors and documentation.
@@ -266,7 +266,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [ ] Shared-database concurrency, revocation, and multi-subject seat-isolation tests remain required for a production provider.
 - [x] Runtime tests prove that a cryptographically valid but activation-pending license is not usable and cannot pass `hasEntitlement()`, `assertEntitlement()`, or `protect()`.
 - [x] Generated-recipient-key tests cover finalized license output, matching public binding, separate one-time recovery handle, disposal on failure, and exclusion from license serialization; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
-- [ ] Secure-delivery tests verify one-time claim/reveal authorization and ensure email, URLs, logs, analytics, CLI output, and serialization never contain the mnemonic.
+- [ ] Secure-delivery tests verify one-time claim/reveal authorization and ensure email, URLs, logs, analytics, CLI output, and serialization never contain provider-defined recovery material.
 - [x] Subject key enrollment proof tests cover valid full-algorithm proof, wrong key, partial hybrid signature, malformed nonce, caller-forged provenance, replay/idempotency, multi-subject proof completeness, no-key issuance, and unavailable provider (`test/unit/subject-enrollment.test.ts`).
 - [ ] Activation receipt and ongoing session proof tests cover nonce replay, challenge expiry, wrong audience/subject/license, and partial hybrid signatures.
 - [x] Tests reject secret-bearing document metadata before model creation/serialization and at the V1 wire-codec boundary; ensure additional secret-shaped fields remain covered as the schema expands.
@@ -296,8 +296,8 @@ Re-run all commands against the release candidate; merged PR history is not a su
 - [x] Verify MJKLIC V1 issuer payload, recipient acceptance, finalization-attestation, and activation-receipt signatures cannot be reused across purpose domains; see `test/unit/crypto-adapters.test.ts` (manual execution required).
 - [x] Protocol-dispatch tests reject unsupported schema/container versions and verify there is no older-version fallback; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Document/serialization tests reject secret-bearing properties in payload, extension, metadata, and proof data; the dedicated provisioning result remains separately typed and excluded from license serialization. Local execution remains required.
-- [x] SDK-level provisioning tests verify one-time recovery reveal/disposal and keep mnemonic material out of the license model, JSON serialization, generic recovery-handle serialization, and generic API results; see `test/unit/issuer-recipient.test.ts` and `test/unit/document-serialization.test.ts`.
-- [ ] Publisher-host tests must still verify that real email/reveal-page, URL, CLI, log, analytics, crash-report, and support integrations never expose the mnemonic.
+- [x] SDK-level provisioning tests verify one-time recovery-material reveal/disposal and keep provider-defined secrets out of the license model, JSON serialization, generic handle serialization, and generic API results; see `test/unit/issuer-recipient.test.ts` and `test/unit/document-serialization.test.ts`.
+- [ ] Publisher-host tests must still verify that real email/reveal-page, URL, CLI, log, analytics, crash-report, and support integrations never expose provider-defined recovery material.
 - [x] Real-key activation tests cover independent authority trust, required-policy gating, tampered receipt signatures, challenge consumption, replay rejection, and seat exhaustion; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Activation receipt verification rejects license ID, issuer ID, subject ID, finalized digest, recipient fingerprint, and key-binding context mix-ups; see `test/unit/activation-receipt-verifier-v1.test.ts`.
 - [ ] Publisher account authentication and durable shared subject-enrollment state, production activation-time first-key enrollment endpoint/state, and production device-key challenge providers remain host/platform work. The SDK implements the first-key activation proof and verifier contract, pre-issuance subject-key enrollment, subject-session proof, and device-session proof verification.
@@ -326,7 +326,7 @@ Re-run all commands against the release candidate; merged PR history is not a su
 
 - [ ] `MJKLIC_SPEC.md` matches the implementation and includes conformance vectors.
 - [x] `docs/ISSUANCE_LIFECYCLE.md` documents the publisher/recipient round trip, lifecycle states, and intended API usage.
-- [x] `docs/ACTIVATION_AND_KEY_PROVISIONING.md` documents activation modes, receipt verification/state boundaries, provisioning modes, publisher custody, mnemonic separation, and delivery requirements.
+- [x] `docs/ACTIVATION_AND_KEY_PROVISIONING.md` documents activation modes, receipt verification/state boundaries, provisioning modes, publisher custody, provider-defined recovery-material separation, and delivery requirements.
 - [x] API reference documents async behavior, trust inputs, error handling, dependency ports, verification policies, and resource limits.
 - [x] Security documentation records threat assumptions, trust boundaries, mitigations, and residual limitations; Phase 6 repository review and release gates are recorded in `docs/PHASE_6_SECURITY_REVIEW.md`.
 - [ ] Independent cryptographic review and production publisher-host security tests remain required before stable release.
