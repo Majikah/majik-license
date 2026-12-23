@@ -2,6 +2,7 @@ import type { SignatureAlgorithmPolicy } from "./algorithm.js";
 import type { LicenseLimits } from "../limits.js";
 import type { ActivationReceiptV1 } from "./activation.js";
 import type { SubjectSessionProofV1 } from "./subject-proof.js";
+import type { DeviceProofV1 } from "./device.js";
 
 export interface IssueOptions {
   readonly signaturePolicy?: SignatureAlgorithmPolicy;
@@ -30,6 +31,8 @@ export interface VerificationOptions {
   readonly activationReceipt?: ActivationReceiptV1;
   /** Detached proof of current control of the issuer-enrolled subject key. */
   readonly subjectSessionProof?: SubjectSessionProofV1;
+  /** Detached proof of current control of a trusted registered device key. */
+  readonly deviceProof?: DeviceProofV1;
 }
 
 export interface SerializationOptions {
