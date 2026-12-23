@@ -57,7 +57,7 @@ export function buildSignerDescriptorFromTrustedKey(
 
   const selected: PublicKeyDescriptor[] = [];
   for (const algorithmId of algorithmIds) {
-    const matches = trusted.keys.filter((key) => key.algorithmId === algorithmId);
+    const matches = trusted.keys.filter((key: PublicKeyDescriptor) => key.algorithmId === algorithmId);
     if (matches.length !== 1 || !matches[0]) {
       return { success: false, reason: "algorithm-key-not-unique", algorithmId };
     }

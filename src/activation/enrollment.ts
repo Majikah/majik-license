@@ -15,7 +15,7 @@ import type {
 } from "../core/types/activation.js";
 import type { IsoDateTime, JsonObject } from "../core/types/common.js";
 import type { LicenseDigest } from "../core/types/proofs.js";
-import type { SubjectKeyBinding } from "../core/types/key.js";
+import type { PublicKeyDescriptor, SubjectKeyBinding } from "../core/types/key.js";
 import { toLicenseDigest, equalLicenseDigests } from "../core/utils/digests.js";
 import { buildSignerDescriptorFromBinding } from "../core/utils/signers.js";
 import {
@@ -57,7 +57,7 @@ function canonicalAlgorithms(binding: SubjectKeyBinding): readonly string[] {
   if (!Array.isArray(binding.keys) || binding.keys.length === 0 || binding.keys.length > 32) {
     throw new MajikLicenseInputError("Activation recipient key binding must contain 1 to 32 public keys");
   }
-  const algorithms = binding.keys.map((key) => key.algorithmId);
+  const algorithms = binding.keys.map((key: PublicKeyDescriptor) => key.algorithmId);
   if (!hasUniqueStrings(algorithms)) {
     throw new MajikLicenseInputError("Activation recipient key binding contains duplicate algorithms");
   }

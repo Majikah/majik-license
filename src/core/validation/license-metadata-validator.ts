@@ -72,6 +72,10 @@ function normalizeKey(key: string, field: string, maximumBytes: number): string 
   return key;
 }
 
+function isJsonValueArray(value: JsonValue): value is readonly JsonValue[] {
+  return Array.isArray(value);
+}
+
 function assertMetadataBudget(value: JsonValue, limits: LicenseLimits): void {
   const pending: Array<{ readonly value: JsonValue; readonly depth: number; readonly path: string }> = [
     { value, depth: 0, path: "metadata" },
@@ -99,10 +103,16 @@ function assertMetadataBudget(value: JsonValue, limits: LicenseLimits): void {
       assertWellFormedUnicode(item.value, item.path);
       bytes += encoder.encode(item.value).byteLength;
     } else if (item.value !== null && typeof item.value === "object") {
-      if (Array.isArray(item.value)) {
+      if (isJsonValueArray(item.value)) {
         for (let index = 0; index < item.value.length; index += 1) {
+          const child = item.value[index];
+          if (child === undefined) {
+            throw new MajikLicenseInputError(
+              item.path + " must be a dense array without undefined values",
+            );
+          }
           pending.push({
-            value: item.value[index]!,
+            value: child,
             depth: item.depth + 1,
             path: item.path + "[" + index + "]",
           });

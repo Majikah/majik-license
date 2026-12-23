@@ -5,6 +5,7 @@ import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
 import { toCborValue } from "../core/cbor/value.js";
 import { assertCanonicalTimestamp, cloneAndFreezeJsonObject } from "../core/validation/guards.js";
 import type { MajikLicense } from "../core/model/majik-license.js";
+import type { PublicKeyDescriptor } from "../core/types/key.js";
 import {
   MAX_DEVICE_PROOF_CHALLENGE_AGE_SECONDS,
   type DeviceProofChallengeV1,
@@ -105,10 +106,10 @@ export function buildDeviceProofStatementV1(
     throw new MajikLicenseInputError("Device proof timestamps are outside the challenge or license window");
   }
   const canonicalRequiredAlgorithms = [...device.requiredAlgorithms].sort();
-  const descriptorAlgorithms = device.keys.map((key) => key.algorithmId).sort();
+  const descriptorAlgorithms = device.keys.map((key: PublicKeyDescriptor) => key.algorithmId).sort();
   if (
     descriptorAlgorithms.length !== canonicalRequiredAlgorithms.length ||
-    descriptorAlgorithms.some((algorithm, index) => algorithm !== canonicalRequiredAlgorithms[index]) ||
+    descriptorAlgorithms.some((algorithm: string, index: number) => algorithm !== canonicalRequiredAlgorithms[index]) ||
     new Set(descriptorAlgorithms).size !== descriptorAlgorithms.length
   ) {
     throw new MajikLicensePolicyError("Registered device keys do not match the required algorithm set");
@@ -116,7 +117,7 @@ export function buildDeviceProofStatementV1(
 
   const canonicalPayload = new DeterministicCborV1PayloadCanonicalizer(cbor).encode(license.payload);
   const requiredAlgorithms = Object.freeze([...device.requiredAlgorithms].sort());
-  const canonicalDeviceKeys = [...device.keys].sort((left, right) =>
+  const canonicalDeviceKeys = [...device.keys].sort((left: PublicKeyDescriptor, right: PublicKeyDescriptor) =>
     left.algorithmId < right.algorithmId ? -1 :
       left.algorithmId > right.algorithmId ? 1 : 0,
   );

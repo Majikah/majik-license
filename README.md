@@ -23,7 +23,7 @@ The canonical license-file extension is **`.mjklic`**.
 - Use bounded inputs, deterministic serialization, structured errors, and DRY validation/encoding primitives.
 - Use a protocol-versioned architecture with isolated version handlers, strict version dispatch, and no silent downgrade/fallback.
 - Never include private keys or recovery material in `.mjklic` files. Recipient acceptance and activation are independent issuer policies; the issuer can require no co-signature and can independently choose whether activation is disabled or mandatory.
-- Prefer recipient-side Majik Key generation. The `issueWithGeneratedRecipientKey()` orchestration uses a dedicated provider and returns a one-time recovery handle beside the finalized license; it never embeds the mnemonic in license bytes. The versioned recovery profile is specified as `urn:majikah:majik-key:recovery:1`; a concrete conforming provider and separately authenticated delivery remain implementation/host work.
+- Prefer recipient-side Majik Key generation. The `issueWithGeneratedRecipientKey()` orchestration uses a dedicated provider and returns a one-time recovery handle beside the finalized license; it never embeds the mnemonic in license bytes. The recovery-profile descriptor contract now forwards and validates provider-declared metadata, but the proposed `urn:majikah:majik-key:recovery:1` identifier is not yet registered/exported by Majik Key. A concrete conforming provider and separately authenticated delivery remain follow-up implementation/host work.
 - Require Vitest unit tests, including adversarial and security-focused test suites.
 
 ## Non-goals and security boundaries
