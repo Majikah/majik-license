@@ -1,4 +1,4 @@
-import { MajikHash, MajikSignatureEnvelopeV2 } from "@majikah/majik-signature";
+import { MajikHash } from "@majikah/majik-signature";
 import { MajikLicenseInputError, MajikLicensePolicyError } from "../core/errors/index.js";
 import type { DeterministicCborCodec } from "../core/cbor/types.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
@@ -85,20 +85,6 @@ export function buildDeviceProofStatementV1(
     Date.parse(provedAt) >= Date.parse(challenge.expiresAt)
   ) {
     throw new MajikLicenseInputError("Device proof timestamps are outside the challenge window");
-  }
-
-  const envelope = MajikSignatureEnvelopeV2.fromJSON(license.document.proofs.signatureEnvelope);
-  const issuerRecords = envelope.signatures.filter(
-    (record) => record.signerId === license.payload.issuer.signerId,
-  );
-  if (issuerRecords.length !== 1) {
-    throw new MajikLicensePolicyError("License must contain exactly one issuer signature record");
-  }
-  const issuerRecord = issuerRecords[0];
-  if (!issuerRecord) throw new MajikLicensePolicyError("Issuer signature record is missing");
-  const issuerAlgorithms = Array.from(issuerRecord.algorithms);
-  if (issuerAlgorithms.length === 0 || new Set(issuerAlgorithms).size !== issuerAlgorithms.length) {
-    throw new MajikLicensePolicyError("Issuer-required algorithm set is malformed");
   }
 
   const canonicalPayload = new DeterministicCborV1PayloadCanonicalizer(cbor).encode(license.payload);
