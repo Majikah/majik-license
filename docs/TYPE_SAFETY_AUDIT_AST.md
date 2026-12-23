@@ -4,7 +4,7 @@
 
 - Source files scanned: **129**
 - Compiler diagnostics in this project configuration: **0**
-- Total findings: **297**
+- Total findings: **296**
 
 ## Summary
 
@@ -12,7 +12,7 @@
 |---|---:|
 | explicit-any | 0 |
 | explicit-unknown | 203 |
-| inferred-any | 1 |
+| inferred-any | 0 |
 | type-assertion | 76 |
 | double-assertion | 0 |
 | non-null-assertion | 0 |
@@ -150,17 +150,16 @@
 | explicit-unknown | `src/core/validation/guards.ts:139` | Explicit unknown type | `unknown` |
 | explicit-unknown | `src/core/validation/guards.ts:206` | Explicit unknown type | `unknown` |
 | type-assertion | `src/core/validation/license-metadata-validator.ts:38` | Type assertion; review whether the source is validated before narrowing | `[ /private.*key/, /key.*private/, /secret.*key/, /secret.*material/, /private.*material/, /(?:mnemonic\|passphrase\|password\|recovery\|seedphrase\|seedbytes)/, /(?:symmetric\|derived).*` |
-| inferred-any | `src/core/validation/license-metadata-validator.ts:104` | Declaration has inferred any type | `child` |
-| broad-record | `src/core/validation/license-metadata-validator.ts:141` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
-| explicit-unknown | `src/core/validation/license-metadata-validator.ts:141` | Explicit unknown type | `unknown` |
-| broad-record | `src/core/validation/license-metadata-validator.ts:148` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
-| explicit-unknown | `src/core/validation/license-metadata-validator.ts:148` | Explicit unknown type | `unknown` |
-| broad-record | `src/core/validation/license-metadata-validator.ts:156` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
-| explicit-unknown | `src/core/validation/license-metadata-validator.ts:156` | Explicit unknown type | `unknown` |
-| explicit-unknown | `src/core/validation/license-metadata-validator.ts:275` | Explicit unknown type | `unknown` |
-| type-assertion | `src/core/validation/license-metadata-validator.ts:298` | Type assertion; review whether the source is validated before narrowing | `["software", "issuer", "application"] as const` |
-| type-assertion | `src/core/validation/license-metadata-validator.ts:314` | Type assertion; review whether the source is validated before narrowing | `Object.create(null) as Record<string, JsonValue>` |
-| type-assertion | `src/core/validation/license-metadata-validator.ts:317` | Type assertion; review whether the source is validated before narrowing | `Object.freeze({ software, issuer, application, ...(platform !== undefined ? { platform } : {}), ...(description !== undefined ? { description } : {}), ...customFields, }) as Licens` |
+| broad-record | `src/core/validation/license-metadata-validator.ts:145` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
+| explicit-unknown | `src/core/validation/license-metadata-validator.ts:145` | Explicit unknown type | `unknown` |
+| broad-record | `src/core/validation/license-metadata-validator.ts:152` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
+| explicit-unknown | `src/core/validation/license-metadata-validator.ts:152` | Explicit unknown type | `unknown` |
+| broad-record | `src/core/validation/license-metadata-validator.ts:160` | Broad Record<string, any|unknown|object> type | `Record<string, unknown>` |
+| explicit-unknown | `src/core/validation/license-metadata-validator.ts:160` | Explicit unknown type | `unknown` |
+| explicit-unknown | `src/core/validation/license-metadata-validator.ts:279` | Explicit unknown type | `unknown` |
+| type-assertion | `src/core/validation/license-metadata-validator.ts:302` | Type assertion; review whether the source is validated before narrowing | `["software", "issuer", "application"] as const` |
+| type-assertion | `src/core/validation/license-metadata-validator.ts:318` | Type assertion; review whether the source is validated before narrowing | `Object.create(null) as Record<string, JsonValue>` |
+| type-assertion | `src/core/validation/license-metadata-validator.ts:321` | Type assertion; review whether the source is validated before narrowing | `Object.freeze({ software, issuer, application, ...(platform !== undefined ? { platform } : {}), ...(description !== undefined ? { description } : {}), ...customFields, }) as Licens` |
 | explicit-unknown | `src/core/validation/payload-validator.ts:36` | Explicit unknown type | `unknown` |
 | explicit-unknown | `src/core/validation/payload-validator.ts:56` | Explicit unknown type | `unknown` |
 | explicit-unknown | `src/core/validation/payload-validator.ts:57` | Explicit unknown type | `unknown` |
