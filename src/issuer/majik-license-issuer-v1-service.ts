@@ -782,11 +782,6 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         consumed,
         "subjectEnrollmentStateProvider.consumeChallenge result",
       );
-      assertExactKeys(
-        consumptionResult,
-        ["status"],
-        "subjectEnrollmentStateProvider.consumeChallenge result",
-      );
       assertString(
         consumptionResult.status,
         "subjectEnrollmentStateProvider.consumeChallenge result.status",
@@ -794,8 +789,29 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       );
       if (consumptionResult.status !== "consumed" &&
           consumptionResult.status !== "already-consumed") {
+        assertExactKeys(
+          consumptionResult,
+          ["status"],
+          "subjectEnrollmentStateProvider.consumeChallenge result",
+        );
         throw new MajikLicensePolicyError(
           "Subject enrollment challenge was not accepted: " + consumptionResult.status,
+        );
+      }
+      assertExactKeys(
+        consumptionResult,
+        ["status", "consumedAt"],
+        "subjectEnrollmentStateProvider.consumeChallenge result",
+      );
+      const authoritativeConsumedAt = consumptionResult.consumedAt;
+      assertCanonicalTimestamp(
+        authoritativeConsumedAt,
+        "subjectEnrollmentStateProvider.consumeChallenge result.consumedAt",
+      );
+      if (Date.parse(authoritativeConsumedAt) < Date.parse(challenge.issuedAt) ||
+          Date.parse(authoritativeConsumedAt) >= Date.parse(challenge.expiresAt)) {
+        throw new MajikLicensePolicyError(
+          "Subject enrollment state provider returned a consumption time outside the challenge window",
         );
       }
       let byFingerprint = enrollmentBySubject.get(subjectId);
@@ -808,7 +824,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       }
       byFingerprint.set(binding.fingerprint, {
         challengeId: challenge.challengeId,
-        enrolledAt: consumedAt,
+        enrolledAt: authoritativeConsumedAt,
       });
     }
 
