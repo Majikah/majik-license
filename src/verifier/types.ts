@@ -21,12 +21,4 @@ export interface MajikLicenseVerifierPort {
     input: LicenseVerificationInput,
     options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
   ): Promise<RequiredProofChallengesV1>;
-  createDeviceProofChallenge?(
-    input: LicenseVerificationInput,
-    options: Omit<VerificationOptions, "deviceProof">,
-  ): Promise<DeviceProofChallengeV1>;
-  createRequiredProofChallenges?(
-    input: LicenseVerificationInput,
-    options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
-  ): Promise<RequiredProofChallengesV1>;
 }
