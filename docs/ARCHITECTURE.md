@@ -87,7 +87,6 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `runtime` | Runtime integration, entitlement gating and `protect` | Claiming local code is unpatchable |
 | `adapters/majik-signature` | Map domain operations to Majik Signature V2; resolve registered signature algorithms; apply issuer algorithm policy, `validUntil`, and V2 envelope seal operations | Reimplementing signature primitives or silently substituting algorithms |
 | `adapters/majik-key` | Resolve public-key sets/fingerprints and request in-place signing through a user-unlocked key handle | Exporting or persisting private key material |
-| `adapters/majik-envelope` (optional) | Future encrypted challenge transport only when decryption-key possession is explicitly required | Mandatory dependency for ordinary signing-key proof-of-possession |
 
 ### Developer utilities and DRY boundary
 

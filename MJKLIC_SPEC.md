@@ -538,6 +538,7 @@ Typical API usage:
 
     const draft = MajikLicenseFactory.createDraft(input);
     const license = await issuer.issue(draft);
+    const factory = new MajikLicenseFactory(codecs);
 
     // Object form, JSON text, CBOR bytes, and full .mjklic container:
     const jsonObject = license.toJSON();
@@ -545,10 +546,10 @@ Typical API usage:
     const cborBytes = license.toCBOR();
     const mjklicBytes = license.toBytes();
 
-    const fromObject = MajikLicenseFactory.fromJSON(jsonObject);
-    const fromText = MajikLicenseFactory.parseJSON(jsonText);
-    const fromCbor = MajikLicenseFactory.parseCBOR(cborBytes);
-    const fromContainer = MajikLicenseFactory.parse(mjklicBytes, {
+    const fromObject = factory.fromJSON(jsonObject);
+    const fromText = factory.parseJSON(jsonText);
+    const fromCbor = factory.parseCBOR(cborBytes);
+    const fromContainer = factory.parse(mjklicBytes, {
       format: "mjklic",
     });
 
@@ -710,4 +711,4 @@ The core V1 document and SDK lifecycle are implemented. The following items are 
 
 The pending/ready/finalized lifecycle, issuer-only finalization, and post-issuance recipient-response collection are specified in [docs/ISSUANCE_LIFECYCLE.md](docs/ISSUANCE_LIFECYCLE.md). The V1 TypeScript implementation includes issuer signing, pending response collection, independent finalization revalidation, recipient acceptance against independent issuer trust, the concrete verifier, runtime-gated entitlements, and provider-backed lifecycle CLI handlers. Trust-store implementation, secure key provisioning/delivery, and durable activation/revocation service backends remain host work.
 
-These deferred decisions must be resolved before the corresponding implementation/release gate. They do not change the Phase 0 trust boundaries or permit weaker fallback behavior.
+These deferred decisions do not change the V1 trust boundaries or permit weaker fallback behavior.
