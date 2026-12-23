@@ -46,7 +46,9 @@ export function createSubjectEnrollmentTestStateProvider(): SubjectEnrollmentSta
       const stored = challenges.get(request.challenge.challengeId);
       if (!stored) return { status: "challenge-not-found" };
       const expected = stored.request;
+      const consumedAtMs = Date.parse(request.consumedAt);
       const sameContext =
+        Number.isFinite(consumedAtMs) &&
         request.issuerId === expected.issuerId &&
         request.issuerKeyId === expected.issuerKeyId &&
         request.licenseId === expected.licenseId &&
@@ -70,7 +72,8 @@ export function createSubjectEnrollmentTestStateProvider(): SubjectEnrollmentSta
         );
       if (!sameContext) return { status: "challenge-binding-mismatch" };
       if (
-        Date.parse(request.consumedAt) >= Date.parse(stored.challenge.expiresAt) ||
+        consumedAtMs < Date.parse(stored.challenge.issuedAt) ||
+        consumedAtMs >= Date.parse(stored.challenge.expiresAt) ||
         Date.parse(request.provedAt) < Date.parse(stored.challenge.issuedAt) ||
         Date.parse(request.provedAt) >= Date.parse(stored.challenge.expiresAt)
       ) {
