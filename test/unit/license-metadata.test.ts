@@ -60,7 +60,9 @@ describe("LicenseMetadata V1", () => {
     const metadata = makeMetadata();
     expect(metadata["com.example.licenseTier"]).toBe("professional");
     expect(metadata["com.example.releaseLabel"]).toBeUndefined();
-    expect(validateLicenseMetadata(metadata)["com.example.licenseTier"]).toBe("professional");
+    expect(validateLicenseMetadata(metadata)).toMatchObject({
+      "com.example.licenseTier": "professional",
+    });
   });
 
   it("requires core display objects and names while keeping platform optional", () => {
@@ -143,22 +145,23 @@ describe("LicenseMetadata V1", () => {
 
   it("deeply clones and freezes caller-owned metadata", () => {
     const source = {
-      software: { name: "Software", details: undefined as unknown },
+      software: { name: "Software" },
       issuer: { name: "Publisher" },
       application: { name: "Application" },
       "com.example.custom": { labels: ["one", "two"] },
     };
-    delete source.software.details;
     const validated = validateLicenseMetadata(source);
 
     source.software.name = "Changed";
     source["com.example.custom"].labels[0] = "changed";
 
     expect(validated.software.name).toBe("Software");
-    expect(validated["com.example.custom"]).toEqual({ labels: ["one", "two"] });
+    expect(validated).toMatchObject({
+      "com.example.custom": { labels: ["one", "two"] },
+    });
     expect(Object.isFrozen(validated)).toBe(true);
     expect(Object.isFrozen(validated.software)).toBe(true);
-    expect(Object.isFrozen(validated["com.example.custom"])).toBe(true);
+    expect(Object.isFrozen(Reflect.get(validated, "com.example.custom"))).toBe(true);
   });
 
   it("keeps draft metadata outside the payload and supports immutable replacement/removal", () => {
