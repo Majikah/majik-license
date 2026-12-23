@@ -208,7 +208,10 @@ interface GeneratedRecipientKeyIssueResult {
 
 interface OneTimeRecipientProvisioningMaterial {
   readonly keyFingerprint: string;
-  readonly recoveryProfileId: string;
+  readonly recoveryProfileId: "urn:majikah:majik-key:recovery:1";
+  readonly mnemonicLanguage: string;
+  readonly entropyBits: 128 | 256;
+  readonly wordCount: 12 | 24;
   takeMnemonic(): string; // Must succeed at most once.
   dispose(): void; // Invalidates unrevealed recovery material.
 }
