@@ -71,6 +71,17 @@ export interface LifecycleCliDependencies {
 }
 
 const strictJson = new StrictJsonCodecV1();
+function hasFunctionProperty(value: unknown, property: string): boolean {
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) {
+    return false;
+  }
+  try {
+    return typeof Reflect.get(value, property) === "function";
+  } catch {
+    return false;
+  }
+}
+
 
 async function readDraft(path: string) {
   const text = await readUtf8File(path);
@@ -118,8 +129,7 @@ function verifierNotConfigured(command: string): CliResult {
 }
 
 function assertVerifier(value: unknown): asserts value is MajikLicenseVerifier {
-  if (!value || typeof value !== "object" ||
-      typeof (value as MajikLicenseVerifier).verifyDetailed !== "function") {
+  if (!hasFunctionProperty(value, "verifyDetailed")) {
     throw new MajikLicenseConfigurationError(
       "CLI verifier resolver must return a configured MajikLicenseVerifier facade",
     );
@@ -256,10 +266,11 @@ async function writeLicense(
 }
 
 function assertIssuerContext(value: unknown): asserts value is MajikLicenseIssuer {
-  if (!value || typeof value !== "object" ||
-      typeof (value as MajikLicenseIssuer).issue !== "function" ||
-      typeof (value as MajikLicenseIssuer).collectAcceptance !== "function" ||
-      typeof (value as MajikLicenseIssuer).finalize !== "function") {
+  if (
+    !hasFunctionProperty(value, "issue") ||
+    !hasFunctionProperty(value, "collectAcceptance") ||
+    !hasFunctionProperty(value, "finalize")
+  ) {
     throw new MajikLicenseConfigurationError(
       "CLI issuer resolver must return a configured MajikLicenseIssuer facade",
     );
@@ -267,15 +278,12 @@ function assertIssuerContext(value: unknown): asserts value is MajikLicenseIssue
 }
 
 function assertRecipientContext(value: unknown): asserts value is CliRecipientContext {
-  if (!value || typeof value !== "object") {
-    throw new MajikLicenseConfigurationError(
-      "CLI recipient resolver must return a recipient facade and local key provider",
-    );
-  }
-  const context = value as Partial<CliRecipientContext>;
-  if (!context.recipient || typeof context.recipient.accept !== "function" ||
-      !context.keyProvider ||
-      typeof context.keyProvider.getSubjectKeyBindings !== "function") {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    !hasFunctionProperty(Reflect.get(value, "recipient"), "accept") ||
+    !hasFunctionProperty(Reflect.get(value, "keyProvider"), "getSubjectKeyBindings")
+  ) {
     throw new MajikLicenseConfigurationError(
       "CLI recipient resolver must return a recipient facade and local key provider",
     );
