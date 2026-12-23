@@ -262,6 +262,60 @@ describe("V1 activation receipt integration", () => {
     recipientKey?.lock();
   });
 
+  it("serializes concurrent challenge reservations and idempotent activation commits in the provider contract", async () => {
+    const now = Date.now();
+    const request: ActivationChallengeRequest = {
+      activationAuthority: { authorityId: AUTHORITY_ID, keyId: AUTHORITY_KEY_ID },
+      licenseId: "license-activation-concurrent-reservation",
+      finalizedLicenseDigest: { algorithm: "sha3-512", value: "c".repeat(128) },
+      issuerId: ISSUER_ID,
+      licenseIssuedAt: new Date(now - 60_000).toISOString(),
+      licenseExpiresAt: new Date(now + 60 * 60 * 1_000).toISOString(),
+      subjectId: "subject-001",
+      recipientKeyFingerprint: recipientBinding.fingerprint,
+    };
+    const stateProvider = memoryActivationStateProvider(1);
+    const reservations = await Promise.all([
+      stateProvider.issueChallenge(request),
+      stateProvider.issueChallenge(request),
+    ]);
+
+    const issued = reservations.filter((result) => result.status === "issued");
+    expect(issued).toHaveLength(1);
+    expect(reservations.filter((result) => result.status === "seat-limit-exceeded")).toHaveLength(1);
+    const reservation = issued[0];
+    if (!reservation || reservation.status !== "issued") {
+      throw new Error("Expected exactly one concurrent activation challenge reservation");
+    }
+
+    const consumption: ActivationStateConsumptionRequest = {
+      activationAuthority: request.activationAuthority,
+      challengeId: reservation.challenge.challengeId,
+      activationId: "activation-concurrent-reservation",
+      licenseId: request.licenseId,
+      finalizedLicenseDigest: request.finalizedLicenseDigest,
+      issuerId: request.issuerId,
+      subjectId: request.subjectId,
+      recipientKeyFingerprint: request.recipientKeyFingerprint,
+      requiredAlgorithms: [...ALGORITHMS],
+      activatedAt: new Date().toISOString(),
+      ...(reservation.challenge.seatReference !== undefined
+        ? { seatReference: reservation.challenge.seatReference }
+        : {}),
+      ...(reservation.challenge.activationScope !== undefined
+        ? { activationScope: reservation.challenge.activationScope }
+        : {}),
+    };
+    const commits = await Promise.all([
+      stateProvider.consumeChallenge(consumption),
+      stateProvider.consumeChallenge(consumption),
+    ]);
+    expect(commits.map((result) => result.status).sort()).toEqual([
+      "already-active",
+      "consumed",
+    ]);
+  });
+
   it("keeps activation receipts isolated between subjects on the same multi-subject license", async () => {
     const secondRecipientKey = await createKey("MJKLIC integration second recipient");
     try {
