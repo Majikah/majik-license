@@ -6,6 +6,7 @@ import { MajikLicenseV1CborWireCodec } from "../../protocol/v1/cbor-wire-codec.j
 import type { MjklicDocumentV1, LicenseLifecycleState } from "../types/document.js";
 import type { EntitlementGrant } from "../types/entitlement.js";
 import type { LicensePayloadV1 } from "../types/payload.js";
+import type { LicenseMetadata } from "../types/license-metadata.js";
 import { MAJIK_LICENSE_DOCUMENT_MODEL, type MajikLicenseDocumentModel } from "./types.js";
 import { validateLicenseDocumentV1 } from "../validation/document-validator.js";
 
@@ -65,6 +66,25 @@ export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1,
 
   get payload(): LicensePayloadV1 {
     return this.#document.payload;
+  }
+
+  /** Immutable, unverified display metadata; this is not an authenticated issuer identity. */
+  get metadata(): LicenseMetadata | undefined {
+    return this.#document.metadata;
+  }
+
+  /** Return a new document with replacement display metadata; undefined removes it. */
+  withMetadata<TMetadata extends LicenseMetadata>(metadata: TMetadata): MajikLicense;
+  withMetadata(metadata: undefined): MajikLicense;
+  withMetadata(metadata: LicenseMetadata | undefined): MajikLicense {
+    return MajikLicense.fromDocument({
+      format: this.#document.format,
+      protocolVersion: this.#document.protocolVersion,
+      containerVersion: this.#document.containerVersion,
+      payload: this.#document.payload,
+      proofs: this.#document.proofs,
+      ...(metadata !== undefined ? { metadata } : {}),
+    }, this.#codecs, this.#limits);
   }
 
   /** Derived from finalization-attestation presence only; it is not a verified/trusted status. */
