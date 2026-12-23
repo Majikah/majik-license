@@ -525,7 +525,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       audiences: Object.freeze([...payload.audience].sort()),
       subjectId,
       subjectKeyFingerprint: binding.fingerprint,
-      subjectKeySetDigest: digestToLicenseValue(MajikHash.digest(keySetBytes).toJSON()),
+      subjectKeySetDigest: digestToLicenseValue(keySetBytes),
       requiredAlgorithms: Object.freeze([...algorithmIds].sort()),
       now,
     });
@@ -746,7 +746,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       if (!(signatureBytes instanceof Uint8Array) || signatureBytes.byteLength === 0) {
         throw new MajikLicenseInputError("Subject enrollment signature did not encode to canonical CBOR");
       }
-      const proofDigest = digestToLicenseValue(MajikHash.digest(signatureBytes).toJSON());
+      const proofDigest = digestToLicenseValue(signatureBytes);
       const consumedAt = new Date().toISOString();
       if (Date.parse(consumedAt) >= Date.parse(challenge.expiresAt)) {
         throw new MajikLicensePolicyError(
