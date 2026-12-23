@@ -1,6 +1,6 @@
 # MajikLicense TypeScript Type-Safety Audit — Baseline
 
-**Status:** Initial repository inventory only. No production source types were changed in this baseline batch.  
+**Status:** Baseline inventory complete; Batch 1 (validated domain construction) is implemented on `refactor/type-safety-validation-domain-construction`. Maintainer-run typecheck, tests, and build are pending.  
 **Tracking:** [Issue #23](https://github.com/Majikah/majik-license/issues/23).  
 **Baseline:** `main` at `9eab77b898a65331996f0476fbfebed63929ba5a132183c5c54e1dd8e3c97388` (after Phase 6 PR #29 was merged).
 
@@ -68,7 +68,24 @@ The exact line references may move as the audit proceeds. A double assertion is 
 - Non-null assertions occur in array/index paths such as `src/core/cbor/strict-preflight.ts`, issuer/recipient services, and the verifier. Some follow preceding cardinality checks; review each for a local invariant or replace it with an explicit guard so the proof is visible to the type checker.
 - Dynamic `Record<string, unknown>` values are used in parsing, normalization, and comparison helpers. Keep them at dynamic object boundaries and avoid allowing them to leak into domain services.
 
-## 3. Priority map for remediation PRs
+## 3. Remediation progress
+
+### Batch 1 — Validated domain construction
+
+**Implementation:** Committed on `refactor/type-safety-validation-domain-construction`; proposed as a focused PR. The changes cover:
+
+- `src/core/validation/payload-validator.ts`: parse issuer, subjects, key bindings, entitlements, constraints, policies, validity, revocation, relationships, and extensions into explicit immutable domain objects. The validator no longer returns untrusted records through double assertions or repeats primitive casts after validation.
+- `src/core/validation/document-validator.ts`: construct finalization statements/digests and the proof bundle explicitly; clone and freeze signature-envelope and signature JSON objects before exposing them as domain data.
+- `src/activation/activation-receipt-verifier-v1.ts`: construct the activation statement, authority descriptor, digest, and recipient binding from narrowed fields; clone/freeze the signature object before calling the signature adapter.
+- `src/core/validation/guards.ts`: add reusable immutable JSON-object cloning and explicit JSON-object narrowing helpers.
+
+The public domain shape and protocol semantics are intended to remain unchanged. Runtime validation is retained, with explicit rejection of undefined record fields and detached immutable snapshots at the validation boundary. The wire conversion in `src/protocol/v1/activation-receipt.ts` and the other JSON/CBOR wire mappers remain deliberately deferred to Batch 2.
+
+**Regression coverage added:** payload nested-value detachment/freezing, document signature-envelope detachment/freezing, and rejection of inherited properties on activation-receipt signature data.
+
+**Validation status:** Tests and typechecks have not been run by the assistant. The maintainer must run the repository's manual validation commands before merge and report actual results; test additions are not evidence of execution.
+
+## 4. Priority map for remediation PRs
 
 1. **Validated domain construction:** strengthen shared guards and the payload/document/activation validators. This is the foundation because later services depend on the domain values produced here.
 2. **Serialization and protocol wire types:** replace avoidable casts in JSON/CBOR codecs and V1 wire mappers with typed recursive conversion helpers. Runtime rejection of malformed or unsupported values must remain unchanged.
@@ -77,7 +94,7 @@ The exact line references may move as the audit proceeds. A double assertion is 
 5. **CLI/provider and public contracts:** tighten dynamic handler loading, provider input/output types, public facade generics, and CLI results. Extend compile-time type-contract tests for supported and rejected API combinations.
 6. **Audit closure:** rerun the full source inventory, document justified residual `unknown`/assertions, and record maintainer-run typecheck, test, and build results.
 
-## 4. Non-goals and security constraints
+## 5. Non-goals and security constraints
 
 - Do not replace `unknown` with `any` to make code compile.
 - Do not remove runtime validation for JSON, CBOR, filesystem, CLI, network, or provider data.
@@ -87,7 +104,7 @@ The exact line references may move as the audit proceeds. A double assertion is 
 - Do not add CI/GitHub Actions as part of Issue #23. Validation remains manual as requested.
 - Do not describe an inventory pass as completion of the repository-wide audit.
 
-## 5. Baseline exit criteria
+## 6. Baseline exit criteria
 
 - [x] Enumerate the complete current `src/**/*.ts` source-file set (103 files).
 - [x] Record the initial lexical findings and high-priority module clusters.

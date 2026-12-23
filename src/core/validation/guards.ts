@@ -1,5 +1,5 @@
 import { MajikLicenseInputError, MajikLicenseLimitError } from "../errors/index.js";
-import type { JsonValue } from "../types/common.js";
+import type { JsonObject, JsonValue } from "../types/common.js";
 
 export type DataRecord = Record<string, unknown>;
 
@@ -7,7 +7,7 @@ export function isPlainRecord(value: unknown): value is DataRecord {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) return false;
-  for (const key in value as Record<string, unknown>) {
+  for (const key in value) {
     if (!Object.hasOwn(value, key)) return false;
   }
   return true;
@@ -154,7 +154,7 @@ export function cloneAndFreezeJson(
     }
 
     const record = assertPlainRecord(value, field);
-    const result: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
+    const result: Record<string, JsonValue> = Object.create(null);
     for (const key of Reflect.ownKeys(record)) {
       if (typeof key !== "string") throw new MajikLicenseInputError(`${field} must not contain symbol keys`);
       if (key === "__proto__" || key === "prototype" || key === "constructor") {
@@ -170,4 +170,24 @@ export function cloneAndFreezeJson(
   } finally {
     ancestors.delete(value);
   }
+}
+
+/** Type guard for a non-array JSON object produced by validated JSON cloning. */
+export function isJsonObjectValue(value: JsonValue): value is JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Clone an untrusted plain object into an immutable JSON object with no retained caller references. */
+export function cloneAndFreezeJsonObject(
+  value: unknown,
+  maximumDepth: number,
+  field = "value",
+  maximumStringBytes = 16 * 1024,
+): JsonObject {
+  assertPlainRecord(value, field);
+  const cloned = cloneAndFreezeJson(value, maximumDepth, field, new WeakSet<object>(), 0, maximumStringBytes);
+  if (!isJsonObjectValue(cloned)) {
+    throw new MajikLicenseInputError(`${field} must be a JSON object`, { context: { field } });
+  }
+  return cloned;
 }

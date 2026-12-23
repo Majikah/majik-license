@@ -1,8 +1,25 @@
-import { MajikLicenseInputError, MajikLicenseLimitError, MajikLicenseSchemaError, MajikLicenseUnsupportedVersionError } from "../errors/index.js";
+import {
+  MajikLicenseInputError,
+  MajikLicenseLimitError,
+  MajikLicenseSchemaError,
+  MajikLicenseUnsupportedVersionError,
+} from "../errors/index.js";
 import { resolveLicenseLimits, type LicenseLimits } from "../limits.js";
 import type { MjklicDocumentV1 } from "../types/document.js";
-import type { FinalizationAttestationV1 } from "../types/proofs.js";
-import { assertCanonicalTimestamp, assertDenseArray, assertExactKeys, assertPlainRecord, assertString, cloneAndFreezeJson } from "./guards.js";
+import type {
+  FinalizationAttestationV1,
+  LicenseDigest,
+  MajikLicenseFinalizationStatementV1,
+  MajikSignatureEnvelopeV2Data,
+} from "../types/proofs.js";
+import {
+  assertCanonicalTimestamp,
+  assertDenseArray,
+  assertExactKeys,
+  assertPlainRecord,
+  assertString,
+  cloneAndFreezeJsonObject,
+} from "./guards.js";
 import { validateLicensePayloadV1 } from "./payload-validator.js";
 
 const SECRET_FIELD_PATTERNS = [
@@ -19,6 +36,26 @@ const SECRET_FIELD_PATTERNS = [
 interface ScanBudget {
   nodesRemaining: number;
   bytesRemaining: number;
+}
+
+function stringValue(value: unknown, field: string, maximumLength: number): string {
+  assertString(value, field, maximumLength);
+  return value;
+}
+
+function timestampValue(value: unknown, field: string): string {
+  assertCanonicalTimestamp(value, field);
+  return value;
+}
+
+function assertNoUndefinedFields(record: Record<string, unknown>, field: string): void {
+  for (const key of Object.keys(record)) {
+    if (record[key] === undefined) {
+      throw new MajikLicenseInputError(`${field}.${key} must not be undefined`, {
+        context: { field: `${field}.${key}` },
+      });
+    }
+  }
 }
 
 function consumeBytes(value: string, path: string, budget: ScanBudget): void {
@@ -95,79 +132,155 @@ function assertNoSecretMaterial(
   }
 }
 
-function validateFinalizationAttestation(value: unknown): FinalizationAttestationV1 {
+function validateDigest(value: unknown, field: string): LicenseDigest {
+  const digest = assertPlainRecord(value, field);
+  assertExactKeys(digest, ["algorithm", "value"], field);
+  assertNoUndefinedFields(digest, field);
+  return Object.freeze({
+    algorithm: stringValue(digest.algorithm, `${field}.algorithm`, 128),
+    value: stringValue(digest.value, `${field}.value`, 512),
+  });
+}
+
+function validateFinalizationAttestation(
+  value: unknown,
+  limits: LicenseLimits,
+): FinalizationAttestationV1 {
   const attestation = assertPlainRecord(value, "proofs.finalizationAttestation");
   assertExactKeys(attestation, ["statement", "issuerSignature"], "proofs.finalizationAttestation");
-  const statement = assertPlainRecord(attestation.statement, "finalization.statement");
-  assertExactKeys(statement, [
-    "protocolVersion", "payloadSchemaVersion", "containerVersion", "licenseId",
-    "issuerId", "payloadDigest", "sealedEnvelopeDigest", "sealHash",
-    "sealTimestamp", "sealedBy", "requiredAlgorithms", "finalizedAt",
+  assertNoUndefinedFields(attestation, "proofs.finalizationAttestation");
+
+  const statementRecord = assertPlainRecord(attestation.statement, "finalization.statement");
+  assertExactKeys(statementRecord, [
+    "protocolVersion",
+    "payloadSchemaVersion",
+    "containerVersion",
+    "licenseId",
+    "issuerId",
+    "payloadDigest",
+    "sealedEnvelopeDigest",
+    "sealHash",
+    "sealTimestamp",
+    "sealedBy",
+    "requiredAlgorithms",
+    "finalizedAt",
   ], "finalization.statement");
-  if (statement.protocolVersion !== 1 || statement.payloadSchemaVersion !== 1 || statement.containerVersion !== 1) {
+  assertNoUndefinedFields(statementRecord, "finalization.statement");
+  if (
+    statementRecord.protocolVersion !== 1 ||
+    statementRecord.payloadSchemaVersion !== 1 ||
+    statementRecord.containerVersion !== 1
+  ) {
     throw new MajikLicenseInputError("Unsupported finalization statement version");
   }
-  for (const field of ["licenseId", "issuerId", "sealedBy"] as const) {
-    assertString(statement[field], `finalization.statement.${field}`, 256);
-  }
-  for (const field of ["payloadDigest", "sealedEnvelopeDigest", "sealHash"] as const) {
-    const digest = assertPlainRecord(statement[field], `finalization.statement.${field}`);
-    assertExactKeys(digest, ["algorithm", "value"], `finalization.statement.${field}`);
-    assertString(digest.algorithm, "digest.algorithm", 128);
-    assertString(digest.value, "digest.value", 512);
-  }
-  assertCanonicalTimestamp(statement.sealTimestamp, "finalization.statement.sealTimestamp");
-  assertCanonicalTimestamp(statement.finalizedAt, "finalization.statement.finalizedAt");
-  assertDenseArray(statement.requiredAlgorithms, "finalization.statement.requiredAlgorithms", 64, 1);
-  statement.requiredAlgorithms.forEach((id, index) => assertString(id, `finalization.statement.requiredAlgorithms[${index}]`, 128));
-  if (new Set(statement.requiredAlgorithms).size !== statement.requiredAlgorithms.length) {
+
+  assertDenseArray<unknown>(statementRecord.requiredAlgorithms, "finalization.statement.requiredAlgorithms", 64, 1);
+  const requiredAlgorithms = statementRecord.requiredAlgorithms.map((algorithm, index) =>
+    stringValue(algorithm, `finalization.statement.requiredAlgorithms[${index}]`, 128),
+  );
+  if (new Set(requiredAlgorithms).size !== requiredAlgorithms.length) {
     throw new MajikLicenseInputError("Finalization requiredAlgorithms must be unique");
   }
-  const issuerSignature = assertPlainRecord(attestation.issuerSignature, "finalization.issuerSignature");
-  assertExactKeys(issuerSignature, Object.keys(issuerSignature), "finalization.issuerSignature");
+
+  const statement: MajikLicenseFinalizationStatementV1 = Object.freeze({
+    protocolVersion: 1,
+    payloadSchemaVersion: 1,
+    containerVersion: 1,
+    licenseId: stringValue(statementRecord.licenseId, "finalization.statement.licenseId", 256),
+    issuerId: stringValue(statementRecord.issuerId, "finalization.statement.issuerId", 256),
+    payloadDigest: validateDigest(statementRecord.payloadDigest, "finalization.statement.payloadDigest"),
+    sealedEnvelopeDigest: validateDigest(statementRecord.sealedEnvelopeDigest, "finalization.statement.sealedEnvelopeDigest"),
+    sealHash: validateDigest(statementRecord.sealHash, "finalization.statement.sealHash"),
+    sealTimestamp: timestampValue(statementRecord.sealTimestamp, "finalization.statement.sealTimestamp"),
+    sealedBy: stringValue(statementRecord.sealedBy, "finalization.statement.sealedBy", 256),
+    requiredAlgorithms: Object.freeze(requiredAlgorithms),
+    finalizedAt: timestampValue(statementRecord.finalizedAt, "finalization.statement.finalizedAt"),
+  });
+
+  const issuerSignature = cloneAndFreezeJsonObject(
+    attestation.issuerSignature,
+    limits.maxNestingDepth,
+    "finalization.issuerSignature",
+    limits.maxMetadataStringBytes,
+  );
   if (Object.keys(issuerSignature).length === 0) {
     throw new MajikLicenseInputError("Finalization issuer signature must not be empty");
   }
-  return attestation as unknown as FinalizationAttestationV1;
+  return Object.freeze({ statement, issuerSignature });
 }
 
 /** Structural V1 document validation only; does not establish issuer trust or signature validity. */
-export function validateLicenseDocumentV1(input: unknown, overrides: Partial<LicenseLimits> = {}): MjklicDocumentV1 {
+export function validateLicenseDocumentV1(
+  input: unknown,
+  overrides: Partial<LicenseLimits> = {},
+): MjklicDocumentV1 {
   const limits = resolveLicenseLimits(overrides);
-  assertNoSecretMaterial(input, limits, { nodesRemaining: limits.maxNodes, bytesRemaining: limits.maxDocumentBytes });
+  assertNoSecretMaterial(input, limits, {
+    nodesRemaining: limits.maxNodes,
+    bytesRemaining: limits.maxDocumentBytes,
+  });
   const document = assertPlainRecord(input, "document");
   assertExactKeys(document, ["format", "protocolVersion", "containerVersion", "payload", "proofs"], "document");
-  if (document.format !== "MJKLIC") throw new MajikLicenseSchemaError("Document format must be MJKLIC");
-  if (document.protocolVersion !== 1) throw new MajikLicenseUnsupportedVersionError("Unsupported MJKLIC protocol version");
-  if (document.containerVersion !== 1) throw new MajikLicenseUnsupportedVersionError("Unsupported MJKLIC container version");
+  assertNoUndefinedFields(document, "document");
+  if (document.format !== "MJKLIC") {
+    throw new MajikLicenseSchemaError("Document format must be MJKLIC");
+  }
+  if (document.protocolVersion !== 1) {
+    throw new MajikLicenseUnsupportedVersionError("Unsupported MJKLIC protocol version");
+  }
+  if (document.containerVersion !== 1) {
+    throw new MajikLicenseUnsupportedVersionError("Unsupported MJKLIC container version");
+  }
 
   const payload = validateLicensePayloadV1(document.payload, limits);
-  const proofs = assertPlainRecord(document.proofs, "proofs");
-  assertExactKeys(proofs, ["signatureEnvelope", "finalizationAttestation"], "proofs");
-  const envelope = assertPlainRecord(proofs.signatureEnvelope, "proofs.signatureEnvelope");
-  assertExactKeys(envelope, Object.keys(envelope), "proofs.signatureEnvelope");
-  if (envelope.version !== 2) throw new MajikLicenseUnsupportedVersionError("MJKLIC V1 requires a Majik Signature V2 envelope");
+  const proofsRecord = assertPlainRecord(document.proofs, "proofs");
+  assertExactKeys(proofsRecord, ["signatureEnvelope", "finalizationAttestation"], "proofs");
+  assertNoUndefinedFields(proofsRecord, "proofs");
+
+  const envelope = cloneAndFreezeJsonObject(
+    proofsRecord.signatureEnvelope,
+    limits.maxNestingDepth,
+    "proofs.signatureEnvelope",
+    limits.maxMetadataStringBytes,
+  );
+  if (envelope.version !== 2) {
+    throw new MajikLicenseUnsupportedVersionError("MJKLIC V1 requires a Majik Signature V2 envelope");
+  }
   // maxSignatureProofs bounds the complete V2 signature-record array, including the issuer record.
-  assertDenseArray(
+  assertDenseArray<unknown>(
     envelope.signatures,
     "proofs.signatureEnvelope.signatures",
     limits.maxSignatureProofs,
     1,
   );
+  const signatureEnvelope: MajikSignatureEnvelopeV2Data = Object.freeze({
+    ...envelope,
+    version: 2,
+  });
 
-  if (proofs.finalizationAttestation !== undefined) {
-    const attestation = validateFinalizationAttestation(proofs.finalizationAttestation);
-    if (attestation.statement.licenseId !== payload.licenseId ||
-        attestation.statement.issuerId !== payload.issuer.issuerId) {
+  let finalizationAttestation: FinalizationAttestationV1 | undefined;
+  if (proofsRecord.finalizationAttestation !== undefined) {
+    finalizationAttestation = validateFinalizationAttestation(
+      proofsRecord.finalizationAttestation,
+      limits,
+    );
+    if (
+      finalizationAttestation.statement.licenseId !== payload.licenseId ||
+      finalizationAttestation.statement.issuerId !== payload.issuer.issuerId
+    ) {
       throw new MajikLicenseInputError("Finalization attestation does not match the license payload");
     }
   }
 
-  return cloneAndFreezeJson({
+  const proofs = Object.freeze({
+    signatureEnvelope,
+    ...(finalizationAttestation !== undefined ? { finalizationAttestation } : {}),
+  });
+  return Object.freeze({
     format: "MJKLIC",
     protocolVersion: 1,
     containerVersion: 1,
     payload,
     proofs,
-  }, limits.maxNestingDepth, "document", new WeakSet<object>(), 0, limits.maxMetadataStringBytes) as unknown as MjklicDocumentV1;
+  });
 }

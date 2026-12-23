@@ -96,4 +96,19 @@ describe("validateLicenseDocumentV1", () => {
     };
     expect(() => validateLicenseDocumentV1(value)).toThrow(/does not match/);
   });
+  it("clones and freezes nested signature-envelope data", () => {
+    const value = document();
+    const sourceRecord = { details: { role: "issuer" } };
+    value.proofs.signatureEnvelope.signatures = [sourceRecord];
+
+    const validated = validateLicenseDocumentV1(value);
+    sourceRecord.details.role = "mutated";
+
+    const signatures = validated.proofs.signatureEnvelope.signatures;
+    expect(signatures).toEqual([{ details: { role: "issuer" } }]);
+    expect(Object.isFrozen(validated)).toBe(true);
+    expect(Object.isFrozen(signatures)).toBe(true);
+    expect(Object.isFrozen(signatures[0])).toBe(true);
+  });
+
 });

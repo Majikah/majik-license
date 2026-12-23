@@ -10,6 +10,12 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 
 - [x] Enumerate the 103 current TypeScript source files under `src/` and record the initial lexical baseline in [docs/TYPE_SAFETY_AUDIT.md](docs/TYPE_SAFETY_AUDIT.md). This first pass is not AST-backed and does not close the audit.
 - [ ] Complete the AST/compiler-backed inventory of explicit/inferred `any`, unnecessary `unknown`, broad index signatures, unsafe assertions, and weakly typed inputs across `src/`.
+- [x] Batch 1 — validated domain construction: rewrite payload/document/activation-receipt validation to build immutable typed domain values and add focused regression tests. Manual validation remains pending before merge.
+- [ ] Batch 2 — serialization and protocol wire mappings.
+- [ ] Batch 3 — cryptographic adapter boundaries.
+- [ ] Batch 4 — issuer, recipient, activation, and verifier lifecycle service contracts.
+- [ ] Batch 5 — CLI/provider and public API contracts.
+- [ ] Batch 6 — final compiler/AST-backed audit, residual exception review, and maintainer-run validation record.
 - Strengthen exported API inputs, options, provider/adapter contracts, callbacks, and return types with named interfaces, generics, and discriminated unions.
 - Keep runtime validation at untrusted JSON, CBOR, CLI, filesystem, and provider boundaries. Use `unknown` only where appropriate for data that must be narrowed before entering domain logic.
 - Remove avoidable `any`, double assertions, and unchecked casts; isolate and document unavoidable third-party boundary assertions.
