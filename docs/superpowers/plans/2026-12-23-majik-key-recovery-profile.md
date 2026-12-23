@@ -10,11 +10,11 @@ The public API change is limited to the dedicated sensitive provisioning path. T
 
 ## Phase A — Public profile types and validation
 
-1. Add the literal `MAJIK_KEY_RECOVERY_PROFILE_V1_ID` value for `urn:majikah:majik-key:recovery:1`.
-2. Add typed recovery-profile request/descriptor fields for language and entropy.
-3. Extend the one-time recovery handle with non-secret language, entropy, and word-count metadata while preserving the one-time `takeMnemonic()` / `dispose()` semantics.
-4. Validate the fixed profile identifier, supported language, 128/256-bit entropy, and corresponding 12/24-word count at the provider boundary.
-5. Keep profile metadata outside `LicensePayloadV1`, `LicenseMetadata`, extensions, receipts, and all license serialization.
+1. [x] Add an opaque recovery-profile request type and a non-secret descriptor containing profile ID, mnemonic language, entropy bits, and word count (PR #50).
+2. [x] Extend the one-time recovery handle with the descriptor while preserving the one-time `takeMnemonic()` / `dispose()` semantics (PR #50).
+3. [x] Validate canonical non-empty identifiers/language, 128/256-bit entropy, corresponding 12/24-word count, and any caller-requested versus provider-returned parameter equality (PR #50).
+4. [ ] Once Majik Key registers/exports the canonical profile ID and descriptor, add the named constant/type that binds the SDK contract to that upstream declaration. Do not treat the proposed ID as registered before then.
+5. [x] Keep profile metadata outside `LicensePayloadV1`, `LicenseMetadata`, extensions, receipts, and all license serialization.
 
 ## Phase B — Provisioning-provider contract
 
@@ -26,7 +26,7 @@ The public API change is limited to the dedicated sensitive provisioning path. T
 
 ## Phase C — Majik Key integration
 
-1. Confirm the canonical recovery-profile identifier and descriptor with the Majik Key API/repository. If the profile is not yet exported and documented there, add or coordinate the required Majik Key design/implementation PR before claiming production support in MajikLicense.
+1. [ ] Confirm/register the canonical recovery-profile identifier and descriptor in Majik Key. Its current public API has not yet exported the profile contract; do not claim production conformance from MajikLicense-only metadata validation.
 2. Add a concrete/reference provider example that calls Majik Key's supported mnemonic generation, validation, and account creation APIs; do not duplicate its BIP-39 or per-key derivation logic.
 3. Use the selected local-at-rest passphrase only for encrypting the generated account; never return or persist it through MajikLicense.
 4. Capture the BIP-39 language, entropy size, profile ID, account fingerprint, and exact required public signing descriptors.
@@ -35,7 +35,7 @@ The public API change is limited to the dedicated sensitive provisioning path. T
 
 ## Phase D — Recovery and lifecycle tests
 
-1. Add deterministic recovery round trips for 12-word and 24-word BIP-39 profiles.
+1. [ ] Add deterministic recovery round trips for 12-word and 24-word BIP-39 profiles after the upstream profile registry/API is available. PR #50 adds descriptor-validation tests only.
 2. Re-create the account under a different local-at-rest passphrase and prove the fingerprint and all required public descriptors remain byte-for-byte identical.
 3. Verify that the exact binding is the one included in the finalized issuer-signed license and that the issuer proof used the same generated handle.
 4. Test wrong language, wrong phrase, unknown profile, invalid profile parameters, missing algorithm, partial algorithm set, and mismatched fingerprint.
