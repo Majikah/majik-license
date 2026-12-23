@@ -251,7 +251,7 @@ describe("MJKLIC V1 subject-key enrollment proof-of-possession", () => {
         issuedAt: request.now,
         expiresAt: new Date(Date.parse(request.now) + 300_001).toISOString(),
       }),
-      consumeChallenge: async () => ({ status: "consumed" }),
+      consumeChallenge: async (request) => ({ status: "consumed", consumedAt: request.consumedAt }),
     };
     const issuer = createIssuer(provider);
     const draft = createDraft("license-subject-enrollment-overlong-challenge");
