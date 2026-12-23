@@ -243,6 +243,40 @@ describe("MJKLIC V1 subject-key enrollment proof-of-possession", () => {
     expect(state.consumeCalls).toBe(0);
   });
 
+  it("rejects a state-provider challenge longer than the five-minute V1 ceiling", async () => {
+    const provider: SubjectEnrollmentStateProvider = {
+      issueChallenge: async (request) => ({
+        challengeId: "overlong-enrollment-challenge",
+        nonce: new Uint8Array(32).fill(0x33),
+        issuedAt: request.now,
+        expiresAt: new Date(Date.parse(request.now) + 300_001).toISOString(),
+      }),
+      consumeChallenge: async () => ({ status: "consumed" }),
+    };
+    const issuer = createIssuer(provider);
+    const draft = createDraft("license-subject-enrollment-overlong-challenge");
+    await expect(issuer.createSubjectEnrollmentChallenge(draft, {
+      subjectId: SUBJECT_ID,
+      keyFingerprint: subjectBinding.fingerprint,
+    })).rejects.toThrow(/invalid lifetime/i);
+  });
+
+  it("rejects a valid proof when the draft license context changes", async () => {
+    const state = createTrackedStateProvider();
+    const issuer = createIssuer(state.provider);
+    const originalDraft = createDraft("license-subject-enrollment-original");
+    const proof = await createProof(issuer, originalDraft);
+    const substitutedDraft = createDraft("license-subject-enrollment-substituted");
+    await expect(issuer.issue(substitutedDraft, {
+      subjectEnrollmentProofs: [{
+        subjectId: SUBJECT_ID,
+        keyFingerprint: subjectBinding.fingerprint,
+        proof,
+      }],
+    })).rejects.toThrow(/signature verification failed/i);
+    expect(state.consumeCalls).toBe(0);
+  });
+
   it("rejects malformed nonces before consuming enrollment state", async () => {
     const state = createTrackedStateProvider();
     const issuer = createIssuer(state.provider);
