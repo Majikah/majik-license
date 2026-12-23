@@ -682,6 +682,8 @@ describe("V1 activation receipt integration", () => {
       receiptExpiresAt,
       challengeResult.challenge,
       "different-activation-id",
+      "subject-001",
+      enrolledBinding,
     );
     const replayResult = await verifier.verifyDetailed(license, {
       audience: AUDIENCE,
