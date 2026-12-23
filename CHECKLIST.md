@@ -28,7 +28,7 @@ Tracked in [Issue #20](https://github.com/Majikah/majik-license/issues/20). See 
 
 - [x] Maintain a readable matrix covering draft/document validation, issuance, recipient acceptance, collection, finalization, wire formats, verification/validity/revocation, activation state, runtime entitlements, and CLI/filesystem behavior.
 - [x] Maintain end-to-end lifecycle scenarios using real SDK serialization and cryptographic adapters where feasible.
-- [x] Keep host-owned production storage, enrollment, device/session proof, and external interoperability limitations explicit rather than treating mocks as production evidence.
+- [x] Keep host-owned production activation/session storage, authenticated enrollment, device proof, and external interoperability limitations explicit rather than treating mocks as production evidence.
 - [x] Add negative CLI/provider tests for malformed provider exports, incomplete lifecycle resolver facades, and detached activation receipt input; cover missing/malformed license files and concurrent in-memory activation reservation/consumption calls.
 - [ ] Record maintainer-run `typecheck`, `typecheck:test`, phase6, CLI, contracts, full test, and build results before closing Issue #20.
 - [ ] Obtain the separately tracked independent interoperability, sustained fuzzing, and independent security-review evidence before stable release.
@@ -98,11 +98,11 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Trusted issuer keys are resolved independently of the license file.
 - [x] Embedded public keys cannot self-establish trust.
 - [ ] Subject/account key binding is authenticated through issuer enrollment and proof of possession of the corresponding private signing key.
-- [ ] Subject proof challenges bind protocol, purpose, subject/account, audience, key fingerprint/key IDs, expiry, and a fresh nonce.
-- [ ] Online proof challenges are single-use and tracked by the verifier; expired, replayed, or context-mismatched proofs fail.
-- [x] Activation/session proof-of-possession policy is modeled separately from recipient acceptance policy; concrete session proof enforcement remains open.
+- [x] Subject-session proof challenges bind protocol, purpose, exact license/payload, issuer, subject, one audience, enrolled key fingerprint, exact algorithm set, expiry, and a 32-byte nonce.
+- [x] Subject-session challenges are consumed through the `SubjectSessionProofStateProvider`; expired, context-mismatched, and replayed proofs fail, with exact-proof idempotency only while fresh.
+- [x] Activation/session proof-of-possession policy is modeled separately from recipient acceptance policy; V1 session proofs are verified independently from activation receipts and recipient acceptance.
 - [x] Required activation blocks entitlement use until a separate, trusted activation receipt is verified for the exact license and subject.
-- [x] Activation mode none requires no activation receipt and does not disable independent revocation or device checks; concrete session proof enforcement remains open.
+- [x] Activation mode none requires no activation receipt and does not disable independent revocation, subject-session proof, or device checks.
 - [x] Activation receipts bind the exact finalized-license digest, license ID, issuer, subject, complete pre-enrolled public SubjectKeyBinding and fingerprint, independently trusted activation authority, exact required algorithms, unique challenge/activation IDs, and time; verifier tests cover these bindings.
 - [ ] When no subject key binding exists at issuance, activation supports authenticated first-time public-key enrollment and includes the verified fingerprint in the activation receipt.
 - [x] Direct activation-authority trust is configured independently through ActivationAuthorityTrustProvider; issuer-authorized delegation remains future work.
@@ -207,8 +207,8 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [ ] Device binding uses a device public key and proof of possession where required.
 - [ ] Device challenges are nonce-based, scoped, and replay-resistant.
 - [ ] Subject enrollment challenges are signed by the claimed user key before the issuer binds the public key to the subject.
-- [ ] Activation/session challenges are verified against the issuer-authenticated public key set in the license.
-- [ ] Hybrid proof policies require every configured signing algorithm component; partial proofs fail.
+- [x] Subject session challenges are verified against the unique issuer-authenticated subject key binding; activation receipts continue to use the independently configured activation-authority verifier.
+- [x] Session proof signatures require every configured signing algorithm component; partial hybrid proofs fail.
 - [x] Majik Envelope is not a required default dependency; any decryption-key possession challenge is optional and separately threat-modeled.
 - [ ] Private device keys use platform-protected storage when available.
 - [x] Hardware/OS fingerprints are documented as supplementary signals, not sole trust anchors.
@@ -294,7 +294,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [ ] Publisher-host tests must still verify that real email/reveal-page, URL, CLI, log, analytics, crash-report, and support integrations never expose the mnemonic.
 - [x] Real-key activation tests cover independent authority trust, required-policy gating, tampered receipt signatures, challenge consumption, replay rejection, and seat exhaustion; local execution remains required.
 - [x] Activation receipt verification rejects license ID, issuer ID, subject ID, finalized digest, recipient fingerprint, and key-binding context mix-ups; see `test/unit/activation-receipt-verifier-v1.test.ts`.
-- [ ] Authenticated first-time subject enrollment, ongoing session/device proof-of-possession, and partial hybrid challenge proofs remain open host/Phase 5 work.
+- [ ] Authenticated first-time subject enrollment and production device-key challenge providers remain host/Phase 5 work. SDK subject session proof verification and partial-hybrid rejection are implemented.
 - [x] Strict JSON tests cover malformed/trailing input, duplicate keys at nested depths, invalid Unicode/surrogates, and unsafe numeric values; local execution remains required.
 - [x] Deterministic-CBOR tests cover duplicate map keys, invalid/unsupported values, canonical ordering, and strict preflight rejection paths; malformed-container boundary vectors are tracked in `test/unit/cbor-container.test.ts` and UNIT-04, with local execution required.
 - [x] Phase 6 parser hardening includes deterministic JSON/CBOR mutation samples and exact resource-ceiling tests; local execution is still required.
@@ -302,7 +302,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Payload-validator tests cover sparse/invalid arrays, inherited and accessor properties, non-enumerable fields, and unexpected object prototypes; local execution remains required.
 - [x] Activation challenge replay, exact-repeat idempotency, changed activation replay, and seat exhaustion are covered with test providers; see `test/unit/activation-receipt-verifier-v1.test.ts` and `test/unit/verifier-activation.integration.test.ts`.
 - [x] A multi-subject finalized license verifies that each subject's activation receipt is isolated to its own subject and cannot activate another subject; see `test/unit/verifier-activation.integration.test.ts`.
-- [ ] Device/session challenge replay and stale device proofs remain open because production device/session proof flows are not shipped.
+- [ ] Device challenge replay, stale device proofs, and platform device-key verification remain open because production device proof flows are not shipped.
 - [x] Test exact expiry, not-before, future issuance, and malformed verification time in `test/unit/verifier-v1.test.ts`; stale/future revocation evidence is covered in the same verifier suite.
 - [ ] Clock rollback and stale offline leases require a trusted host time/lease policy that is not implemented by the SDK; remain a release/integration gate.
 - [x] Verifier tests cover revoked/unknown/stale/expired/mismatched revocation results, missing providers, provider exceptions, and invalid freshness configuration; local execution remains required.

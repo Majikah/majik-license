@@ -36,6 +36,16 @@ export interface MajikSignatureVerifyRequest {
   readonly now?: string;
 }
 
+/** Sign one detached purpose-specific V2 record with the adapter's local key. */
+export interface MajikSignatureDetachedSignRequest {
+  readonly payload: Uint8Array;
+  readonly domain: string;
+  readonly requiredAlgorithms: readonly string[];
+  readonly timestamp: string;
+  readonly validUntil?: string;
+  readonly allowExperimental?: boolean;
+}
+
 export interface MajikSignatureSealResult {
   readonly envelope: MajikSignatureEnvelopeV2Data;
   readonly sealHash: string;
@@ -64,6 +74,8 @@ export interface MajikSignatureAdapter {
   appendSignature(envelope: MajikSignatureEnvelopeV2Data, request: MajikSignatureSignRequest): Promise<MajikSignatureEnvelopeV2Data>;
   /** Verify one role-specific record; finalized-envelope seals must be checked separately with verifySeal(). */
   verify(request: MajikSignatureVerifyRequest): Promise<boolean>;
+  /** Sign a separate purpose-specific record without creating or modifying a license envelope. */
+  signDetached?(request: MajikSignatureDetachedSignRequest): Promise<JsonObject>;
   /** Verify a separate signed record that is not embedded in the envelope. */
   verifyDetached?(request: MajikSignatureDetachedVerifyRequest): Promise<boolean>;
   seal(envelope: MajikSignatureEnvelopeV2Data, signerId: string): Promise<MajikSignatureSealResult>;

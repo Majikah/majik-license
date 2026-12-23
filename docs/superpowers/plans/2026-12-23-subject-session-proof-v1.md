@@ -6,6 +6,20 @@
 
 **Design:** `docs/superpowers/specs/2026-12-23-subject-session-proof-v1-design.md`
 
+## Execution status
+
+The implementation batch is prepared on `feat/subject-session-proof-v1`:
+
+- Typed challenge/proof/state-provider contracts and deterministic-CBOR statement helpers added.
+- A purpose-specific detached signing operation added to the Majik Signature V2 adapter.
+- Session-proof verification and challenge preparation integrated with the V1 verifier.
+- Session proof age capped at 24 hours; the proof is checked against the unique issuer-authenticated subject binding and exact algorithm set.
+- Challenge consumption occurs only after detached signature verification; exact-proof idempotency and replay outcomes are represented by the provider contract.
+- Focused integration tests, a session-domain conformance vector, and documentation updates added.
+
+**Manual validation is pending.** No local Node/npm runtime is available in this hosted repository-editing session. Do not mark this plan complete or merge the implementation until the maintainer runs the commands in Task 5 and reports the results. The in-memory test provider verifies the SDK contract; it is not production replay protection. Publishers must supply durable shared storage.
+
+
 **Constraints:**
 - Preserve recipient acceptance, activation, and device proof as separate purposes.
 - Select the subject key only from the unique issuer-authenticated `SubjectKeyBinding`.

@@ -2,9 +2,14 @@ import type { LicenseDocumentInput, MjklicDocumentV1 } from "../core/types/docum
 import type { VerificationOptions } from "../core/types/options.js";
 import type { VerificationResult } from "../core/types/result.js";
 import type { MajikLicense } from "../core/model/majik-license.js";
+import type { SubjectSessionChallengeV1 } from "../core/types/subject-proof.js";
 
 export type LicenseVerificationInput = MajikLicense | MjklicDocumentV1 | Uint8Array;
 
 export interface MajikLicenseVerifierPort {
   verifyDetailed(input: LicenseVerificationInput, options?: VerificationOptions): Promise<VerificationResult>;
+  createSubjectSessionChallenge?(
+    input: LicenseVerificationInput,
+    options: Omit<VerificationOptions, "subjectSessionProof">,
+  ): Promise<SubjectSessionChallengeV1>;
 }

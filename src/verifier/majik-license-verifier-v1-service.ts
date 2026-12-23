@@ -6,9 +6,17 @@ import {
 import {
   MajikLicenseConfigurationError,
   MajikLicenseError,
+  MajikLicenseInputError,
+  MajikLicensePolicyError,
+  MajikLicenseVerificationError,
 } from "../core/errors/index.js";
 import { MajikLicense } from "../core/model/majik-license.js";
 import type { VerificationOptions } from "../core/types/options.js";
+import type {
+  SubjectSessionChallengeV1,
+  SubjectSessionChallengeConsumptionResult,
+  SubjectSessionProofStateProvider,
+} from "../core/types/subject-proof.js";
 import type {
   VerificationCheck,
   VerificationIssue,
@@ -43,7 +51,13 @@ import type {
 import type { DeterministicCborCodec } from "../core/cbor/types.js";
 import { toCborValue } from "../core/cbor/value.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
-import { assertCanonicalTimestamp, isJsonObjectValue } from "../core/validation/guards.js";
+import {
+  assertCanonicalTimestamp,
+  assertExactKeys,
+  assertNoUndefinedFields,
+  assertPlainRecord,
+  isJsonObjectValue,
+} from "../core/validation/guards.js";
 import { equalStringSets, hasUniqueStrings } from "../core/utils/collections.js";
 import {
   buildSignerDescriptorFromBinding,
@@ -63,7 +77,12 @@ import {
   MJKLIC_V1_ACCEPTANCE_DOMAIN,
   MJKLIC_V1_FINALIZATION_DOMAIN,
   MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+  MJKLIC_V1_SUBJECT_SESSION_DOMAIN,
 } from "../protocol/v1/canonical.js";
+import {
+  buildSubjectSessionProofStatement,
+  encodeSubjectSessionProofStatement,
+} from "../subject-proof/statement.js";
 import type { LicenseVerificationInput, MajikLicenseVerifierPort } from "./types.js";
 
 type CheckMap = Record<VerificationCheck, boolean | "not-applicable">;
@@ -147,6 +166,7 @@ export interface MajikLicenseVerifierV1ServiceOptions {
   readonly revocationProvider?: RevocationProvider;
   /** Trusted host evaluator for critical extension semantics; absence fails closed. */
   readonly criticalExtensionEvaluator?: CriticalExtensionEvaluator;
+  readonly subjectSessionProofStateProvider?: SubjectSessionProofStateProvider;
   readonly allowExperimental?: boolean;
 }
 
@@ -164,6 +184,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
   readonly #activationVerifier?: ActivationReceiptVerifier;
   readonly #revocationProvider?: RevocationProvider;
   readonly #criticalExtensionEvaluator?: CriticalExtensionEvaluator;
+  readonly #subjectSessionProofState?: SubjectSessionProofStateProvider;
   readonly #canonicalizer: DeterministicCborV1PayloadCanonicalizer;
   readonly #signatureWire: MajikSignatureV2CborWireCodec;
   readonly #allowExperimental: boolean;
@@ -204,6 +225,14 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     )) {
       throw new MajikLicenseConfigurationError("CriticalExtensionEvaluator must implement supports() and evaluate()");
     }
+    if (options.subjectSessionProofStateProvider && (
+      typeof options.subjectSessionProofStateProvider.issueChallenge !== "function" ||
+      typeof options.subjectSessionProofStateProvider.consumeChallenge !== "function"
+    )) {
+      throw new MajikLicenseConfigurationError(
+        "SubjectSessionProofStateProvider must implement issueChallenge() and consumeChallenge()",
+      );
+    }
 
     this.#factory = options.factory;
     this.#cbor = options.cbor;
@@ -212,15 +241,144 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     this.#activationVerifier = options.activationReceiptVerifier;
     this.#revocationProvider = options.revocationProvider;
     this.#criticalExtensionEvaluator = options.criticalExtensionEvaluator;
+    this.#subjectSessionProofState = options.subjectSessionProofStateProvider;
     this.#canonicalizer = new DeterministicCborV1PayloadCanonicalizer(options.cbor);
     this.#signatureWire = new MajikSignatureV2CborWireCodec();
     this.#allowExperimental = options.allowExperimental === true;
     Object.freeze(this);
   }
 
-  async verifyDetailed(
+  async createSubjectSessionChallenge(
+    input: LicenseVerificationInput,
+    options: Omit<VerificationOptions, "subjectSessionProof">,
+  ): Promise<SubjectSessionChallengeV1> {
+    if (!this.#subjectSessionProofState) {
+      throw new MajikLicenseConfigurationError(
+        "Subject session proof requires a configured durable SubjectSessionProofStateProvider",
+      );
+    }
+    if (!options || !options.subjectId || !options.audience) {
+      throw new MajikLicenseInputError(
+        "Subject session challenge issuance requires an authenticated subject ID and one requested audience",
+      );
+    }
+    if ((options as VerificationOptions).subjectSessionProof !== undefined) {
+      throw new MajikLicenseInputError("A subject session proof must not be supplied when creating its challenge");
+    }
+
+    const now = options.now ?? new Date().toISOString();
+    assertCanonicalTimestamp(now, "verification.now");
+    const verification = await this.#verifyDetailed(input, { ...options, now }, true);
+    if (!verification.usable) {
+      throw new MajikLicenseVerificationError(verification);
+    }
+
+    let license: MajikLicense;
+    try {
+      if (input instanceof MajikLicense) license = input;
+      else if (input instanceof Uint8Array) license = this.#factory.parseCBOR(input);
+      else license = this.#factory.fromJSON(input);
+    } catch (error) {
+      throw new MajikLicenseInputError("Unable to parse license for subject session challenge", { cause: error });
+    }
+    const payload = license.payload;
+    const proofPolicy = payload.subjectProofPolicy;
+    if (!license.isFinalized || proofPolicy?.mode !== "session") {
+      throw new MajikLicensePolicyError("Only a finalized license with subjectProofPolicy session may issue a session challenge");
+    }
+    const subject = payload.subjects.find((candidate) => candidate.subjectId === options.subjectId);
+    if (!subject) throw new MajikLicensePolicyError("Subject is not licensed by this document");
+    const bindings = subject.keyBindings ?? [];
+    if (bindings.length !== 1 || !bindings[0]) {
+      throw new MajikLicensePolicyError("Session proof requires exactly one issuer-authenticated subject key binding");
+    }
+
+    const envelope = MajikSignatureEnvelopeV2.fromJSON(license.document.proofs.signatureEnvelope);
+    const issuerRecords = envelope.signatures.filter(
+      (record) => record.signerId === payload.issuer.signerId,
+    );
+    if (issuerRecords.length !== 1 || !issuerRecords[0]) {
+      throw new MajikLicensePolicyError("License must contain exactly one issuer signature record");
+    }
+    const requiredAlgorithms = Object.freeze(Array.from(issuerRecords[0].algorithms));
+    const challengeRequest = {
+      licenseId: payload.licenseId,
+      finalizedLicenseDigest: digestBytes(license.toBytes()),
+      payloadDigest: digestBytes(this.#canonicalizer.encode(payload)),
+      issuerId: payload.issuer.issuerId,
+      issuerKeyId: payload.issuer.keyId,
+      subjectId: options.subjectId,
+      audience: options.audience,
+      subjectKeyFingerprint: bindings[0].fingerprint,
+      requiredAlgorithms,
+      maxAgeSeconds: proofPolicy.maxAgeSeconds,
+      now,
+    } as const;
+
+    let challenge: SubjectSessionChallengeV1;
+    try {
+      challenge = await this.#subjectSessionProofState.issueChallenge(challengeRequest);
+    } catch (error) {
+      throw new MajikLicenseConfigurationError(
+        "Unable to issue a subject session challenge from the configured state provider",
+        { cause: error },
+      );
+    }
+    try {
+      const challengeRecord = assertPlainRecord(challenge, "subjectSessionChallenge");
+      assertExactKeys(challengeRecord, ["challengeId", "nonce", "issuedAt", "expiresAt"], "subjectSessionChallenge");
+      assertNoUndefinedFields(challengeRecord, "subjectSessionChallenge");
+      if (typeof challenge.challengeId !== "string" ||
+          challenge.challengeId.trim().length === 0 || challenge.challengeId.length > 256 ||
+          !(challenge.nonce instanceof Uint8Array) || challenge.nonce.byteLength !== 32) {
+        throw new Error("Challenge ID or nonce is malformed");
+      }
+      assertCanonicalTimestamp(challenge.issuedAt, "subjectSessionChallenge.issuedAt");
+      assertCanonicalTimestamp(challenge.expiresAt, "subjectSessionChallenge.expiresAt");
+      const issuedAtMs = Date.parse(challenge.issuedAt);
+      const expiresAtMs = Date.parse(challenge.expiresAt);
+      const nowMs = Date.parse(now);
+      const maximumAgeMs = proofPolicy.maxAgeSeconds * 1_000;
+      const notBeforeMs = Date.parse(payload.validity.notBefore ?? payload.validity.issuedAt);
+      const licenseExpiryMs = payload.validity.expiresAt === undefined
+        ? undefined
+        : Date.parse(payload.validity.expiresAt);
+      if (
+        issuedAtMs < Date.parse(payload.validity.issuedAt) ||
+        issuedAtMs < notBeforeMs ||
+        issuedAtMs > nowMs ||
+        expiresAtMs <= nowMs ||
+        expiresAtMs <= issuedAtMs ||
+        expiresAtMs - issuedAtMs > maximumAgeMs ||
+        (licenseExpiryMs !== undefined && expiresAtMs > licenseExpiryMs)
+      ) {
+        throw new Error("Challenge timestamps exceed the signed session or license validity policy");
+      }
+    } catch (error) {
+      throw new MajikLicenseConfigurationError(
+        "Subject session state provider returned an invalid challenge",
+        { cause: error },
+      );
+    }
+    return Object.freeze({
+      challengeId: challenge.challengeId,
+      nonce: Uint8Array.from(challenge.nonce),
+      issuedAt: challenge.issuedAt,
+      expiresAt: challenge.expiresAt,
+    });
+  }
+
+  verifyDetailed(
     input: LicenseVerificationInput,
     options: VerificationOptions = {},
+  ): Promise<VerificationResult> {
+    return this.#verifyDetailed(input, options, false);
+  }
+
+  async #verifyDetailed(
+    input: LicenseVerificationInput,
+    options: VerificationOptions,
+    allowMissingSubjectSessionProof: boolean,
   ): Promise<VerificationResult> {
     const checks: CheckMap = { ...INITIAL_CHECKS };
     const issues: VerificationIssue[] = [];
@@ -870,7 +1028,223 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       addIssue("activation", "UNEXPECTED_ACTIVATION_RECEIPT", "A license with activationPolicy none must not be supplied an activation receipt.");
     }
 
+    if (options.subjectSessionProof !== undefined && payload.subjectProofPolicy?.mode !== "session") {
+      addIssue(
+        "subject",
+        "UNEXPECTED_SUBJECT_SESSION_PROOF",
+        "A subject session proof was supplied but the signed license does not require session proof.",
+      );
+    } else if (payload.subjectProofPolicy?.mode === "session") {
+      if (allowMissingSubjectSessionProof && options.subjectSessionProof === undefined) {
+        // This private path is used only to prepare a fresh challenge. It is
+        // never returned as a verification result to the application.
+        checks.subject = true;
+      } else {
+        const sessionIssue = await this.#verifySubjectSessionProof(
+          license,
+          options,
+          algorithmIds,
+          now,
+          nowMs,
+        );
+        if (sessionIssue) {
+          const messages: Readonly<Record<string, string>> = Object.freeze({
+            SUBJECT_SESSION_SUBJECT_REQUIRED: "Session proof verification requires an authenticated subject ID.",
+            SUBJECT_SESSION_AUDIENCE_REQUIRED: "Session proof verification requires one requested audience.",
+            SUBJECT_SESSION_PROOF_REQUIRED: "This license requires a fresh subject session proof.",
+            SUBJECT_SESSION_BINDING_INVALID: "The subject does not have one unique issuer-authenticated session key binding.",
+            SUBJECT_SESSION_CHALLENGE_INVALID: "Subject session challenge or proof timestamps are malformed or outside policy.",
+            SUBJECT_SESSION_PROOF_INVALID: "Subject session detached signature is invalid for the issuer-authenticated key and algorithm set.",
+            SUBJECT_SESSION_STATE_UNAVAILABLE: "Subject session replay state is unavailable; verification fails closed.",
+            SUBJECT_SESSION_CHALLENGE_NOT_FOUND: "Subject session challenge is unknown to the configured state provider.",
+            SUBJECT_SESSION_CHALLENGE_EXPIRED: "Subject session challenge has expired.",
+            SUBJECT_SESSION_CHALLENGE_BINDING_MISMATCH: "Subject session challenge does not match the verified license and subject context.",
+            SUBJECT_SESSION_PROOF_REPLAY: "Subject session challenge has already been consumed by a different proof.",
+          });
+          addIssue("subject", sessionIssue, messages[sessionIssue] ?? "Subject session proof verification failed.");
+        } else {
+          checks.subject = true;
+        }
+      }
+    }
+
     return finish(true, activationStatus);
+  }
+
+  async #verifySubjectSessionProof(
+    license: MajikLicense,
+    options: VerificationOptions,
+    requiredAlgorithms: readonly string[],
+    now: string,
+    nowMs: number,
+  ): Promise<string | undefined> {
+    if (!options.subjectId) return "SUBJECT_SESSION_SUBJECT_REQUIRED";
+    if (!options.audience) return "SUBJECT_SESSION_AUDIENCE_REQUIRED";
+    const proof = options.subjectSessionProof;
+    if (!proof) return "SUBJECT_SESSION_PROOF_REQUIRED";
+    if (!this.#subjectSessionProofState) return "SUBJECT_SESSION_STATE_UNAVAILABLE";
+
+    try {
+      const proofRecord = assertPlainRecord(proof, "subjectSessionProof");
+      assertExactKeys(proofRecord, ["challenge", "provedAt", "signature"], "subjectSessionProof");
+      assertNoUndefinedFields(proofRecord, "subjectSessionProof");
+      const challengeRecord = assertPlainRecord(proof.challenge, "subjectSessionProof.challenge");
+      assertExactKeys(challengeRecord, ["challengeId", "nonce", "issuedAt", "expiresAt"], "subjectSessionProof.challenge");
+      assertNoUndefinedFields(challengeRecord, "subjectSessionProof.challenge");
+    } catch {
+      return "SUBJECT_SESSION_CHALLENGE_INVALID";
+    }
+
+    const subject = license.payload.subjects.find(
+      (candidate) => candidate.subjectId === options.subjectId,
+    );
+    const bindings = subject?.keyBindings ?? [];
+    if (bindings.length !== 1 || !bindings[0]) return "SUBJECT_SESSION_BINDING_INVALID";
+    const binding = bindings[0];
+    const challenge = proof.challenge;
+    if (!challenge || typeof challenge.challengeId !== "string" ||
+        challenge.challengeId.trim().length === 0 || challenge.challengeId.length > 256 ||
+        !(challenge.nonce instanceof Uint8Array) || challenge.nonce.byteLength !== 32 ||
+        !isJsonObjectValue(proof.signature)) {
+      return "SUBJECT_SESSION_CHALLENGE_INVALID";
+    }
+
+    const maxAgeSeconds = license.payload.subjectProofPolicy?.mode === "session"
+      ? license.payload.subjectProofPolicy.maxAgeSeconds
+      : 0;
+    const maxAgeMs = maxAgeSeconds * 1_000;
+    let issuedAtMs: number;
+    let expiresAtMs: number;
+    let provedAtMs: number;
+    try {
+      assertCanonicalTimestamp(challenge.issuedAt, "subjectSessionChallenge.issuedAt");
+      assertCanonicalTimestamp(challenge.expiresAt, "subjectSessionChallenge.expiresAt");
+      assertCanonicalTimestamp(proof.provedAt, "subjectSessionProof.provedAt");
+      issuedAtMs = Date.parse(challenge.issuedAt);
+      expiresAtMs = Date.parse(challenge.expiresAt);
+      provedAtMs = Date.parse(proof.provedAt);
+    } catch {
+      return "SUBJECT_SESSION_CHALLENGE_INVALID";
+    }
+    const licenseIssuedAtMs = Date.parse(license.payload.validity.issuedAt);
+    const notBeforeMs = Date.parse(
+      license.payload.validity.notBefore ?? license.payload.validity.issuedAt,
+    );
+    const licenseExpiresAtMs = license.payload.validity.expiresAt === undefined
+      ? undefined
+      : Date.parse(license.payload.validity.expiresAt);
+    if (
+      issuedAtMs < licenseIssuedAtMs ||
+      issuedAtMs < notBeforeMs ||
+      issuedAtMs > nowMs ||
+      expiresAtMs <= issuedAtMs ||
+      expiresAtMs <= nowMs ||
+      expiresAtMs - issuedAtMs > maxAgeMs ||
+      (licenseExpiresAtMs !== undefined && expiresAtMs > licenseExpiresAtMs) ||
+      provedAtMs < issuedAtMs ||
+      provedAtMs > nowMs ||
+      provedAtMs >= expiresAtMs ||
+      nowMs - provedAtMs > maxAgeMs ||
+      nowMs - issuedAtMs > maxAgeMs
+    ) {
+      return "SUBJECT_SESSION_CHALLENGE_INVALID";
+    }
+
+    let statementBytes: Uint8Array;
+    try {
+      const statement = buildSubjectSessionProofStatement({
+        license,
+        challenge,
+        subjectId: options.subjectId,
+        audience: options.audience,
+        provedAt: proof.provedAt,
+        cbor: this.#cbor,
+      });
+      statementBytes = encodeSubjectSessionProofStatement(statement, this.#cbor);
+    } catch {
+      return "SUBJECT_SESSION_CHALLENGE_INVALID";
+    }
+
+    let signatureValid = false;
+    try {
+      if (typeof this.#signature.verifyDetached !== "function") {
+        return "SUBJECT_SESSION_PROOF_INVALID";
+      }
+      signatureValid = await this.#signature.verifyDetached({
+        record: proof.signature,
+        payload: statementBytes,
+        domain: MJKLIC_V1_SUBJECT_SESSION_DOMAIN,
+        requiredAlgorithms,
+        expectedSigner: descriptorFromBinding(binding, requiredAlgorithms),
+        allowExperimental: this.#allowExperimental,
+        expectedTimestamp: proof.provedAt,
+        expectedValidUntil: challenge.expiresAt,
+        now,
+      });
+    } catch {
+      signatureValid = false;
+    }
+    if (!signatureValid) return "SUBJECT_SESSION_PROOF_INVALID";
+
+    let proofDigest: LicenseDigest;
+    try {
+      const signatureBytes = this.#cbor.encode(
+        toCborValue(proof.signature, "subjectSessionProof.signature"),
+        MJKLIC_V1_CBOR_OPTIONS,
+      );
+      if (!(signatureBytes instanceof Uint8Array) || signatureBytes.byteLength === 0) {
+        return "SUBJECT_SESSION_PROOF_INVALID";
+      }
+      proofDigest = digestBytes(signatureBytes);
+    } catch {
+      return "SUBJECT_SESSION_PROOF_INVALID";
+    }
+
+    const consumptionRequest = {
+      licenseId: license.payload.licenseId,
+      finalizedLicenseDigest: digestBytes(license.toBytes()),
+      payloadDigest: digestBytes(this.#canonicalizer.encode(license.payload)),
+      issuerId: license.payload.issuer.issuerId,
+      issuerKeyId: license.payload.issuer.keyId,
+      subjectId: options.subjectId,
+      audience: options.audience,
+      subjectKeyFingerprint: binding.fingerprint,
+      requiredAlgorithms: Object.freeze([...requiredAlgorithms]),
+      maxAgeSeconds,
+      now,
+      challenge: Object.freeze({
+        challengeId: challenge.challengeId,
+        nonce: Uint8Array.from(challenge.nonce),
+        issuedAt: challenge.issuedAt,
+        expiresAt: challenge.expiresAt,
+      }),
+      provedAt: proof.provedAt,
+      proofDigest,
+    } as const;
+    let consumption: SubjectSessionChallengeConsumptionResult;
+    try {
+      consumption = await this.#subjectSessionProofState.consumeChallenge(consumptionRequest);
+    } catch {
+      return "SUBJECT_SESSION_STATE_UNAVAILABLE";
+    }
+    if (!consumption || typeof consumption !== "object") {
+      return "SUBJECT_SESSION_STATE_UNAVAILABLE";
+    }
+    switch (consumption.status) {
+      case "consumed":
+      case "already-consumed":
+        return undefined;
+      case "challenge-not-found":
+        return "SUBJECT_SESSION_CHALLENGE_NOT_FOUND";
+      case "challenge-expired":
+        return "SUBJECT_SESSION_CHALLENGE_EXPIRED";
+      case "challenge-binding-mismatch":
+        return "SUBJECT_SESSION_CHALLENGE_BINDING_MISMATCH";
+      case "replay-detected":
+        return "SUBJECT_SESSION_PROOF_REPLAY";
+      default:
+        return "SUBJECT_SESSION_STATE_UNAVAILABLE";
+    }
   }
 
   #evaluateConstraints(

@@ -138,7 +138,7 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 
 ## Phase 4 — Verification and entitlement evaluation
 
-**Next SDK-owned batch:** [MJKLIC V1 subject session proof-of-possession design](docs/superpowers/specs/2026-12-23-subject-session-proof-v1-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-subject-session-proof-v1.md). This closes the current `subjectProofPolicy: session` verification gap before the separate registered-device proof work in Phase 5.
+**Subject session proof-of-possession:** the approved design and implementation plan are recorded in `docs/superpowers/`. This batch adds the detached session statement, signing support, verifier enforcement, and replay-state provider contract. Maintainer-run validation is required before merge; production shared state remains host-owned.
 
 - [x] Implement CLI `verify` and `entitlements` using the verifier/runtime APIs and independently configured public trust stores through the host provider's independent trust-store resolver.
 
@@ -166,11 +166,11 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 - [x] Distinguish finalized, cryptographically verified, activated, and usable states in detailed verification/runtime results.
 - [ ] Implement account-key binding checks.
 - [x] Implement concrete V1 detached activation-receipt signature verification and integrate it with `activationPolicy` for directly trusted authorities.
-- [ ] Implement ongoing session proof-of-possession checks according to `subjectProofPolicy`.
+- [x] Implement V1 subject session proof-of-possession checks according to `subjectProofPolicy`, using a detached purpose-domain signature verified against the unique issuer-authenticated subject binding and exact algorithm set.
 - [x] Require online activation verification to consume a durable, single-use challenge and fail closed on replay or unavailable state storage.
 - [x] Enforce the configured total V2 signature-record ceiling, including the mandatory issuer record, at document validation before cryptographic verification.
 - [x] Require a trusted `CriticalExtensionEvaluator` to recognize and actually evaluate each critical V1 extension in verifier-derived context; missing, unsupported, failed, or malformed evaluation fails closed. Unknown non-critical extensions remain ignorable.
-- [ ] Enforce nonce freshness and single-use tracking for subject/session proof-of-possession flows.
+- [x] Enforce subject-session nonce length, challenge/proof freshness, exact-proof idempotency, and replay rejection through the `SubjectSessionProofStateProvider` contract. The SDK ships the contract and verifier integration; publishers still supply durable shared storage.
 - [ ] Define clock and offline validity policy.
 - [x] Define the trusted `RevocationProvider` boundary and enforce exact reference/license/issuer binding, status age (five-minute default, 24-hour hard cap), status expiry, and fail-closed revoked/unknown/stale outcomes; the provider's authenticated data source remains host-owned.
 - [x] Define the activation-state provider contract for challenge issuance/consumption, idempotent re-verification, replay outcomes, and atomic seat reservation/commit.
@@ -180,6 +180,8 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 **Exit:** every verification outcome has stable reason codes and policy decisions are reproducible.
 
 ## Phase 5 — Device binding and app integration
+
+**Current boundary:** subject session proof-of-possession is implemented in Phase 4. Phase 5 remains focused on the separate device-key proof, platform storage, attestation, and publisher application integration work.
 
 **Goal:** support optional device possession checks and practical publisher integration.
 

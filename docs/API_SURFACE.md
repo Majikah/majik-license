@@ -1,6 +1,6 @@
 # MajikLicense API Surface
 
-**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and issuer/recipient V1 lifecycle services are implemented; Phase 4 now includes the concrete V1 verifier, provider-backed `verify` / `entitlements` CLI handlers, and a concrete detached activation-receipt verifier that requires an `ActivationStateProvider` for challenge consumption and seat-state enforcement. Local validation is pending. Issuer and activation-authority trust are resolved independently from license and receipt contents. The host supplies the durable transactional store and authoritative seat configuration. Revocation responses are bound to the signed reference and checked for freshness (five-minute default, configurable up to 24 hours); the host still owns the authenticated revocation source and any offline policy. Issuer delegation, first-time enrollment, and online device/session proofs remain open.
+**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and issuer/recipient V1 lifecycle services are implemented; Phase 4 now includes the concrete V1 verifier, provider-backed `verify` / `entitlements` CLI handlers, and a concrete detached activation-receipt verifier that requires an `ActivationStateProvider` for challenge consumption and seat-state enforcement. Local validation is pending. Issuer and activation-authority trust are resolved independently from license and receipt contents. The host supplies the durable transactional store and authoritative seat configuration. Revocation responses are bound to the signed reference and checked for freshness (five-minute default, configurable up to 24 hours); the host still owns the authenticated revocation source and any offline policy. Issuer delegation, authenticated first-time enrollment, production durable state storage, and online device proofs remain open. V1 subject-session proof statement generation, detached signing, verifier enforcement, and replay-state provider contracts are implemented.
 
 ## Package entrypoints
 
@@ -44,8 +44,9 @@ The same entry point exports pure helpers for canonical Base64url encoding/decod
 | `MajikLicenseRecipient` | `accept` facade for recipient-side acceptance | Requires the authenticated subject, exact application audience, and local key capability |
 | `MajikLicenseRecipientV1Service` | Concrete V1 recipient lifecycle port | Resolves independent issuer trust, verifies issuer and prior recipient records, matches the local acceptance binding, and appends one purpose-specific acceptance signature |
 | `MajikLicenseVerifier` | Detailed, boolean and throwing verification facade | Pending `MajikLicenseDocumentV1` instances are rejected unconditionally |
-| `MajikLicenseVerifierV1Service` | Concrete V1 verification port | Resolves issuer trust independently; verifies issuer/recipient signatures, algorithm policy, seal, finalization attestation, validity, context, stateful activation, freshness-bounded revocation status, and critical-extension support; unsupported device policies fail closed |
+| `MajikLicenseVerifierV1Service` | Concrete V1 verification port | Resolves issuer trust independently; verifies issuer/recipient/session signatures, exact algorithms, finalization, validity/context, stateful activation and subject-session challenges, revocation freshness, and critical extensions; unsupported device policies fail closed |
 | `MajikLicenseActivationReceiptVerifierV1` | Concrete detached activation receipt verifier | Resolves authority keys independently, verifies the canonical statement and exact bindings/signature, then requires atomic challenge consumption and seat activation through `ActivationStateProvider`; fails closed on replay or state-provider failure |
+| `SubjectSessionProofStateProvider` | Subject-session challenge state port | Issues context-bound 32-byte nonce challenges and atomically consumes verified proof digests; production durable/shared persistence is host-owned |
 | `MajikLicenseRuntime` | Verifier-backed entitlement checks and protected callback wrapper | Defense in depth only; not a DRM guarantee |
 | `MajikLicenseProtocolDispatcher` | Resolves one protocol/schema/container handler tuple | Unknown versions fail closed; no fallback |
 | `MajikLicenseV1Handler` | V1 validation and canonicalization boundary | Uses the injected V1 canonicalizer |
@@ -54,7 +55,7 @@ The same entry point exports pure helpers for canonical Base64url encoding/decod
 | `MajikLicenseV1CborWireCodec` | V1 document-to-CBOR wire codec | Used by the V1 protocol handler, factory parser, immutable document model, and `.mjklic` container |
 | `MajikSignatureV2CborWireCodec` | Versioned Majik Signature V2 envelope/record conversion for MJKLIC | Uses the dependency's own V2 schema and byte-field mapping; temporary dependency-native encoding is never emitted as `.mjklic` bytes |
 | `MajikKeyProviderAdapter` | Concrete `MajikKeyProvider` implementation | Resolves an authenticated subject to a local Majik Key handle; emits public bindings and local raw proof signatures only |
-| `MajikSignatureV2Adapter` | Concrete `MajikSignatureAdapter` implementation | Creates/appends purpose-domain V2 records, verifies envelope and detached records against externally expected signer descriptors, seals envelopes, and signs finalization statements; supports verification-only construction |
+| `MajikSignatureV2Adapter` | Concrete `MajikSignatureAdapter` implementation | Creates/appends purpose-domain V2 records, signs detached session proofs, verifies envelope/detached records against externally expected signer descriptors, seals envelopes, and signs finalization statements; supports verification-only construction |
 
 ## Protocol-aware root orchestrator
 
@@ -147,7 +148,7 @@ The document validator enforces the configured maximum V2 signature-record count
 
 ## Dependency ports
 
-The SDK separates domain operations from concrete cryptographic and external services. Phase 1 defined the activation-policy, detached receipt, activation-state, and generated-recipient-key provisioning contracts. Phase 4 now implements direct-trust receipt signature verification, exact license/subject/key binding, durable-state consumption, replay outcomes, revocation freshness enforcement, and trusted critical-extension evaluation. The production activation database, secure recipient-key generation/delivery, issuer delegation, and enrollment/session/device proof providers remain host/application work.
+The SDK separates domain operations from concrete cryptographic and external services. Phase 1 defined the activation-policy, detached receipt, activation-state, and generated-recipient-key provisioning contracts. Phase 4 implements direct-trust receipt signature verification, exact license/subject/key binding, stateful activation, subject-session proof verification with exact signer/algorithm/context checks, revocation freshness enforcement, and trusted critical-extension evaluation. The production activation/session state databases, secure recipient-key generation/delivery, issuer delegation, authenticated enrollment, and device proof remain host/application work.
 
 | Port | Location | Responsibility |
 |---|---|---|

@@ -21,7 +21,7 @@
 3. **Subject trust boundary:** subject IDs and public-key hints in a license are claims. They become bound to the grant only after validating the issuer's signature and applying the caller's account/identity policy.
 4. **Device boundary:** device metadata can be spoofed. A device key proves possession only if its private key is adequately protected and challenge freshness is enforced.
 5. **Application boundary:** the SDK runs in the publisher's process. An attacker who controls that process may alter code, memory, time, API results, or call paths.
-6. **Network boundary:** activation and revocation services may be unavailable, intercepted, stale, or misconfigured. Their responses require authentication and freshness checks.
+6. **Network/state boundary:** activation, session-proof, and revocation services may be unavailable, intercepted, stale, or misconfigured. Their responses require authentication and freshness checks; challenge consumption requires durable atomic state.
 7. **Provisioning-secret boundary:** the opt-in issuer-generated-key workflow temporarily exposes a recipient recovery phrase to trusted publisher code. That process and the separate delivery channel must be treated as credential-handling infrastructure.
 
 ## 3. Adversaries and capabilities
@@ -56,7 +56,7 @@ The base threat model does not assume the attacker can break the selected signat
 - JSON and CBOR representations of the same payload must produce the same canonical signed bytes.
 - Parsers must enforce hard bounds before expensive processing and reject ambiguous encodings.
 - Subject and audience matching must be explicit; a valid signature does not imply a matching user or product.
-- Replay-sensitive operations must use nonces/challenges and server-side state where applicable.
+- Replay-sensitive activation and subject-session operations use nonces/challenges and server-side state. Exact-proof idempotency is narrowly bounded; copied proof material remains a short-lived bearer artifact for its bound context.
 - Device binding must rely on proof of possession of a device key; hardware properties are supplementary signals.
 - Revocation freshness must be enforced against an independently configured provider: bind evidence to the exact revocation reference/license/issuer, reject future or stale checks, and require an unexpired status. The default maximum status age is five minutes, with a 24-hour hard cap.
 - Unknown critical extensions must fail closed unless a trusted host evaluator recognizes the namespace and successfully evaluates the exact signed extension value in verifier-derived context; non-critical unknown extensions may be ignored.
@@ -156,7 +156,7 @@ The review preserves these distinctions:
 - Deterministic, seeded mutation/property tests are regression coverage, not a sustained coverage-guided fuzzing campaign.
 - A process-local activation test provider demonstrates SDK contract outcomes only. It does not prove production database transactionality, multi-worker seat reservation, or crash recovery.
 - SDK recovery-material serialization tests do not verify a publisher's actual mail, reveal-page, logging, analytics, CLI, support, or crash-report integrations.
-- Device/session proof-of-possession and authenticated first-time enrollment require host and platform integrations that are not shipped as production adapters here.
+- Production device proof-of-possession and authenticated first-time subject enrollment require host/platform integrations. The SDK verifies subject-session signatures but publishers must supply durable shared replay-state storage.
 - The repository now publishes versioned RFC 8949 deterministic-CBOR and MJKLIC V1 purpose-domain byte vectors in `test/vectors/phase6-v1-conformance-vectors.json`; these low-level vectors do not replace full canonical-payload/signature vectors or validation against a second independent MJKLIC implementation.
 - Repository tests and source review do not replace independent cryptographic review or deployment penetration testing.
 
