@@ -43,7 +43,7 @@ const SECRET_FIELD_PATTERNS = [
   /private.*material/,
   /(?:mnemonic|passphrase|password|recovery|seedphrase|seedbytes)/,
   /(?:symmetric|derived).*secret/,
-  /^(?:secret|credential|token|accesstoken)$/,
+  /(?:secret|credential|token)/,
 ] as const;
 
 function assertWellFormedUnicode(value: string, field: string): void {
