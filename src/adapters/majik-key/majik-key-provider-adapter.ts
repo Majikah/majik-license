@@ -13,6 +13,7 @@ import {
 import { assertDenseArray, assertString } from "../../core/validation/guards.js";
 import type { SubjectId } from "../../core/types/common.js";
 import type { PublicKeyDescriptor, SubjectKeyBinding } from "../../core/types/key.js";
+import { encodeBase64Url } from "../../core/utils/encoding.js";
 import type {
   LocalSignatureComponent,
   LocalSignatureRequest,
@@ -28,12 +29,6 @@ export interface MajikKeyProviderAdapterOptions {
   readonly algorithms?: readonly string[];
   /** Experimental signature algorithms are never enabled implicitly. */
   readonly allowExperimental?: boolean;
-}
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 function resolveHandlers(
@@ -108,7 +103,7 @@ export class MajikKeyProviderAdapter implements MajikKeyAdapter {
       keyId: algorithmId,
       algorithmId,
       encoding: "base64url",
-      publicKey: bytesToBase64Url(key.getPublicKey(algorithmId)),
+      publicKey: encodeBase64Url(key.getPublicKey(algorithmId)),
     }));
 
     const binding: SubjectKeyBinding = Object.freeze({
@@ -189,7 +184,7 @@ export class MajikKeyProviderAdapter implements MajikKeyAdapter {
         components.push(Object.freeze({
           keyId: handler.keyId,
           algorithmId: handler.keyId,
-          signature: bytesToBase64Url(signature),
+          signature: encodeBase64Url(signature),
           encoding: "base64url",
         }));
       }

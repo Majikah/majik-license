@@ -1,13 +1,16 @@
 import { MajikLicenseInputError } from "../errors/index.js";
 
+/** Encode bytes as standard padded Base64. */
+export function encodeBase64(bytes: Uint8Array): string {
+  if (!(bytes instanceof Uint8Array)) {
+    throw new MajikLicenseInputError("Base64 encoding input must be Uint8Array");
+  }
+  return encodeBase64(bytes);
+}
+
 /** Encode bytes as canonical unpadded Base64url. */
 export function encodeBase64Url(bytes: Uint8Array): string {
-  if (!(bytes instanceof Uint8Array)) {
-    throw new MajikLicenseInputError("Base64url encoding input must be Uint8Array");
-  }
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return encodeBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 /** Decode a canonical, unpadded Base64url value. */

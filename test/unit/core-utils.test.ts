@@ -7,6 +7,7 @@ import {
   createLicenseDraft,
   decodeBase64Url,
   decodeBase64UrlToBase64,
+  encodeBase64,
   encodeBase64Url,
   equalLicenseDigests,
   equalSignerSets,
@@ -46,7 +47,10 @@ describe("shared validation guards", () => {
 describe("core utility primitives", () => {
   it("encodes and decodes canonical unpadded Base64url", () => {
     const bytes = new TextEncoder().encode("abc");
+    expect(encodeBase64(bytes)).toBe("YWJj");
     expect(encodeBase64Url(bytes)).toBe("YWJj");
+    expect(encodeBase64(new Uint8Array([97]))).toBe("YQ==");
+    expect(encodeBase64Url(new Uint8Array([97]))).toBe("YQ");
     expect(Array.from(decodeBase64Url("YWJj"))).toEqual([97, 98, 99]);
     expect(decodeBase64UrlToBase64("YWJj")).toBe("YWJj");
   });
