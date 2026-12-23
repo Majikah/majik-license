@@ -194,6 +194,30 @@ describe("MJKLIC V1 subject-key enrollment proof-of-possession", () => {
     await expect(issuer.issue(draft)).rejects.toThrow(/SubjectEnrollmentStateProvider is required/i);
   });
 
+  it("fails closed when the trusted challenge-state provider throws during consumption", async () => {
+    const provider: SubjectEnrollmentStateProvider = {
+      issueChallenge: async (request) => ({
+        challengeId: "state-provider-failure-challenge",
+        nonce: new Uint8Array(32).fill(0x44),
+        issuedAt: request.now,
+        expiresAt: new Date(Date.parse(request.now) + 60_000).toISOString(),
+      }),
+      consumeChallenge: async () => {
+        throw new Error("storage unavailable");
+      },
+    };
+    const issuer = createIssuer(provider);
+    const draft = createDraft("license-subject-enrollment-state-provider-failure");
+    const proof = await createProof(issuer, draft);
+    await expect(issuer.issue(draft, {
+      subjectEnrollmentProofs: [{
+        subjectId: SUBJECT_ID,
+        keyFingerprint: subjectBinding.fingerprint,
+        proof,
+      }],
+    })).rejects.toThrow(/Unable to consume subject enrollment challenge state/i);
+  });
+
   it("fails closed when enrollment state exists but a key-bound draft has no proof", async () => {
     const issuer = createIssuer(createTrackedStateProvider().provider);
     const draft = createDraft("license-subject-enrollment-no-proof");
