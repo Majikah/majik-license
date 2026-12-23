@@ -8,58 +8,58 @@ Implement optional, display-only `LicenseMetadata` on the outer MJKLIC V1 docume
 
 ## Task 1 — Domain and public API
 
-- [ ] Add `src/core/types/license-metadata.ts`.
-- [ ] Define `LicenseMetadataValue`, `LicenseMetadataJSON`, `LicenseSoftwareMetadata`, `LicenseIssuerMetadata`, `LicenseApplicationMetadata`, `LicensePlatformMetadata`, and generic `LicenseMetadata<TRequired, TOptional>`.
-- [ ] Require software/issuer/application objects and their `name`; platform remains optional but requires `name` when present.
-- [ ] Add optional `metadata?: LicenseMetadata` to `MjklicDocumentV1`, never to `LicensePayloadV1`.
-- [ ] Add optional metadata storage and immutable `withMetadata()` support to `MajikLicenseDraft`.
-- [ ] Expose safe metadata access and immutable `MajikLicense.withMetadata(metadata | undefined)`; replacement/removal retains identical payload and proof bundle.
-- [ ] Add a backwards-compatible draft/factory metadata option or method without wrapping or renaming existing payload inputs.
-- [ ] Export metadata types and validators through the core type/validation barrels and package root.
-- [ ] Add compile-time type-contract tests for built-in fields and application-required/optional custom fields.
+- [x] Add `src/core/types/license-metadata.ts`.
+- [x] Define `LicenseMetadataValue`, `LicenseMetadataJSON`, `LicenseSoftwareMetadata`, `LicenseIssuerMetadata`, `LicenseApplicationMetadata`, `LicensePlatformMetadata`, and generic `LicenseMetadata<TRequired, TOptional>`.
+- [x] Require software/issuer/application objects and their `name`; platform remains optional but requires `name` when present.
+- [x] Add optional `metadata?: LicenseMetadata` to `MjklicDocumentV1`, never to `LicensePayloadV1`.
+- [x] Add optional metadata storage and immutable `withMetadata()` support to `MajikLicenseDraft`.
+- [x] Expose safe metadata access and immutable `MajikLicense.withMetadata(metadata | undefined)`; replacement/removal retains identical payload and proof bundle.
+- [x] Add a backwards-compatible draft/factory metadata option or method without wrapping or renaming existing payload inputs.
+- [x] Export metadata types and validators through the core type/validation barrels and package root.
+- [x] Add compile-time type-contract tests for built-in fields and application-required/optional custom fields.
 
 ## Task 2 — Strict runtime validation and snapshots
 
-- [ ] Add `src/core/validation/license-metadata-validator.ts` (or equivalently named focused module) and `validateLicenseMetadata()`.
-- [ ] Validate metadata at the outer document boundary; keep `validateLicensePayloadV1()` and canonical payload validation metadata-unaware.
-- [ ] Permit only documented built-in fields and bounded custom JSON fields; reserve every built-in key.
-- [ ] Enforce required core names, optional text/URL rules, Unicode validity, safe integers, and document/metadata limits.
-- [ ] Reject accessors, symbols, inherited/opaque values, explicit undefined, cycles, sparse arrays, secret-bearing keys, and prototype-sensitive names.
-- [ ] Deep-clone/freeze all nested metadata values; expose a safe detached snapshot.
-- [ ] Reuse secret-field scanning and aggregate document bounds for outer metadata.
+- [x] Add `src/core/validation/license-metadata-validator.ts` (or equivalently named focused module) and `validateLicenseMetadata()`.
+- [x] Validate metadata at the outer document boundary; keep `validateLicensePayloadV1()` and canonical payload validation metadata-unaware.
+- [x] Permit only documented built-in fields and bounded custom JSON fields; reserve every built-in key.
+- [x] Enforce required core names, optional text/URL rules, Unicode validity, safe integers, and document/metadata limits.
+- [x] Reject accessors, symbols, inherited/opaque values, explicit undefined, cycles, sparse arrays, secret-bearing keys, and prototype-sensitive names.
+- [x] Deep-clone/freeze all nested metadata values; expose a safe detached snapshot.
+- [x] Reuse secret-field scanning and aggregate document bounds for outer metadata.
 
 ## Task 3 — Lifecycle preservation
 
-- [ ] Carry draft metadata into the newly issued outer document without adding it to the signed payload.
-- [ ] Preserve incoming metadata in recipient acceptance.
-- [ ] Preserve current-pending metadata during acceptance collection; never replace it from recipient response data.
-- [ ] Preserve metadata during finalization and generated-key issuance.
-- [ ] Ensure immutable `withMetadata()` works on pending and finalized documents and permits explicit removal.
+- [x] Carry draft metadata into the newly issued outer document without adding it to the signed payload.
+- [x] Preserve incoming metadata in recipient acceptance.
+- [x] Preserve current-pending metadata during acceptance collection; never replace it from recipient response data.
+- [x] Preserve metadata during finalization and generated-key issuance.
+- [x] Ensure immutable `withMetadata()` works on pending and finalized documents and permits explicit removal.
 
 ## Task 4 — Outer JSON/CBOR serialization only
 
-- [ ] Add `metadata` to the exact outer-document allowlist and normalized result in `validateLicenseDocumentV1()`.
-- [ ] Update `MajikLicenseV1WireMapper.documentToWire/documentFromWire` to encode/decode metadata at the document level.
-- [ ] Keep `LicensePayloadV1`, `v1PayloadToCborWire()`, canonical payload bytes, issuer signatures, and finalization statements unchanged.
-- [ ] Confirm strict JSON and deterministic-CBOR round trips preserve metadata without byte/tag heuristics or URL fetching.
-- [ ] Do not add an unsigned metadata field inside proofs, signatures, or payload claims.
+- [x] Add `metadata` to the exact outer-document allowlist and normalized result in `validateLicenseDocumentV1()`.
+- [x] Update `MajikLicenseV1WireMapper.documentToWire/documentFromWire` to encode/decode metadata at the document level.
+- [x] Keep `LicensePayloadV1`, `v1PayloadToCborWire()`, canonical payload bytes, issuer signatures, and finalization statements unchanged.
+- [x] Confirm strict JSON and deterministic-CBOR round trips preserve metadata without byte/tag heuristics or URL fetching.
+- [x] Do not add an unsigned metadata field inside proofs, signatures, or payload claims.
 
 ## Task 5 — Security and lifecycle tests
 
-- [ ] Add `test/unit/license-metadata.test.ts` for schema, custom fields, rejection rules, limits, snapshots, and `withMetadata()`.
-- [ ] Extend document-validator tests for optional outer metadata and backwards compatibility.
-- [ ] Add JSON/CBOR document round-trip tests.
-- [ ] Add issuer/verifier tests proving payload digest, issuer signature, envelope seal, finalization attestation, and verification status are unaffected by metadata changes.
-- [ ] Add lifecycle tests for draft issuance, recipient acceptance, collection, generated-key issuance, and finalization metadata preservation.
-- [ ] Verify metadata never changes entitlement, audience, activation, acceptance, subject-proof, device-proof, revocation, or authorization decisions.
+- [x] Add `test/unit/license-metadata.test.ts` for schema, custom fields, rejection rules, limits, snapshots, and `withMetadata()`.
+- [x] Extend document-validator tests for optional outer metadata and backwards compatibility.
+- [x] Add JSON/CBOR document round-trip tests.
+- [x] Add issuer/verifier tests proving payload digest, issuer signature, envelope seal, finalization attestation, and verification status are unaffected by metadata changes.
+- [x] Add lifecycle tests for draft issuance, recipient acceptance, collection, generated-key issuance, and finalization metadata preservation.
+- [x] Verify metadata never changes entitlement, audience, activation, acceptance, subject-proof, device-proof, revocation, or authorization decisions.
 
 ## Task 6 — Documentation
 
-- [ ] Update `MJKLIC_SPEC.md` to define outer-document `metadata` as optional, unsigned, replaceable, and excluded from every authenticated/digest scope.
-- [ ] Update `docs/API_SURFACE.md` and README with public types and usage examples.
-- [ ] Update `docs/ISSUANCE_LIFECYCLE.md` to explain draft/document metadata preservation and post-issuance replacement.
-- [ ] Update the threat model to state that display values, including metadata.issuer, are untrusted and cannot be shown as independently verified identity.
-- [ ] Add a compatibility note for strict older readers that reject the new outer field.
+- [x] Update `MJKLIC_SPEC.md` to define outer-document `metadata` as optional, unsigned, replaceable, and excluded from every authenticated/digest scope.
+- [x] Update `docs/API_SURFACE.md` and README with public types and usage examples.
+- [x] Update `docs/ISSUANCE_LIFECYCLE.md` to explain draft/document metadata preservation and post-issuance replacement.
+- [x] Update the threat model to state that display values, including metadata.issuer, are untrusted and cannot be shown as independently verified identity.
+- [x] Add a compatibility note for strict older readers that reject the new outer field.
 
 ## Manual validation gate
 
