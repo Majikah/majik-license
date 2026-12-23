@@ -316,4 +316,39 @@ describe("validateLicensePayloadV1", () => {
     expect(Object.isFrozen(draft.payload)).toBe(true);
     expect(Object.isFrozen(draft.payload.issuer)).toBe(true);
   });
+  it("returns a detached, deeply frozen domain graph", () => {
+    const input = basePayload();
+    const subjectMetadata = { profile: { label: "original" } };
+    const subjectGrantValue = { enabled: true };
+    const licenseGrantValue = { nested: { revision: 1 } };
+    input.subjects[0] = {
+      subjectId: "subject-001",
+      metadata: subjectMetadata,
+      entitlements: [{
+        name: "feature.subject",
+        scope: { kind: "subject", subjectId: "subject-001" },
+        value: subjectGrantValue,
+      }],
+    };
+    input.entitlements = [{
+      name: "feature.license",
+      scope: { kind: "license" },
+      value: licenseGrantValue,
+    }];
+
+    const validated = validateLicensePayloadV1(input);
+
+    subjectMetadata.profile.label = "mutated";
+    subjectGrantValue.enabled = false;
+    licenseGrantValue.nested.revision = 2;
+
+    expect(validated.subjects[0]?.metadata?.profile).toEqual({ label: "original" });
+    expect(validated.subjects[0]?.entitlements?.[0]?.value).toEqual({ enabled: true });
+    expect(validated.entitlements[0]?.value).toEqual({ nested: { revision: 1 } });
+    expect(Object.isFrozen(validated)).toBe(true);
+    expect(Object.isFrozen(validated.subjects)).toBe(true);
+    expect(Object.isFrozen(validated.subjects[0]?.metadata)).toBe(true);
+    expect(Object.isFrozen(validated.entitlements[0]?.value)).toBe(true);
+  });
+
 });
