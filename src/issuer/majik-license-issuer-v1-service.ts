@@ -173,6 +173,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     if (!(draft instanceof MajikLicenseDraft)) {
       throw new MajikLicenseInputError("issue requires a MajikLicenseDraft created by the factory");
     }
+    this.#assertIssuerIdentity(draft.payload);
     const algorithmIds = this.#resolveAlgorithms(options);
     const allowExperimental = options.signaturePolicy?.allowExperimental === true;
     const enrolledPayload = await this.#enrollSubjectKeyBindings(
