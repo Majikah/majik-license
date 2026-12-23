@@ -13,6 +13,7 @@ import {
   assertPlainRecord,
   assertString,
   cloneAndFreezeJson,
+  isJsonObjectValue,
 } from "./guards.js";
 import type { LicensePayloadV1 } from "../types/payload.js";
 import type { EntitlementGrant } from "../types/entitlement.js";
@@ -63,7 +64,7 @@ function jsonObjectValue(
     0,
     maximumStringBytes,
   );
-  if (cloned === null || typeof cloned !== "object" || Array.isArray(cloned)) {
+  if (!isJsonObjectValue(cloned)) {
     throw new MajikLicenseInputError(`${field} must be a JSON object`);
   }
   return cloned;
