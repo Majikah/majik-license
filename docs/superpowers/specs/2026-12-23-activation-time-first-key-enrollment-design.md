@@ -23,7 +23,7 @@ This design closes that gap without rewriting or reopening the finalized license
 - Bind the proof to the exact finalized license digest, license ID, issuer, activation authority/key, subject, complete public-key descriptor set and fingerprint, challenge ID, nonce, required recipient algorithms, and proof timestamps.
 - Have the authority sign the complete public binding and proof evidence in the detached activation receipt.
 - Independently verify the recipient proof and authority signature before consuming activation state.
-- Atomically consume the challenge and activate the seat using the exact first-time enrollment mode, fingerprint, key-set digest, and proof digest.
+- Atomically consume the challenge and activate the seat using the exact first-time enrollment mode, candidate fingerprint, key-set digest, and recipient proof algorithm set.
 - Preserve the existing pre-enrolled-key activation path and existing receipt shape when no first-time proof is needed.
 - Keep the license payload, issuer signature, envelope seal, finalization attestation, and .mjklic document unchanged.
 
@@ -58,8 +58,8 @@ The activation authority must be independently trusted through ActivationAuthori
 6. **Separate purpose domain.** The proof uses MJKLIC:ACTIVATION-ENROLLMENT:V1 followed by a NUL byte. It is not a license payload signature, subject enrollment proof, recipient acceptance, activation receipt signature, subject-session proof, or device-session proof.
 7. **Fresh challenge.** First-time challenge includes a 32-byte unpredictable nonce, canonical timestamps, and a maximum V1 lifetime of 300 seconds. Its expiry cannot exceed the license expiry.
 8. **Verify before state consumption.** The activation authority host verifies the recipient proof before signing the receipt. The SDK verifies the activation authority signature and exact receipt context before calling ActivationStateProvider.consumeChallenge().
-9. **State binds first-time mode.** The challenge and consumption records bind the first-time/pre-enrolled mode, key fingerprint, key-set digest, algorithms, and (for first-time) proof digest. A challenge issued for one mode cannot be consumed through the other.
-10. **Atomic replay and seat state.** Challenge consumption, proof-digest idempotency, activation-ID uniqueness, and seat reservation/commit remain one atomic provider transition. The provider must be durable and shared in production.
+9. **State binds first-time mode.** The challenge and consumption records bind the first-time/pre-enrolled mode, key fingerprint, key-set digest, and recipient proof algorithms. A challenge issued for one mode cannot be consumed through the other.
+10. **Atomic replay and seat state.** Challenge consumption, exact activation-tuple idempotency, activation-ID uniqueness, and seat reservation/commit remain one atomic provider transition. The provider must be durable and shared in production.
 11. **Authority receipt binds the result.** The activation authority's signed receipt contains the complete public key binding, fingerprint, challenge ID, and recipient proof data. It must not accept a binding substitution after proof verification.
 12. **No license mutation.** The new key is not inserted into the original payload or proof bundle. The finalized license bytes and digest remain unchanged.
 13. **No implicit policy upgrade.** A receipt key cannot retroactively make an issuer-signed acceptance or session-proof policy valid when that policy required a pre-enrolled key.
