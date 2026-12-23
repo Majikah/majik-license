@@ -121,16 +121,37 @@ describe("core utility primitives", () => {
     const result = buildSignerDescriptorFromBinding({
       fingerprint: "subject-key-fingerprint",
       keys: [
-        { keyId: "ed25519", algorithmId: "classic:ed25519", encoding: "base64url", publicKey: "YWJj" },
+        {
+          keyId: "classic:ed25519",
+          algorithmId: "classic:ed25519",
+          encoding: "base64url",
+          publicKey: "YWJj",
+        },
       ],
     }, ["classic:ed25519"]);
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.descriptor).toEqual({
         signerId: "subject-key-fingerprint",
-        keys: [{ keyId: "ed25519", algorithmId: "classic:ed25519", encoding: "base64url", publicKey: "YWJj" }],
+        keys: [{
+          keyId: "classic:ed25519",
+          algorithmId: "classic:ed25519",
+          encoding: "base64url",
+          publicKey: "YWJj",
+        }],
       });
     }
+
+    expect(buildSignerDescriptorFromBinding({
+      fingerprint: "subject-key-fingerprint",
+      keys: [{
+        keyId: "ed25519",
+        algorithmId: "classic:ed25519",
+        encoding: "base64url",
+        publicKey: "YWJj",
+      }],
+    }, ["classic:ed25519"])).toEqual({ success: false, reason: "non-canonical-key" });
+
     expect(buildSignerDescriptorFromBinding({
       fingerprint: "subject-key-fingerprint",
       keys: [],
