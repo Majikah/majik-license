@@ -181,7 +181,7 @@ try {
 // Deliver licenseBytes through the normal license channel.
 ~~~
 
-The implemented method accepts a dedicated `RecipientKeyProvisioningProvider`, not the ordinary `MajikKeyProvider`. The provider is an application-supplied, security-sensitive capability. MajikLicense passes only the exact license ID, authenticated subject ID, and issuer-resolved required signature algorithms. It does not request or validate a recovery-profile ID, recovery material language, entropy size, word count, or derivation scheme.
+The implemented method accepts a dedicated `RecipientKeyProvisioningProvider`, not the ordinary `MajikKeyProvider`. The provider is an application-supplied, security-sensitive capability. MajikLicense passes only the exact license ID, authenticated subject ID, and issuer-resolved required signature algorithms. It does not request or validate a recovery-profile ID, mnemonic language, entropy size, word count, or derivation scheme.
 
 MajikLicense retains `@majikah/majik-key` as a direct dependency for its concrete key/signature adapters. When the application uses Majik Key to create or recover an account, the developer calls Majik Key's public APIs directly and owns account labels, local vault passphrases, storage, unlocking, recovery format, and any provider-specific metadata needed for restoration. MajikLicense does not clone these features or wrap them in a second account-management API.
 
@@ -216,9 +216,9 @@ The publisher is responsible for delivering the recovery material separately fro
 - Deliver the .mjklic through the normal license delivery channel.
 - Deliver recovery material through a separate, authenticated, recipient-specific channel with re-authentication or an equivalent strong identity check.
 - Prefer a short-lived, single-use authenticated reveal page in the publisher's account portal. Email may notify the user or carry a one-time claim link, but must not contain the plaintext recovery material.
-- An in-app banner may initiate the reveal only inside an authenticated recipient session; it must not expose the phrase to an unauthenticated browser, shared device, telemetry, analytics, or third-party scripts.
+- An in-app banner may initiate the reveal only inside an authenticated recipient session; it must not expose the recovery secret to an unauthenticated browser, shared device, telemetry, analytics, or third-party scripts.
 - Do not place the recovery material in URLs, query strings, shell arguments, logs, crash reports, analytics events, support tickets, ordinary email bodies, or persistent application telemetry.
-- Do not retain the phrase in publisher databases or ordinary logs. Restrict access to the provisioning response, use short-lived handling, and define incident/reissue procedures.
+- Do not retain the recovery secret in publisher databases or ordinary logs. Restrict access to the provisioning response, use short-lived handling, and define incident/reissue procedures.
 - Tell the recipient to store the recovery material securely and never share it. Do not dismiss the only reveal opportunity before the recipient has had a clear chance to save it.
 
 Email and banner delivery are transport/UI choices, not core SDK behavior. MajikLicense should return a typed result; the publisher implements delivery using its own authenticated account and messaging systems.
