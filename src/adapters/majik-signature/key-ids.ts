@@ -14,7 +14,7 @@ export function toMajikKeyIds(
   if (!Array.isArray(algorithmIds) || algorithmIds.length === 0) {
     throw new MajikLicenseInputError(`${field} must be a non-empty algorithm list`);
   }
-  const requested = Array.from(algorithmIds);
+  const requested: string[] = Array.from(algorithmIds);
   let handlers: ReturnType<typeof resolveSignatureAlgorithms>;
   try {
     handlers = resolveSignatureAlgorithms(requested);
@@ -24,7 +24,7 @@ export function toMajikKeyIds(
     });
   }
 
-  const resolved = requested.map((algorithmId) => {
+  const resolved = requested.map((algorithmId: string) => {
     const handler = handlers.find((candidate) => candidate.keyId === algorithmId);
     if (!handler) {
       throw new MajikLicenseInputError(`${field} contains an unregistered signature algorithm`);
