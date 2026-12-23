@@ -1,5 +1,4 @@
 import { MajikHash, MajikSignatureEnvelopeV2, type ExpectedSignerV2 } from "@majikah/majik-signature";
-import type { KeyId } from "@majikah/majik-key";
 import {
   MajikLicenseAuthorizationError,
   MajikLicenseConfigurationError,
@@ -8,7 +7,8 @@ import {
   MajikLicenseTrustError,
   MajikLicenseValidityError,
 } from "../core/errors/index.js";
-import { MJKLIC_V1_CBOR_OPTIONS, type CborValue, type DeterministicCborCodec } from "../core/cbor/types.js";
+import { MJKLIC_V1_CBOR_OPTIONS, type DeterministicCborCodec } from "../core/cbor/types.js";
+import { toCborValue } from "../core/cbor/value.js";
 import { MajikLicense } from "../core/model/majik-license.js";
 import type { IssuerTrustProvider, TrustedIssuerKey } from "../core/types/issuer.js";
 import type { LicensePayloadV1 } from "../core/types/payload.js";
@@ -19,13 +19,15 @@ import type {
 import type { SignerDescriptor, SubjectKeyBinding } from "../core/types/key.js";
 import type { SubjectId } from "../core/types/common.js";
 import type { MajikLicenseFactory } from "../factory/majik-license-factory.js";
-import { assertCanonicalTimestamp } from "../core/validation/guards.js";
+import { assertCanonicalTimestamp, assertPlainRecord } from "../core/validation/guards.js";
 import {
   DeterministicCborV1PayloadCanonicalizer,
   MJKLIC_V1_ACCEPTANCE_DOMAIN,
   MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
 } from "../protocol/v1/canonical.js";
 import type { MajikSignatureAdapter } from "../adapters/majik-signature/types.js";
+import { toMajikKeyIds } from "../adapters/majik-signature/key-ids.js";
+import { toMajikSignatureEnvelopeV2Data } from "../adapters/majik-signature/sdk-data.js";
 import type { MajikLicenseRecipientPort, RecipientAcceptOptions } from "./types.js";
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -71,7 +73,7 @@ function stableJson(value: unknown): string {
     return encoded === undefined ? "undefined" : encoded;
   }
   if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
-  const record = value as Record<string, unknown>;
+  const record = assertPlainRecord(value, "stable JSON value");
   return "{" + Object.keys(record).sort().map((key) =>
     JSON.stringify(key) + ":" + stableJson(record[key]),
   ).join(",") + "}";
@@ -105,12 +107,25 @@ function sameSignerSets(
 }
 
 function toExpectedSigner(descriptor: SignerDescriptor): ExpectedSignerV2 {
+  const keyIds = toMajikKeyIds(
+    descriptor.keys.map((key) => key.algorithmId),
+    `signer ${descriptor.signerId} algorithms`,
+  );
+  const keys = descriptor.keys.map((key) => {
+    const id = keyIds.find((candidate) => candidate === key.algorithmId);
+    if (!id || key.keyId !== key.algorithmId || key.encoding !== "base64url") {
+      throw new MajikLicenseInputError(
+        "Signer " + descriptor.signerId + " has a non-canonical public-key descriptor",
+      );
+    }
+    return Object.freeze({
+      id,
+      publicKey: base64UrlToBase64(key.publicKey, "signer " + descriptor.signerId + " public key"),
+    });
+  });
   return Object.freeze({
     signerId: descriptor.signerId,
-    keys: Object.freeze(descriptor.keys.map((key) => Object.freeze({
-      id: key.algorithmId as KeyId,
-      publicKey: base64UrlToBase64(key.publicKey, "signer " + descriptor.signerId + " public key"),
-    })).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    keys: Object.freeze(keys.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
   });
 }
 
@@ -313,12 +328,12 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
       acceptedAt,
     });
     const statementBytes = this.#cbor.encode(
-      statement as unknown as CborValue,
+      toCborValue(statement, "recipientAcceptanceStatement"),
       MJKLIC_V1_CBOR_OPTIONS,
     );
 
     const appendedData = await this.#signature.appendSignature(
-      envelope.toJSON() as unknown as MajikSignatureEnvelopeV2Data,
+      toMajikSignatureEnvelopeV2Data(envelope.toJSON()),
       {
         payload: statementBytes,
         domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
@@ -363,7 +378,7 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
       );
     }
     const appendedValid = await this.#signature.verify({
-      envelope: appended.toJSON() as unknown as MajikSignatureEnvelopeV2Data,
+      envelope: toMajikSignatureEnvelopeV2Data(appended.toJSON()),
       payload: statementBytes,
       domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
       requiredAlgorithms: verified.algorithmIds,
@@ -468,15 +483,19 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
       );
     }
 
+    const trustedSignerId = trusted.signerId;
     const issuerRecords = envelope.signatures.filter((record) =>
-      record.signerId === trusted!.signerId,
+      record.signerId === trustedSignerId,
     );
     if (issuerRecords.length !== 1) {
       throw new MajikLicenseAuthorizationError(
         "Pending envelope must contain exactly one mandatory issuer signature",
       );
     }
-    const issuerRecord = issuerRecords[0]!;
+    const issuerRecord = issuerRecords[0];
+    if (!issuerRecord) {
+      throw new MajikLicenseAuthorizationError("Pending envelope is missing its mandatory issuer signature");
+    }
     const algorithms = Array.from(issuerRecord.algorithms);
     const resolved = this.#signature.resolveAlgorithms({
       requested: algorithms,
