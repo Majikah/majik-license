@@ -152,6 +152,11 @@ function validateKeyBinding(value: unknown, field: string): SubjectKeyBinding {
   const enrollmentProofId = item.enrollmentProofId === undefined
     ? undefined
     : requireString(item.enrollmentProofId, `${field}.enrollmentProofId`, 256);
+  if ((enrolledAt === undefined) !== (enrollmentProofId === undefined)) {
+    throw new MajikLicenseInputError(
+      `${field}.enrolledAt and ${field}.enrollmentProofId must be supplied together`,
+    );
+  }
 
   return Object.freeze({
     fingerprint,
