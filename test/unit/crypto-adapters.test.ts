@@ -20,9 +20,10 @@ import type { SignerDescriptor } from "../../src/core/types/key.js";
 import type { MajikLicenseFinalizationStatementV1, MajikSignatureEnvelopeV2Data } from "../../src/core/types/proofs.js";
 import type { JsonObject, JsonValue } from "../../src/core/types/common.js";
 import { isJsonObjectValue } from "../../src/core/validation/guards.js";
+import { toMajikKeyIds } from "../../src/adapters/majik-signature/key-ids.js";
 
 const passphrase = "majik-license-adapter-test-passphrase";
-const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
+const ALGORITHMS: readonly KeyId[] = toMajikKeyIds(DEFAULT_SIGNATURE_ALGORITHMS);
 
 let issuerKey: MajikKey;
 let recipientKey: MajikKey;
@@ -65,8 +66,14 @@ function asJsonObject(value: JsonValue | undefined, field: string): JsonObject {
   return value;
 }
 
+function isJsonArrayValue(value: JsonValue): value is readonly JsonValue[] {
+  return Array.isArray(value);
+}
+
 function asJsonArray(value: JsonValue | undefined, field: string): readonly JsonValue[] {
-  if (!Array.isArray(value)) throw new Error(field + " must be a JSON array");
+  if (value === undefined || !isJsonArrayValue(value)) {
+    throw new Error(field + " must be a JSON array");
+  }
   return value;
 }
 
@@ -170,7 +177,7 @@ describe("concrete Majik crypto adapters", () => {
     expect(JSON.stringify(binding)).not.toMatch(/private|secret|mnemonic/i);
 
     const message = new TextEncoder().encode("MJKLIC:SUBJECT-PROOF:V1\0challenge");
-    const keypair = recipientKey.getKeypair(ALGORITHMS[0]! as KeyId);
+    const keypair = recipientKey.getKeypair(ALGORITHMS[0]!);
     const secretBefore = Uint8Array.from(keypair.private);
     const components = await provider.sign({
       subjectId: "subject-001",
