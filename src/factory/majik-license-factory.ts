@@ -3,9 +3,34 @@ import { resolveLicenseLimits, type LicenseLimits } from "../core/limits.js";
 import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import { MajikLicense } from "../core/model/majik-license.js";
 import type { FactoryOptions, SerializationOptions } from "../core/types/options.js";
-import type { LicenseDocumentCodecs } from "./types.js";
+import type {
+  LicenseDocumentCodecs,
+  MultiUserLicenseDraftOptions,
+  PerpetualLicenseDraftOptions,
+  SingleUserLicenseDraftOptions,
+} from "./types.js";
 import type { MjklicDocumentV1 } from "../core/types/document.js";
 import { MajikLicenseV1CborWireCodec } from "../protocol/v1/cbor-wire-codec.js";
+import { assertPlainRecord } from "../core/validation/guards.js";
+
+function copyProfileRecord(value: unknown, field: string): Record<string, unknown> {
+  const source = assertPlainRecord(value, field);
+  const copy: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+  for (const key of Reflect.ownKeys(source)) {
+    if (typeof key !== "string") {
+      throw new MajikLicenseInputError(`${field} must not contain symbol keys`);
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(source, key);
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor) ||
+        descriptor.get !== undefined || descriptor.set !== undefined) {
+      throw new MajikLicenseInputError(`${field} must contain enumerable own data properties only`, {
+        context: { field, key },
+      });
+    }
+    copy[key] = descriptor.value;
+  }
+  return copy;
+}
 
 /** The single validated construction and document-parsing boundary. */
 export class MajikLicenseFactory {
@@ -27,6 +52,48 @@ export class MajikLicenseFactory {
 
   static createDraft(input: unknown, options: FactoryOptions = {}): MajikLicenseDraft {
     return MajikLicenseDraft.create(input, options.limits);
+  }
+
+  createSingleUserLicenseDraft(input: SingleUserLicenseDraftOptions): MajikLicenseDraft {
+    const claims = copyProfileRecord(input, "singleUserLicense");
+    const subject = claims.subject;
+    delete claims.subject;
+    return MajikLicenseFactory.createDraft({
+      ...claims,
+      schema: "MJKLIC-PAYLOAD",
+      schemaVersion: 1,
+      subjects: [subject],
+    }, { limits: this.#limits });
+  }
+
+  createMultiUserLicenseDraft(input: MultiUserLicenseDraftOptions): MajikLicenseDraft {
+    const claims = copyProfileRecord(input, "multiUserLicense");
+    const subjects = claims.subjects;
+    if (!Array.isArray(subjects) || subjects.length < 2) {
+      throw new MajikLicenseInputError("Multi-user license options must include at least two subjects");
+    }
+    delete claims.subjects;
+    return MajikLicenseFactory.createDraft({
+      ...claims,
+      schema: "MJKLIC-PAYLOAD",
+      schemaVersion: 1,
+      subjects,
+    }, { limits: this.#limits });
+  }
+
+  createPerpetualLicenseDraft(input: PerpetualLicenseDraftOptions): MajikLicenseDraft {
+    const claims = copyProfileRecord(input, "perpetualLicense");
+    const validity = copyProfileRecord(claims.validity, "perpetualLicense.validity");
+    if (Object.hasOwn(validity, "expiresAt")) {
+      throw new MajikLicenseInputError("Perpetual license validity must not include expiresAt");
+    }
+    delete claims.validity;
+    return MajikLicenseFactory.createDraft({
+      ...claims,
+      schema: "MJKLIC-PAYLOAD",
+      schemaVersion: 1,
+      validity,
+    }, { limits: this.#limits });
   }
 
   fromJSON(input: unknown): MajikLicense {

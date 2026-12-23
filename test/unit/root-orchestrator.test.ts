@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   MajikLicense,
   MajikLicenseV1Api,
+  type MajikLicenseOptions,
 } from "../../src/majik-license.js";
+import { MajikLicenseDraft } from "../../src/core/model/majik-license-draft.js";
+import type { IssueOptions } from "../../src/core/types/options.js";
 import { MajikLicense as MajikLicenseDocumentV1 } from "../../src/core/model/majik-license.js";
 import {
   MajikLicenseConfigurationError,
@@ -12,13 +15,34 @@ import {
 import { MAJIK_LICENSE_DOCUMENT_MODEL, type MajikLicenseDocumentModel } from "../../src/core/model/types.js";
 import type { ProtocolHandler } from "../../src/protocol/protocol-handler.js";
 import type { LicenseDocumentCodecs } from "../../src/factory/types.js";
-import { createLicenseCodecs, createPendingDocument } from "../fixtures/license.js";
+import { createLicenseCodecs, createPendingDocument, createPendingLicense } from "../fixtures/license.js";
 
-function createRoot(options: { codecs?: LicenseDocumentCodecs; additionalProtocolHandlers?: readonly ProtocolHandler[] } = {}) {
+function createRoot(options: {
+  codecs?: LicenseDocumentCodecs;
+  additionalProtocolHandlers?: readonly ProtocolHandler[];
+  issuer?: MajikLicenseOptions["issuer"];
+} = {}) {
   return new MajikLicense({
     codecs: options.codecs ?? createLicenseCodecs(),
     additionalProtocolHandlers: options.additionalProtocolHandlers,
+    issuer: options.issuer,
   });
+}
+
+function profileClaims(licenseId: string) {
+  return {
+    licenseId,
+    issuer: {
+      issuerId: "publisher.example",
+      keyId: "issuer-key",
+      signerId: "issuer-fingerprint",
+    },
+    audience: ["com.publisher.desktop"],
+    entitlements: [],
+    validity: { issuedAt: "2026-01-01T00:00:00.000Z" },
+    acceptancePolicy: { mode: "none" as const },
+    activationPolicy: { mode: "none" as const },
+  };
 }
 
 describe("MajikLicense root orchestrator", () => {
@@ -288,4 +312,114 @@ describe("MajikLicense root orchestrator", () => {
 
     expect(() => MajikLicense.getProtocolVersion(new Uint8Array([1]))).toThrow(MajikLicenseInputError);
   });
+  it("creates a validated single-user draft from explicit claims", () => {
+    const root = createRoot();
+    const draft = root.createSingleUserLicenseDraft({
+      ...profileClaims("single-user-license"),
+      subject: { subjectId: "user-001" },
+    });
+
+    expect(draft).toBeInstanceOf(MajikLicenseDraft);
+    expect(draft.payload.subjects).toEqual([{ subjectId: "user-001" }]);
+    expect(draft.payload.licenseId).toBe("single-user-license");
+    expect(Object.isFrozen(draft.payload)).toBe(true);
+  });
+
+  it("creates a multi-user draft for two or more distinct subjects", () => {
+    const root = createRoot();
+    const draft = root.createMultiUserLicenseDraft({
+      ...profileClaims("multi-user-license"),
+      subjects: [
+        { subjectId: "user-001" },
+        { subjectId: "user-002" },
+      ],
+    });
+
+    expect(draft.payload.subjects.map((subject) => subject.subjectId)).toEqual([
+      "user-001",
+      "user-002",
+    ]);
+  });
+
+  it("creates perpetual drafts without an expiry timestamp", () => {
+    const root = createRoot();
+    const draft = root.createPerpetualLicenseDraft({
+      ...profileClaims("perpetual-license"),
+      subjects: [{ subjectId: "user-001" }],
+    });
+
+    expect(draft.payload.validity).toEqual({
+      issuedAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(draft.payload.validity.expiresAt).toBeUndefined();
+  });
+
+  it("rejects an expiry timestamp on a perpetual profile", () => {
+    const root = createRoot();
+    const validityWithExpiry = {
+      issuedAt: "2026-01-01T00:00:00.000Z",
+      expiresAt: "2027-01-01T00:00:00.000Z",
+    };
+    const input = {
+      ...profileClaims("not-perpetual"),
+      subjects: [{ subjectId: "user-001" }],
+      validity: validityWithExpiry,
+    };
+
+    expect(() => root.createPerpetualLicenseDraft(input)).toThrow(MajikLicenseInputError);
+  });
+
+  it("creates and issues a single-user license through the configured issuer facade", async () => {
+    const issued = createPendingLicense();
+    let receivedDraft: MajikLicenseDraft | undefined;
+    let receivedOptions: IssueOptions | undefined;
+    const issue = vi.fn(async (draft: MajikLicenseDraft, options?: IssueOptions) => {
+      receivedDraft = draft;
+      receivedOptions = options;
+      return issued;
+    });
+    const root = createRoot({ issuer: { issue } });
+    const issueOptions: IssueOptions = {};
+
+    const result = await root.issueSingleUserLicense({
+      ...profileClaims("issued-single-user-license"),
+      subject: { subjectId: "user-001" },
+    }, issueOptions);
+
+    expect(result).toBe(issued);
+    expect(issue).toHaveBeenCalledOnce();
+    expect(issue).toHaveBeenCalledWith(expect.any(MajikLicenseDraft), issueOptions);
+    expect(receivedDraft).toBeInstanceOf(MajikLicenseDraft);
+    expect(receivedDraft?.payload.subjects).toEqual([{ subjectId: "user-001" }]);
+    expect(receivedOptions).toBe(issueOptions);
+  });
+
+  it("rejects accessor-backed profile options without executing their getters", () => {
+    const root = createRoot();
+    const input = {
+      ...profileClaims("accessor-profile"),
+      subject: { subjectId: "user-001" },
+    };
+    let invoked = false;
+    Object.defineProperty(input, "issuer", {
+      enumerable: true,
+      get: () => {
+        invoked = true;
+        throw new Error("getter must not execute");
+      },
+    });
+
+    expect(() => root.createSingleUserLicenseDraft(input)).toThrow(MajikLicenseInputError);
+    expect(invoked).toBe(false);
+  });
+
+  it("fails closed when an issue shortcut is used without an issuer facade", () => {
+    const root = createRoot();
+
+    expect(() => root.issueSingleUserLicense({
+      ...profileClaims("missing-issuer"),
+      subject: { subjectId: "user-001" },
+    })).toThrow(MajikLicenseConfigurationError);
+  });
+
 });

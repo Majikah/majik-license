@@ -25,11 +25,23 @@ import { MajikLicenseV1Handler } from "./protocol/v1/handler.js";
 import { MajikLicenseV1CborWireCodec } from "./protocol/v1/cbor-wire-codec.js";
 import type { V1PayloadCanonicalizer } from "./protocol/v1/canonical.js";
 import { MajikLicenseFactory } from "./factory/majik-license-factory.js";
-import type { LicenseDocumentCodecs } from "./factory/types.js";
+import type {
+  LicenseDocumentCodecs,
+  MultiUserLicenseDraftOptions,
+  PerpetualLicenseDraftOptions,
+  SingleUserLicenseDraftOptions,
+} from "./factory/types.js";
+import type { IssueOptions } from "./core/types/options.js";
+import type { MajikLicenseIssuer } from "./issuer/majik-license-issuer.js";
 
 export interface MajikLicenseOptions {
   /** Strict JSON and deterministic-CBOR codec implementations. */
   readonly codecs: LicenseDocumentCodecs;
+  /**
+   * Optional issuer facade used by the root's issue convenience methods.
+   * Draft creation and parsing remain available without issuer configuration.
+   */
+  readonly issuer?: Pick<MajikLicenseIssuer, "issue">;
   readonly limits?: Partial<LicenseLimits>;
   /** Additional protocol generations; V1 is registered automatically. */
   readonly additionalProtocolHandlers?: readonly ProtocolHandler[];
@@ -126,6 +138,18 @@ export class MajikLicenseV1Api {
     return MajikLicenseFactory.createDraft(input, { limits: this.#limits });
   }
 
+  createSingleUserLicenseDraft(input: SingleUserLicenseDraftOptions): MajikLicenseDraft {
+    return this.factory.createSingleUserLicenseDraft(input);
+  }
+
+  createMultiUserLicenseDraft(input: MultiUserLicenseDraftOptions): MajikLicenseDraft {
+    return this.factory.createMultiUserLicenseDraft(input);
+  }
+
+  createPerpetualLicenseDraft(input: PerpetualLicenseDraftOptions): MajikLicenseDraft {
+    return this.factory.createPerpetualLicenseDraft(input);
+  }
+
   fromJSON(input: unknown): MajikLicenseDocumentV1 {
     return this.factory.fromJSON(input);
   }
@@ -153,6 +177,7 @@ export class MajikLicense {
   readonly #codecs: LicenseDocumentCodecs;
   readonly #limits: LicenseLimits;
   readonly #dispatcher: MajikLicenseProtocolDispatcher;
+  readonly #issuer?: Pick<MajikLicenseIssuer, "issue">;
 
   constructor(options: MajikLicenseOptions) {
     if (!options || typeof options !== "object") {
@@ -162,6 +187,11 @@ export class MajikLicense {
         !Array.isArray(options.additionalProtocolHandlers)) {
       throw new MajikLicenseConfigurationError("additionalProtocolHandlers must be an array");
     }
+    if (options.issuer !== undefined &&
+        (!options.issuer || typeof options.issuer.issue !== "function")) {
+      throw new MajikLicenseConfigurationError("issuer must expose an issue(draft, options?) method");
+    }
+    this.#issuer = options.issuer;
     this.#codecs = options.codecs;
     this.#limits = resolveLicenseLimits(options.limits);
 
@@ -353,11 +383,71 @@ export class MajikLicense {
 
   /** Create a draft using the current default protocol (V1 in this release). */
   createDraft(input: unknown): MajikLicenseDraft {
-    const currentProtocolVersion: number = MajikLicense.currentProtocolVersion;
-    if (currentProtocolVersion !== this.v1.version) {
+    return this.requireCurrentV1DraftApi().createDraft(input);
+  }
+
+  /** Create a validated draft addressed to exactly one end user. */
+  createSingleUserLicenseDraft(input: SingleUserLicenseDraftOptions): MajikLicenseDraft {
+    return this.requireCurrentV1DraftApi().createSingleUserLicenseDraft(input);
+  }
+
+  /** Create a validated draft addressed to two or more end users. */
+  createMultiUserLicenseDraft(input: MultiUserLicenseDraftOptions): MajikLicenseDraft {
+    return this.requireCurrentV1DraftApi().createMultiUserLicenseDraft(input);
+  }
+
+  /** Create a validated draft with no expiry timestamp (a perpetual license). */
+  createPerpetualLicenseDraft(input: PerpetualLicenseDraftOptions): MajikLicenseDraft {
+    return this.requireCurrentV1DraftApi().createPerpetualLicenseDraft(input);
+  }
+
+  /**
+   * Issue an existing validated draft through the explicitly configured issuer.
+   * The issuer may return a pending or finalized document according to its
+   * recipient-acceptance policy.
+   */
+  issue(draft: MajikLicenseDraft, options?: IssueOptions): Promise<MajikLicenseDocumentV1> {
+    return this.requireIssuer().issue(draft, options);
+  }
+
+  /** Create and issue a single-user license in one call. */
+  issueSingleUserLicense(
+    input: SingleUserLicenseDraftOptions,
+    options?: IssueOptions,
+  ): Promise<MajikLicenseDocumentV1> {
+    return this.issue(this.createSingleUserLicenseDraft(input), options);
+  }
+
+  /** Create and issue a multi-user license in one call. */
+  issueMultiUserLicense(
+    input: MultiUserLicenseDraftOptions,
+    options?: IssueOptions,
+  ): Promise<MajikLicenseDocumentV1> {
+    return this.issue(this.createMultiUserLicenseDraft(input), options);
+  }
+
+  /** Create and issue a perpetual license for one or more subjects in one call. */
+  issuePerpetualLicense(
+    input: PerpetualLicenseDraftOptions,
+    options?: IssueOptions,
+  ): Promise<MajikLicenseDocumentV1> {
+    return this.issue(this.createPerpetualLicenseDraft(input), options);
+  }
+
+  private requireCurrentV1DraftApi(): MajikLicenseV1Api {
+    if (MajikLicense.currentProtocolVersion !== this.v1.version) {
       throw new MajikLicenseConfigurationError("The current protocol has no registered draft facade");
     }
-    return this.v1.createDraft(input);
+    return this.v1;
+  }
+
+  private requireIssuer(): Pick<MajikLicenseIssuer, "issue"> {
+    if (!this.#issuer) {
+      throw new MajikLicenseConfigurationError(
+        "Issue methods require an issuer facade in MajikLicenseOptions.issuer",
+      );
+    }
+    return this.#issuer;
   }
 }
 

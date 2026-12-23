@@ -335,3 +335,13 @@ Re-run all commands against the release candidate; merged PR history is not a su
 - [ ] Runtime and dependency support matrix is documented.
 - [ ] Release and key-rotation procedures are documented.
 - [x] Add an explicit GitHub Actions CI workflow for source/test typechecking, unit, CLI, end-to-end, full-suite, and build validation; the first workflow run must still be reviewed for actual results.
+
+## Developer API — license creation profiles
+
+- [x] Add validated single-user draft creation with exactly one subject.
+- [x] Add validated multi-user draft creation with at least two unique subjects.
+- [x] Add perpetual draft creation that rejects an `expiresAt` value and preserves all other explicit signed claims.
+- [x] Expose matching one-call issue helpers through an optional, explicitly injected issuer facade.
+- [x] Keep issuer signing and pending/finalized acceptance lifecycle in the existing issuer service.
+- [ ] Run the maintainer validation commands and refresh/commit the compiler-backed type-safety audit if its generated report changes.
+
