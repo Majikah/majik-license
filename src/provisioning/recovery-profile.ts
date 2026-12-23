@@ -24,6 +24,10 @@ export function assertRecipientKeyRecoveryProfileRequest(
   value: unknown,
 ): asserts value is RecipientKeyRecoveryProfileRequest {
   if (!isRecord(value) ||
+      Object.getOwnPropertyNames(value).some((key) =>
+        key !== "recoveryProfileId" &&
+        key !== "mnemonicLanguage" &&
+        key !== "entropyBits") ||
       !isCanonicalText(value.recoveryProfileId, 256) ||
       (value.mnemonicLanguage !== undefined &&
         !isCanonicalText(value.mnemonicLanguage, 32)) ||
