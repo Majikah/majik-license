@@ -2,7 +2,7 @@ import { MajikLicenseDraft } from "../model/majik-license-draft.js";
 import { MajikLicense as MajikLicenseDocumentV1 } from "../model/majik-license.js";
 import type { LicenseLimits } from "../limits.js";
 import type { LicensePayloadV1 } from "../types/payload.js";
-import type { LicenseDocumentCodecs } from "../../factory/types.js";
+import type { LicenseDocumentCodecs } from "../types/codecs.js";
 import { validateLicensePayloadV1 } from "../validation/payload-validator.js";
 
 /** Build a validated, immutable V1 payload from untrusted input. */
