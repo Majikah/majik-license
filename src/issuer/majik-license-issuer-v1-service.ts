@@ -651,8 +651,10 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       );
     }
 
-    const now = new Date().toISOString();
-    const enrollmentBySubject = new Map<string, Map<string, string>>();
+    const enrollmentBySubject = new Map<
+      string,
+      Map<string, { readonly challengeId: string; readonly enrolledAt: string }>
+    >();
     const challengeIds = new Set<string>();
     for (const entry of expected) {
       const { subjectId, binding } = entry;
@@ -693,10 +695,11 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         payload,
         request,
       );
-      if (Date.parse(now) >= Date.parse(challenge.expiresAt)) {
+      const verificationNow = new Date().toISOString();
+      if (Date.parse(verificationNow) >= Date.parse(challenge.expiresAt)) {
         throw new MajikLicensePolicyError("Subject enrollment challenge has expired");
       }
-      if (Date.parse(proof.provedAt) > Date.parse(now)) {
+      if (Date.parse(provedAt) > Date.parse(verificationNow)) {
         throw new MajikLicensePolicyError("Subject enrollment proof timestamp must not be in the future");
       }
       if (challengeIds.has(challenge.challengeId)) {
@@ -728,7 +731,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         allowExperimental,
         expectedTimestamp: provedAt,
         expectedValidUntil: challenge.expiresAt,
-        now,
+        now: verificationNow,
       });
       if (!verified) {
         throw new MajikLicenseAuthorizationError(
@@ -744,6 +747,12 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         throw new MajikLicenseInputError("Subject enrollment signature did not encode to canonical CBOR");
       }
       const proofDigest = digestToLicenseValue(MajikHash.digest(signatureBytes).toJSON());
+      const consumedAt = new Date().toISOString();
+      if (Date.parse(consumedAt) >= Date.parse(challenge.expiresAt)) {
+        throw new MajikLicensePolicyError(
+          "Subject enrollment challenge expired before atomic proof consumption",
+        );
+      }
       let consumed: Awaited<ReturnType<SubjectEnrollmentStateProvider["consumeChallenge"]>>;
       try {
         const challengeContext = {
@@ -760,7 +769,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
           ...challengeContext,
           challenge,
           provedAt,
-          consumedAt: now,
+          consumedAt,
           proofDigest,
         });
       } catch (error) {
@@ -791,10 +800,16 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       }
       let byFingerprint = enrollmentBySubject.get(subjectId);
       if (!byFingerprint) {
-        byFingerprint = new Map<string, string>();
+        byFingerprint = new Map<
+          string,
+          { readonly challengeId: string; readonly enrolledAt: string }
+        >();
         enrollmentBySubject.set(subjectId, byFingerprint);
       }
-      byFingerprint.set(binding.fingerprint, challenge.challengeId);
+      byFingerprint.set(binding.fingerprint, {
+        challengeId: challenge.challengeId,
+        enrolledAt: consumedAt,
+      });
     }
 
     const subjects = payload.subjects.map((subject) => {
@@ -806,14 +821,14 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       return {
         ...subject,
         keyBindings: subject.keyBindings.map((binding) => {
-          const enrollmentProofId = enrollment.get(binding.fingerprint);
-          if (!enrollmentProofId) {
+          const proofRecord = enrollment.get(binding.fingerprint);
+          if (!proofRecord) {
             throw new MajikLicensePolicyError("Subject key binding is missing verified enrollment provenance");
           }
           return Object.freeze({
             ...binding,
-            enrolledAt: now,
-            enrollmentProofId,
+            enrolledAt: proofRecord.enrolledAt,
+            enrollmentProofId: proofRecord.challengeId,
           });
         }),
       };
