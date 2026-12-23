@@ -17,6 +17,16 @@ import type {
   SubjectSessionChallengeConsumptionResult,
   SubjectSessionProofStateProvider,
 } from "../core/types/subject-proof.js";
+import {
+  MAX_DEVICE_PROOF_CHALLENGE_AGE_SECONDS,
+  type DeviceKeyRegistryProvider,
+  type DeviceProofChallengeV1,
+  type DeviceProofChallengeConsumptionResult,
+  type DeviceProofStateProvider,
+  type DeviceProofV1,
+  type RegisteredDeviceKeyV1,
+  type RequiredProofChallengesV1,
+} from "../core/types/device.js";
 import type {
   VerificationCheck,
   VerificationIssue,
@@ -40,6 +50,7 @@ import type {
   RecipientAcceptanceStatementV1,
 } from "../core/types/proofs.js";
 import type {
+  PublicKeyDescriptor,
   SignerDescriptor,
   SubjectKeyBinding,
 } from "../core/types/key.js";
@@ -53,8 +64,11 @@ import { toCborValue } from "../core/cbor/value.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
 import {
   assertCanonicalTimestamp,
+  assertDenseArray,
   assertExactKeys,
+  assertString,
   assertNoUndefinedFields,
+  cloneAndFreezeJsonObject,
   assertPlainRecord,
   isJsonObjectValue,
 } from "../core/validation/guards.js";
@@ -78,11 +92,16 @@ import {
   MJKLIC_V1_FINALIZATION_DOMAIN,
   MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
   MJKLIC_V1_SUBJECT_SESSION_DOMAIN,
+  MJKLIC_V1_DEVICE_SESSION_DOMAIN,
 } from "../protocol/v1/canonical.js";
 import {
   buildSubjectSessionProofStatement,
   encodeSubjectSessionProofStatement,
 } from "../subject-proof/statement.js";
+import {
+  buildDeviceProofStatementV1,
+  encodeDeviceProofStatementV1,
+} from "../device/statement.js";
 import type { LicenseVerificationInput, MajikLicenseVerifierPort } from "./types.js";
 
 type CheckMap = Record<VerificationCheck, boolean | "not-applicable">;
@@ -167,6 +186,8 @@ export interface MajikLicenseVerifierV1ServiceOptions {
   /** Trusted host evaluator for critical extension semantics; absence fails closed. */
   readonly criticalExtensionEvaluator?: CriticalExtensionEvaluator;
   readonly subjectSessionProofStateProvider?: SubjectSessionProofStateProvider;
+  readonly deviceKeyRegistryProvider?: DeviceKeyRegistryProvider;
+  readonly deviceProofStateProvider?: DeviceProofStateProvider;
   readonly allowExperimental?: boolean;
 }
 
@@ -185,6 +206,8 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
   readonly #revocationProvider?: RevocationProvider;
   readonly #criticalExtensionEvaluator?: CriticalExtensionEvaluator;
   readonly #subjectSessionProofState?: SubjectSessionProofStateProvider;
+  readonly #deviceKeyRegistry?: DeviceKeyRegistryProvider;
+  readonly #deviceProofState?: DeviceProofStateProvider;
   readonly #canonicalizer: DeterministicCborV1PayloadCanonicalizer;
   readonly #signatureWire: MajikSignatureV2CborWireCodec;
   readonly #allowExperimental: boolean;
@@ -233,6 +256,20 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
         "SubjectSessionProofStateProvider must implement issueChallenge() and consumeChallenge()",
       );
     }
+    if (options.deviceKeyRegistryProvider &&
+        typeof options.deviceKeyRegistryProvider.resolveRegisteredDevice !== "function") {
+      throw new MajikLicenseConfigurationError(
+        "DeviceKeyRegistryProvider must implement resolveRegisteredDevice()",
+      );
+    }
+    if (options.deviceProofStateProvider && (
+      typeof options.deviceProofStateProvider.issueChallenge !== "function" ||
+      typeof options.deviceProofStateProvider.consumeChallenge !== "function"
+    )) {
+      throw new MajikLicenseConfigurationError(
+        "DeviceProofStateProvider must implement issueChallenge() and consumeChallenge()",
+      );
+    }
 
     this.#factory = options.factory;
     this.#cbor = options.cbor;
@@ -242,6 +279,8 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     this.#revocationProvider = options.revocationProvider;
     this.#criticalExtensionEvaluator = options.criticalExtensionEvaluator;
     this.#subjectSessionProofState = options.subjectSessionProofStateProvider;
+    this.#deviceKeyRegistry = options.deviceKeyRegistryProvider;
+    this.#deviceProofState = options.deviceProofStateProvider;
     this.#canonicalizer = new DeterministicCborV1PayloadCanonicalizer(options.cbor);
     this.#signatureWire = new MajikSignatureV2CborWireCodec();
     this.#allowExperimental = options.allowExperimental === true;
@@ -250,65 +289,192 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
 
   async createSubjectSessionChallenge(
     input: LicenseVerificationInput,
-    options: Omit<VerificationOptions, "subjectSessionProof">,
+    options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
+  ): Promise<SubjectSessionChallengeV1> {
+    const license = this.#parseChallengeLicense(input, "subject session");
+    if (license.payload.subjectProofPolicy?.mode !== "session") {
+      throw new MajikLicensePolicyError(
+        "Only a finalized license with subjectProofPolicy session may issue a session challenge",
+      );
+    }
+    if (license.payload.deviceBindingPolicy?.mode === "registered-key") {
+      throw new MajikLicensePolicyError(
+        "This license also requires device proof; use createRequiredProofChallenges() to prepare both challenges",
+      );
+    }
+    const challenges = await this.#prepareRequiredProofChallenges(input, options, true, false);
+    if (!challenges.subjectSessionChallenge) {
+      throw new MajikLicenseConfigurationError("Subject session challenge preparation returned no challenge");
+    }
+    return challenges.subjectSessionChallenge;
+  }
+
+  async createDeviceProofChallenge(
+    input: LicenseVerificationInput,
+    options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
+  ): Promise<DeviceProofChallengeV1> {
+    const license = this.#parseChallengeLicense(input, "device");
+    if (license.payload.deviceBindingPolicy?.mode !== "registered-key") {
+      throw new MajikLicensePolicyError(
+        "Only a finalized license with deviceBindingPolicy registered-key may issue a device challenge",
+      );
+    }
+    if (license.payload.subjectProofPolicy?.mode === "session") {
+      throw new MajikLicensePolicyError(
+        "This license also requires subject session proof; use createRequiredProofChallenges() to prepare both challenges",
+      );
+    }
+    const challenges = await this.#prepareRequiredProofChallenges(input, options, false, true);
+    if (!challenges.deviceChallenge) {
+      throw new MajikLicenseConfigurationError("Device challenge preparation returned no challenge");
+    }
+    return challenges.deviceChallenge;
+  }
+
+  async createRequiredProofChallenges(
+    input: LicenseVerificationInput,
+    options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
+  ): Promise<RequiredProofChallengesV1> {
+    return this.#prepareRequiredProofChallenges(input, options, true, true);
+  }
+
+  #parseChallengeLicense(input: LicenseVerificationInput, purpose: string): MajikLicense {
+    try {
+      const license = input instanceof MajikLicense
+        ? input
+        : input instanceof Uint8Array
+          ? this.#factory.parseCBOR(input)
+          : this.#factory.fromJSON(input);
+      if (!license.isFinalized) {
+        throw new MajikLicensePolicyError("A finalized license is required to prepare a proof challenge");
+      }
+      return license;
+    } catch (error) {
+      if (error instanceof MajikLicenseError) throw error;
+      throw new MajikLicenseInputError(
+        "Unable to parse license for " + purpose + " proof challenge",
+        { cause: error },
+      );
+    }
+  }
+
+  async #prepareRequiredProofChallenges(
+    input: LicenseVerificationInput,
+    options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
+    allowMissingSubjectSessionProof: boolean,
+    allowMissingDeviceProof: boolean,
+  ): Promise<RequiredProofChallengesV1> {
+    const runtimeOptions = options as VerificationOptions;
+    if (!options || !options.subjectId || !options.audience) {
+      throw new MajikLicenseInputError(
+        "Proof challenge preparation requires an authenticated subject ID and one requested audience",
+      );
+    }
+    if (runtimeOptions.subjectSessionProof !== undefined || runtimeOptions.deviceProof !== undefined) {
+      throw new MajikLicenseInputError("Proof evidence must not be supplied when preparing its challenge");
+    }
+
+    const now = options.now ?? new Date().toISOString();
+    assertCanonicalTimestamp(now, "verification.now");
+    const verification = await this.#verifyDetailed(
+      input,
+      { ...options, now },
+      allowMissingSubjectSessionProof,
+      allowMissingDeviceProof,
+    );
+    if (!verification.usable) {
+      throw new MajikLicenseVerificationError(verification);
+    }
+
+    const license = this.#parseChallengeLicense(input, "required proof");
+    const needsSubjectSession = license.payload.subjectProofPolicy?.mode === "session";
+    const needsDevice = license.payload.deviceBindingPolicy?.mode === "registered-key";
+    if (!needsSubjectSession && !needsDevice) {
+      throw new MajikLicensePolicyError("The signed license does not require an online subject or device proof");
+    }
+
+    let subjectSessionChallenge: SubjectSessionChallengeV1 | undefined;
+    let deviceChallenge: DeviceProofChallengeV1 | undefined;
+    if (needsSubjectSession) {
+      subjectSessionChallenge = await this.#issueSubjectSessionChallenge(
+        license,
+        options.subjectId,
+        options.audience,
+        now,
+      );
+    }
+    if (needsDevice) {
+      if (!options.deviceKeyFingerprint) {
+        throw new MajikLicenseInputError(
+          "Device challenge preparation requires the authenticated current device fingerprint",
+        );
+      }
+      const resolution = await this.#resolveRegisteredDevice(
+        license,
+        options.subjectId,
+        options.audience,
+        options.deviceKeyFingerprint,
+        now,
+      );
+      if (!resolution.success) {
+        throw new MajikLicensePolicyError(
+          "Unable to resolve an eligible registered device: " + resolution.code,
+        );
+      }
+      deviceChallenge = await this.#issueDeviceChallenge(
+        license,
+        options.subjectId,
+        options.audience,
+        now,
+        resolution.device,
+      );
+    }
+
+    return Object.freeze({
+      ...(subjectSessionChallenge ? { subjectSessionChallenge } : {}),
+      ...(deviceChallenge ? { deviceChallenge } : {}),
+    });
+  }
+
+  async #issueSubjectSessionChallenge(
+    license: MajikLicense,
+    subjectId: string,
+    audience: string,
+    now: string,
   ): Promise<SubjectSessionChallengeV1> {
     if (!this.#subjectSessionProofState) {
       throw new MajikLicenseConfigurationError(
         "Subject session proof requires a configured durable SubjectSessionProofStateProvider",
       );
     }
-    if (!options || !options.subjectId || !options.audience) {
-      throw new MajikLicenseInputError(
-        "Subject session challenge issuance requires an authenticated subject ID and one requested audience",
-      );
+    const proofPolicy = license.payload.subjectProofPolicy;
+    if (proofPolicy?.mode !== "session") {
+      throw new MajikLicensePolicyError("Subject session proof is not required by this license");
     }
-    if ((options as VerificationOptions).subjectSessionProof !== undefined) {
-      throw new MajikLicenseInputError("A subject session proof must not be supplied when creating its challenge");
-    }
-
-    const now = options.now ?? new Date().toISOString();
-    assertCanonicalTimestamp(now, "verification.now");
-    const verification = await this.#verifyDetailed(input, { ...options, now }, true);
-    if (!verification.usable) {
-      throw new MajikLicenseVerificationError(verification);
-    }
-
-    let license: MajikLicense;
-    try {
-      if (input instanceof MajikLicense) license = input;
-      else if (input instanceof Uint8Array) license = this.#factory.parseCBOR(input);
-      else license = this.#factory.fromJSON(input);
-    } catch (error) {
-      throw new MajikLicenseInputError("Unable to parse license for subject session challenge", { cause: error });
-    }
-    const payload = license.payload;
-    const proofPolicy = payload.subjectProofPolicy;
-    if (!license.isFinalized || proofPolicy?.mode !== "session") {
-      throw new MajikLicensePolicyError("Only a finalized license with subjectProofPolicy session may issue a session challenge");
-    }
-    const subject = payload.subjects.find((candidate) => candidate.subjectId === options.subjectId);
-    if (!subject) throw new MajikLicensePolicyError("Subject is not licensed by this document");
-    const bindings = subject.keyBindings ?? [];
-    if (bindings.length !== 1 || !bindings[0]) {
+    const subject = license.payload.subjects.find((candidate) => candidate.subjectId === subjectId);
+    const bindings = subject?.keyBindings ?? [];
+    if (!subject || bindings.length !== 1 || !bindings[0]) {
       throw new MajikLicensePolicyError("Session proof requires exactly one issuer-authenticated subject key binding");
     }
-
     const envelope = MajikSignatureEnvelopeV2.fromJSON(license.document.proofs.signatureEnvelope);
     const issuerRecords = envelope.signatures.filter(
-      (record) => record.signerId === payload.issuer.signerId,
+      (record) => record.signerId === license.payload.issuer.signerId,
     );
     if (issuerRecords.length !== 1 || !issuerRecords[0]) {
       throw new MajikLicensePolicyError("License must contain exactly one issuer signature record");
     }
     const requiredAlgorithms = Object.freeze(Array.from(issuerRecords[0].algorithms));
-    const challengeRequest = {
-      licenseId: payload.licenseId,
+    if (requiredAlgorithms.length === 0 || !hasUniqueStrings(requiredAlgorithms)) {
+      throw new MajikLicensePolicyError("Issuer-required algorithm set is malformed");
+    }
+    const request = {
+      licenseId: license.payload.licenseId,
       finalizedLicenseDigest: digestBytes(license.toBytes()),
-      payloadDigest: digestBytes(this.#canonicalizer.encode(payload)),
-      issuerId: payload.issuer.issuerId,
-      issuerKeyId: payload.issuer.keyId,
-      subjectId: options.subjectId,
-      audience: options.audience,
+      payloadDigest: digestBytes(this.#canonicalizer.encode(license.payload)),
+      issuerId: license.payload.issuer.issuerId,
+      issuerKeyId: license.payload.issuer.keyId,
+      subjectId,
+      audience,
       subjectKeyFingerprint: bindings[0].fingerprint,
       requiredAlgorithms,
       maxAgeSeconds: proofPolicy.maxAgeSeconds,
@@ -317,7 +483,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
 
     let challenge: SubjectSessionChallengeV1;
     try {
-      challenge = await this.#subjectSessionProofState.issueChallenge(challengeRequest);
+      challenge = await this.#subjectSessionProofState.issueChallenge(request);
     } catch (error) {
       throw new MajikLicenseConfigurationError(
         "Unable to issue a subject session challenge from the configured state provider",
@@ -325,12 +491,14 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       );
     }
     try {
-      const challengeRecord = assertPlainRecord(challenge, "subjectSessionChallenge");
-      assertExactKeys(challengeRecord, ["challengeId", "nonce", "issuedAt", "expiresAt"], "subjectSessionChallenge");
-      assertNoUndefinedFields(challengeRecord, "subjectSessionChallenge");
+      const record = assertPlainRecord(challenge, "subjectSessionChallenge");
+      assertExactKeys(record, ["challengeId", "nonce", "issuedAt", "expiresAt"], "subjectSessionChallenge");
+      assertNoUndefinedFields(record, "subjectSessionChallenge");
       if (typeof challenge.challengeId !== "string" ||
-          challenge.challengeId.trim().length === 0 || challenge.challengeId.length > 256 ||
-          !(challenge.nonce instanceof Uint8Array) || challenge.nonce.byteLength !== 32) {
+          challenge.challengeId.trim().length === 0 ||
+          challenge.challengeId.length > 256 ||
+          !(challenge.nonce instanceof Uint8Array) ||
+          challenge.nonce.byteLength !== 32) {
         throw new Error("Challenge ID or nonce is malformed");
       }
       assertCanonicalTimestamp(challenge.issuedAt, "subjectSessionChallenge.issuedAt");
@@ -338,18 +506,18 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       const issuedAtMs = Date.parse(challenge.issuedAt);
       const expiresAtMs = Date.parse(challenge.expiresAt);
       const nowMs = Date.parse(now);
-      const maximumAgeMs = proofPolicy.maxAgeSeconds * 1_000;
-      const notBeforeMs = Date.parse(payload.validity.notBefore ?? payload.validity.issuedAt);
-      const licenseExpiryMs = payload.validity.expiresAt === undefined
+      const maxAgeMs = proofPolicy.maxAgeSeconds * 1_000;
+      const notBeforeMs = Date.parse(license.payload.validity.notBefore ?? license.payload.validity.issuedAt);
+      const licenseExpiryMs = license.payload.validity.expiresAt === undefined
         ? undefined
-        : Date.parse(payload.validity.expiresAt);
+        : Date.parse(license.payload.validity.expiresAt);
       if (
-        issuedAtMs < Date.parse(payload.validity.issuedAt) ||
+        issuedAtMs < Date.parse(license.payload.validity.issuedAt) ||
         issuedAtMs < notBeforeMs ||
         issuedAtMs > nowMs ||
         expiresAtMs <= nowMs ||
         expiresAtMs <= issuedAtMs ||
-        expiresAtMs - issuedAtMs > maximumAgeMs ||
+        expiresAtMs - issuedAtMs > maxAgeMs ||
         (licenseExpiryMs !== undefined && expiresAtMs > licenseExpiryMs)
       ) {
         throw new Error("Challenge timestamps exceed the signed session or license validity policy");
@@ -368,17 +536,231 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     });
   }
 
+  async #resolveRegisteredDevice(
+    license: MajikLicense,
+    subjectId: string,
+    audience: string,
+    deviceKeyFingerprint: string,
+    now: string,
+  ): Promise<
+    | { readonly success: true; readonly device: RegisteredDeviceKeyV1; readonly signer: SignerDescriptor }
+    | { readonly success: false; readonly code: string }
+  > {
+    if (!this.#deviceKeyRegistry) return { success: false, code: "DEVICE_REGISTRY_UNAVAILABLE" };
+    const policy = license.payload.deviceBindingPolicy;
+    if (policy?.mode !== "registered-key") return { success: false, code: "DEVICE_POLICY_NOT_REQUIRED" };
+    if (policy.allowedFingerprints !== undefined &&
+        !policy.allowedFingerprints.includes(deviceKeyFingerprint)) {
+      return { success: false, code: "DEVICE_FINGERPRINT_NOT_ALLOWED" };
+    }
+
+    let device: RegisteredDeviceKeyV1 | undefined;
+    try {
+      device = await this.#deviceKeyRegistry.resolveRegisteredDevice({
+        subjectId,
+        deviceKeyFingerprint,
+        issuerId: license.payload.issuer.issuerId,
+        licenseId: license.payload.licenseId,
+        audience,
+        now,
+      });
+    } catch {
+      return { success: false, code: "DEVICE_REGISTRY_UNAVAILABLE" };
+    }
+    if (!device) return { success: false, code: "DEVICE_REGISTRATION_NOT_FOUND" };
+
+    try {
+      const record = assertPlainRecord(device, "registeredDeviceKey");
+      assertExactKeys(
+        record,
+        ["deviceId", "subjectId", "fingerprint", "signerId", "keys", "requiredAlgorithms", "status", "registeredAt", "revokedAt"],
+        "registeredDeviceKey",
+      );
+      assertNoUndefinedFields(record, "registeredDeviceKey");
+      if (
+        device.subjectId !== subjectId ||
+        device.fingerprint !== deviceKeyFingerprint ||
+        typeof device.fingerprint !== "string" ||
+        device.fingerprint.length === 0 ||
+        device.fingerprint.length > 256 ||
+        typeof device.deviceId !== "string" ||
+        device.deviceId.trim().length === 0 ||
+        device.deviceId.length > 256 ||
+        typeof device.signerId !== "string" ||
+        device.signerId.trim().length === 0 ||
+        device.signerId.length > 256 ||
+        device.status !== "active" ||
+        !Array.isArray(device.keys) ||
+        !Array.isArray(device.requiredAlgorithms)
+      ) {
+        return { success: false, code: device.status === "revoked" ? "DEVICE_KEY_REVOKED" :
+          device.status === "retired" ? "DEVICE_KEY_RETIRED" : "DEVICE_REGISTRATION_INVALID" };
+      }
+      assertCanonicalTimestamp(device.registeredAt, "registeredDeviceKey.registeredAt");
+      if (Date.parse(device.registeredAt) > Date.parse(now)) {
+        return { success: false, code: "DEVICE_REGISTRATION_INVALID" };
+      }
+      if (device.revokedAt !== undefined) {
+        assertCanonicalTimestamp(device.revokedAt, "registeredDeviceKey.revokedAt");
+        return { success: false, code: "DEVICE_KEY_REVOKED" };
+      }
+      assertDenseArray<RegisteredDeviceKeyV1["requiredAlgorithms"][number]>(device.requiredAlgorithms, "registeredDeviceKey.requiredAlgorithms", 32, 1);
+      assertDenseArray<PublicKeyDescriptor>(device.keys, "registeredDeviceKey.keys", 32, 1);
+      for (const [index, algorithm] of device.requiredAlgorithms.entries()) {
+        assertString(algorithm, "registeredDeviceKey.requiredAlgorithms[" + index + "]", 128);
+      }
+      for (const [index, key] of device.keys.entries()) {
+        const keyRecord = assertPlainRecord(key, "registeredDeviceKey.keys[" + index + "]");
+        assertExactKeys(keyRecord, ["keyId", "algorithmId", "encoding", "publicKey"], "registeredDeviceKey.keys[" + index + "]");
+        assertNoUndefinedFields(keyRecord, "registeredDeviceKey.keys[" + index + "]");
+        assertString(key.keyId, "registeredDeviceKey.keys[" + index + "].keyId", 256);
+        assertString(key.algorithmId, "registeredDeviceKey.keys[" + index + "].algorithmId", 128);
+        assertString(key.encoding, "registeredDeviceKey.keys[" + index + "].encoding", 32);
+        assertString(key.publicKey, "registeredDeviceKey.keys[" + index + "].publicKey", 16_384);
+        if (key.encoding !== "base64url") {
+          return { success: false, code: "DEVICE_REGISTRATION_INVALID" };
+        }
+      }
+      const requiredAlgorithms = [...device.requiredAlgorithms].sort();
+      const sortedKeys = [...device.keys].sort((left, right) =>
+        left.algorithmId < right.algorithmId ? -1 : left.algorithmId > right.algorithmId ? 1 : 0,
+      );
+      if (
+        sortedKeys.length !== requiredAlgorithms.length ||
+        !hasUniqueStrings(requiredAlgorithms) ||
+        !sameStrings(
+          sortedKeys.map((key) => key.algorithmId),
+          requiredAlgorithms,
+        )
+      ) {
+        return { success: false, code: "DEVICE_ALGORITHM_SET_INVALID" };
+      }
+      const resolved = this.#signature.resolveAlgorithms({
+        requested: requiredAlgorithms,
+        allowExperimental: this.#allowExperimental,
+      });
+      if (!sameStrings(resolved.algorithmIds, requiredAlgorithms)) {
+        return { success: false, code: "DEVICE_ALGORITHM_SET_INVALID" };
+      }
+      const canonicalDevice = {
+        ...device,
+        keys: sortedKeys,
+        requiredAlgorithms,
+      };
+      const descriptorResult = buildSignerDescriptorFromTrustedKey(canonicalDevice, requiredAlgorithms);
+      if (!descriptorResult.success) {
+        return { success: false, code: "DEVICE_REGISTRATION_INVALID" };
+      }
+      return {
+        success: true,
+        device: Object.freeze({
+          ...canonicalDevice,
+          keys: Object.freeze(sortedKeys.map((key) => Object.freeze({ ...key }))),
+          requiredAlgorithms: Object.freeze(requiredAlgorithms),
+        }),
+        signer: descriptorResult.descriptor,
+      };
+    } catch {
+      return { success: false, code: "DEVICE_REGISTRATION_INVALID" };
+    }
+  }
+
+  async #issueDeviceChallenge(
+    license: MajikLicense,
+    subjectId: string,
+    audience: string,
+    now: string,
+    device: RegisteredDeviceKeyV1,
+  ): Promise<DeviceProofChallengeV1> {
+    if (!this.#deviceProofState) {
+      throw new MajikLicenseConfigurationError(
+        "Device proof requires a configured durable DeviceProofStateProvider",
+      );
+    }
+    const request = {
+      licenseId: license.payload.licenseId,
+      finalizedLicenseDigest: digestBytes(license.toBytes()),
+      payloadDigest: digestBytes(this.#canonicalizer.encode(license.payload)),
+      issuerId: license.payload.issuer.issuerId,
+      issuerKeyId: license.payload.issuer.keyId,
+      subjectId,
+      audience,
+      deviceId: device.deviceId,
+      deviceSignerId: device.signerId,
+      deviceKeySetDigest: this.#deviceKeySetDigest(device),
+      deviceKeyFingerprint: device.fingerprint,
+      requiredAlgorithms: Object.freeze(Array.from(device.requiredAlgorithms)),
+      now,
+    } as const;
+    let challenge: DeviceProofChallengeV1;
+    try {
+      challenge = await this.#deviceProofState.issueChallenge(request);
+    } catch (error) {
+      throw new MajikLicenseConfigurationError(
+        "Unable to issue a device challenge from the configured state provider",
+        { cause: error },
+      );
+    }
+    try {
+      const record = assertPlainRecord(challenge, "deviceProofChallenge");
+      assertExactKeys(record, ["challengeId", "nonce", "issuedAt", "expiresAt"], "deviceProofChallenge");
+      assertNoUndefinedFields(record, "deviceProofChallenge");
+      if (
+        typeof challenge.challengeId !== "string" ||
+        challenge.challengeId.trim().length === 0 ||
+        challenge.challengeId.length > 256 ||
+        !(challenge.nonce instanceof Uint8Array) ||
+        challenge.nonce.byteLength !== 32
+      ) {
+        throw new Error("Challenge ID or nonce is malformed");
+      }
+      assertCanonicalTimestamp(challenge.issuedAt, "deviceProofChallenge.issuedAt");
+      assertCanonicalTimestamp(challenge.expiresAt, "deviceProofChallenge.expiresAt");
+      const issuedAtMs = Date.parse(challenge.issuedAt);
+      const expiresAtMs = Date.parse(challenge.expiresAt);
+      const nowMs = Date.parse(now);
+      const notBeforeMs = Date.parse(license.payload.validity.notBefore ?? license.payload.validity.issuedAt);
+      const licenseExpiryMs = license.payload.validity.expiresAt === undefined
+        ? undefined
+        : Date.parse(license.payload.validity.expiresAt);
+      if (
+        issuedAtMs < Date.parse(license.payload.validity.issuedAt) ||
+        issuedAtMs < notBeforeMs ||
+        issuedAtMs < Date.parse(device.registeredAt) ||
+        issuedAtMs > nowMs ||
+        expiresAtMs <= nowMs ||
+        expiresAtMs <= issuedAtMs ||
+        expiresAtMs - issuedAtMs > MAX_DEVICE_PROOF_CHALLENGE_AGE_SECONDS * 1_000 ||
+        (licenseExpiryMs !== undefined && expiresAtMs > licenseExpiryMs)
+      ) {
+        throw new Error("Challenge timestamps exceed the V1 device or license validity policy");
+      }
+    } catch (error) {
+      throw new MajikLicenseConfigurationError(
+        "Device proof state provider returned an invalid challenge",
+        { cause: error },
+      );
+    }
+    return Object.freeze({
+      challengeId: challenge.challengeId,
+      nonce: Uint8Array.from(challenge.nonce),
+      issuedAt: challenge.issuedAt,
+      expiresAt: challenge.expiresAt,
+    });
+  }
+
   verifyDetailed(
     input: LicenseVerificationInput,
     options: VerificationOptions = {},
   ): Promise<VerificationResult> {
-    return this.#verifyDetailed(input, options, false);
+    return this.#verifyDetailed(input, options, false, false);
   }
 
   async #verifyDetailed(
     input: LicenseVerificationInput,
     options: VerificationOptions,
     allowMissingSubjectSessionProof: boolean,
+    allowMissingDeviceProof: boolean,
   ): Promise<VerificationResult> {
     const checks: CheckMap = { ...INITIAL_CHECKS };
     const issues: VerificationIssue[] = [];
@@ -930,8 +1312,45 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       }
     }
 
-    if (payload.deviceBindingPolicy?.mode === "registered-key") {
-      addIssue("device", "DEVICE_PROOF_REQUIRED", "This license requires registered-device proof; a device proof verifier is not configured in this verification flow.");
+    if (options.deviceProof !== undefined && payload.deviceBindingPolicy?.mode !== "registered-key") {
+      addIssue(
+        "device",
+        "UNEXPECTED_DEVICE_PROOF",
+        "A device proof was supplied but the signed license does not require registered-device proof.",
+      );
+    } else if (payload.deviceBindingPolicy?.mode === "registered-key") {
+      if (allowMissingDeviceProof && options.deviceProof === undefined) {
+        // Private challenge-preparation path only. This is never returned as an
+        // authorization result; public verification still requires the proof.
+        checks.device = true;
+      } else {
+        const deviceIssue = await this.#verifyDeviceProof(license, options, now, nowMs);
+        if (deviceIssue) {
+          const messages: Readonly<Record<string, string>> = Object.freeze({
+            DEVICE_SUBJECT_REQUIRED: "Device proof verification requires an authenticated subject ID.",
+            DEVICE_AUDIENCE_REQUIRED: "Device proof verification requires one requested audience.",
+            DEVICE_FINGERPRINT_REQUIRED: "Device proof verification requires a trusted current device fingerprint.",
+            DEVICE_PROOF_REQUIRED: "This license requires a fresh registered-device proof.",
+            DEVICE_REGISTRY_UNAVAILABLE: "The trusted device registry is unavailable; device verification fails closed.",
+            DEVICE_REGISTRATION_NOT_FOUND: "No active device registration matches this subject and fingerprint.",
+            DEVICE_REGISTRATION_INVALID: "The trusted device registry returned an invalid or mismatched registration.",
+            DEVICE_KEY_RETIRED: "The registered device key has been retired.",
+            DEVICE_KEY_REVOKED: "The registered device key has been revoked.",
+            DEVICE_FINGERPRINT_NOT_ALLOWED: "The registered device fingerprint is not allowed by the signed license policy.",
+            DEVICE_ALGORITHM_SET_INVALID: "The registered device algorithm set is unsupported, duplicated, or incomplete.",
+            DEVICE_CHALLENGE_INVALID: "Device challenge or proof timestamps are malformed or outside policy.",
+            DEVICE_PROOF_INVALID: "Device detached signature is invalid for the trusted registered key and algorithm set.",
+            DEVICE_STATE_UNAVAILABLE: "Device replay state is unavailable; verification fails closed.",
+            DEVICE_CHALLENGE_NOT_FOUND: "Device challenge is unknown to the configured state provider.",
+            DEVICE_CHALLENGE_EXPIRED: "Device challenge has expired.",
+            DEVICE_CHALLENGE_BINDING_MISMATCH: "Device challenge does not match the verified license, subject, and registered device.",
+            DEVICE_PROOF_REPLAY: "Device challenge has already been consumed by a different proof.",
+          });
+          addIssue("device", deviceIssue, messages[deviceIssue] ?? "Registered-device proof verification failed.");
+        } else {
+          checks.device = true;
+        }
+      }
     }
 
     let activationStatus: VerificationResult["activationStatus"] = "not-required";
@@ -1069,6 +1488,228 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     }
 
     return finish(true, activationStatus);
+  }
+
+  #deviceKeySetDigest(device: RegisteredDeviceKeyV1): LicenseDigest {
+    const canonicalKeys = [...device.keys].sort((left, right) =>
+      left.algorithmId < right.algorithmId ? -1 :
+        left.algorithmId > right.algorithmId ? 1 : 0,
+    );
+    const bytes = this.#cbor.encode(
+      toCborValue(canonicalKeys, "registeredDeviceKey.keys"),
+      MJKLIC_V1_CBOR_OPTIONS,
+    );
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
+      throw new MajikLicenseConfigurationError("Registered device public keys did not encode to canonical CBOR bytes");
+    }
+    return digestBytes(bytes);
+  }
+
+  async #verifyDeviceProof(
+    license: MajikLicense,
+    options: VerificationOptions,
+    now: string,
+    nowMs: number,
+  ): Promise<string | undefined> {
+    if (!options.subjectId) return "DEVICE_SUBJECT_REQUIRED";
+    if (!options.audience) return "DEVICE_AUDIENCE_REQUIRED";
+    const proof: DeviceProofV1 | undefined = options.deviceProof;
+    if (!proof) return "DEVICE_PROOF_REQUIRED";
+    if (typeof options.deviceKeyFingerprint !== "string" ||
+        options.deviceKeyFingerprint.length === 0 ||
+        options.deviceKeyFingerprint.length > 256 ||
+        options.deviceKeyFingerprint.trim() !== options.deviceKeyFingerprint) {
+      return "DEVICE_FINGERPRINT_REQUIRED";
+    }
+    if (!this.#deviceProofState) return "DEVICE_STATE_UNAVAILABLE";
+
+    try {
+      const proofRecord = assertPlainRecord(proof, "deviceProof");
+      assertExactKeys(proofRecord, ["challenge", "provedAt", "signature"], "deviceProof");
+      assertNoUndefinedFields(proofRecord, "deviceProof");
+      const challengeRecord = assertPlainRecord(proof.challenge, "deviceProof.challenge");
+      assertExactKeys(
+        challengeRecord,
+        ["challengeId", "nonce", "issuedAt", "expiresAt"],
+        "deviceProof.challenge",
+      );
+      assertNoUndefinedFields(challengeRecord, "deviceProof.challenge");
+    } catch {
+      return "DEVICE_CHALLENGE_INVALID";
+    }
+
+    const challenge = proof.challenge;
+    if (
+      !challenge ||
+      typeof challenge.challengeId !== "string" ||
+      challenge.challengeId.trim().length === 0 ||
+      challenge.challengeId.length > 256 ||
+      !(challenge.nonce instanceof Uint8Array) ||
+      challenge.nonce.byteLength !== 32 ||
+      !isJsonObjectValue(proof.signature)
+    ) {
+      return "DEVICE_CHALLENGE_INVALID";
+    }
+    let signatureRecord: ReturnType<typeof cloneAndFreezeJsonObject>;
+    try {
+      signatureRecord = cloneAndFreezeJsonObject(
+        proof.signature,
+        16,
+        "deviceProof.signature",
+      );
+    } catch {
+      return "DEVICE_PROOF_INVALID";
+    }
+
+    let issuedAtMs: number;
+    let expiresAtMs: number;
+    let provedAtMs: number;
+    try {
+      assertCanonicalTimestamp(challenge.issuedAt, "deviceProof.challenge.issuedAt");
+      assertCanonicalTimestamp(challenge.expiresAt, "deviceProof.challenge.expiresAt");
+      assertCanonicalTimestamp(proof.provedAt, "deviceProof.provedAt");
+      issuedAtMs = Date.parse(challenge.issuedAt);
+      expiresAtMs = Date.parse(challenge.expiresAt);
+      provedAtMs = Date.parse(proof.provedAt);
+    } catch {
+      return "DEVICE_CHALLENGE_INVALID";
+    }
+
+    const licenseIssuedAtMs = Date.parse(license.payload.validity.issuedAt);
+    const notBeforeMs = Date.parse(
+      license.payload.validity.notBefore ?? license.payload.validity.issuedAt,
+    );
+    const licenseExpiresAtMs = license.payload.validity.expiresAt === undefined
+      ? undefined
+      : Date.parse(license.payload.validity.expiresAt);
+    const maximumAgeMs = MAX_DEVICE_PROOF_CHALLENGE_AGE_SECONDS * 1_000;
+    if (
+      issuedAtMs < licenseIssuedAtMs ||
+      issuedAtMs < notBeforeMs ||
+      issuedAtMs > nowMs ||
+      expiresAtMs <= issuedAtMs ||
+      expiresAtMs <= nowMs ||
+      expiresAtMs - issuedAtMs > maximumAgeMs ||
+      (licenseExpiresAtMs !== undefined && expiresAtMs > licenseExpiresAtMs) ||
+      provedAtMs < issuedAtMs ||
+      provedAtMs > nowMs ||
+      provedAtMs >= expiresAtMs ||
+      nowMs - provedAtMs > maximumAgeMs ||
+      nowMs - issuedAtMs > maximumAgeMs
+    ) {
+      return "DEVICE_CHALLENGE_INVALID";
+    }
+
+    const resolution = await this.#resolveRegisteredDevice(
+      license,
+      options.subjectId,
+      options.audience,
+      options.deviceKeyFingerprint,
+      now,
+    );
+    if (!resolution.success) return resolution.code;
+    const device = resolution.device;
+    if (issuedAtMs < Date.parse(device.registeredAt)) return "DEVICE_CHALLENGE_INVALID";
+
+    let statementBytes: Uint8Array;
+    try {
+      const statement = buildDeviceProofStatementV1({
+        license,
+        challenge,
+        device,
+        subjectId: options.subjectId,
+        audience: options.audience,
+        provedAt: proof.provedAt,
+        cbor: this.#cbor,
+      });
+      statementBytes = encodeDeviceProofStatementV1(statement, this.#cbor);
+    } catch {
+      return "DEVICE_CHALLENGE_INVALID";
+    }
+
+    let signatureValid = false;
+    try {
+      if (typeof this.#signature.verifyDetached !== "function") {
+        return "DEVICE_PROOF_INVALID";
+      }
+      signatureValid = await this.#signature.verifyDetached({
+        record: signatureRecord,
+        payload: statementBytes,
+        domain: MJKLIC_V1_DEVICE_SESSION_DOMAIN,
+        requiredAlgorithms: device.requiredAlgorithms,
+        expectedSigner: resolution.signer,
+        allowExperimental: this.#allowExperimental,
+        expectedTimestamp: proof.provedAt,
+        expectedValidUntil: challenge.expiresAt,
+        now,
+      });
+    } catch {
+      signatureValid = false;
+    }
+    if (!signatureValid) return "DEVICE_PROOF_INVALID";
+
+    let proofDigest: LicenseDigest;
+    try {
+      const signatureBytes = this.#cbor.encode(
+        toCborValue(signatureRecord, "deviceProof.signature"),
+        MJKLIC_V1_CBOR_OPTIONS,
+      );
+      if (!(signatureBytes instanceof Uint8Array) || signatureBytes.byteLength === 0) {
+        return "DEVICE_PROOF_INVALID";
+      }
+      proofDigest = digestBytes(signatureBytes);
+    } catch {
+      return "DEVICE_PROOF_INVALID";
+    }
+
+    const consumptionRequest = {
+      licenseId: license.payload.licenseId,
+      finalizedLicenseDigest: digestBytes(license.toBytes()),
+      payloadDigest: digestBytes(this.#canonicalizer.encode(license.payload)),
+      issuerId: license.payload.issuer.issuerId,
+      issuerKeyId: license.payload.issuer.keyId,
+      subjectId: options.subjectId,
+      audience: options.audience,
+      deviceId: device.deviceId,
+      deviceSignerId: device.signerId,
+      deviceKeySetDigest: this.#deviceKeySetDigest(device),
+      deviceKeyFingerprint: device.fingerprint,
+      requiredAlgorithms: Object.freeze(Array.from(device.requiredAlgorithms)),
+      now,
+      challenge: Object.freeze({
+        challengeId: challenge.challengeId,
+        nonce: Uint8Array.from(challenge.nonce),
+        issuedAt: challenge.issuedAt,
+        expiresAt: challenge.expiresAt,
+      }),
+      provedAt: proof.provedAt,
+      proofDigest,
+    } as const;
+
+    let consumption: DeviceProofChallengeConsumptionResult;
+    try {
+      consumption = await this.#deviceProofState.consumeChallenge(consumptionRequest);
+    } catch {
+      return "DEVICE_STATE_UNAVAILABLE";
+    }
+    if (!consumption || typeof consumption !== "object") {
+      return "DEVICE_STATE_UNAVAILABLE";
+    }
+    switch (consumption.status) {
+      case "consumed":
+      case "already-consumed":
+        return undefined;
+      case "challenge-not-found":
+        return "DEVICE_CHALLENGE_NOT_FOUND";
+      case "challenge-expired":
+        return "DEVICE_CHALLENGE_EXPIRED";
+      case "challenge-binding-mismatch":
+        return "DEVICE_CHALLENGE_BINDING_MISMATCH";
+      case "replay-detected":
+        return "DEVICE_PROOF_REPLAY";
+      default:
+        return "DEVICE_STATE_UNAVAILABLE";
+    }
   }
 
   async #verifySubjectSessionProof(

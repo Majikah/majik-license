@@ -4,6 +4,8 @@
 
 **Goal:** Enforce `deviceBindingPolicy: { mode: "registered-key", required: true }` using a registered device public key, fresh device-session challenge, detached purpose-specific signature, trusted device registry, and durable replay-state provider.
 
+**Implementation status:** The SDK contracts, canonical statement and signing helper, registry resolution, device challenge issuance/consumption, detached verifier enforcement, combined proof challenge preparation, per-operation runtime evidence provider, and focused real-key tests are implemented in the current feature branch. Publisher registry/enrollment services, durable shared registry/replay storage, platform secure-storage adapters, and attestation validation are intentionally not implemented here. No local typecheck/test/build result is claimed; maintainer validation is required before merge.
+
 **Design:** [MJKLIC V1 Device Proof-of-Possession Design](../specs/2026-12-23-device-proof-v1-design.md)
 
 ## Constraints
@@ -27,7 +29,7 @@
 
 - Replace the raw byte-only proof placeholder with typed `DeviceProofChallengeV1`, `DeviceProofV1`, and `DeviceProofStatementV1`.
 - Add typed device registry, challenge issue/consume requests, discriminated state results, and state-provider interfaces.
-- Retain a client-side `DeviceProofProvider` whose contract signs canonical statement bytes through an opaque local-key capability; it must not export device private keys.
+- Retain a client-side `DeviceProofSigningProvider` whose contract signs canonical statement bytes under the SDK-selected device-session domain through an opaque local-key capability; it must not export device private keys. The legacy opaque-byte provider remains deprecated compatibility scaffolding.
 - Define the exact fingerprint/key-descriptor validation path and exact registry algorithm-set semantics.
 - Add `MJKLIC:DEVICE-SESSION:V1\0` and deterministic-CBOR statement builder/encoder.
 - Define challenge lifetime validation with a 300-second V1 hard ceiling and license-expiry boundary.
@@ -79,6 +81,7 @@ npm run typecheck
 npm run typecheck:test
 npm test -- test/unit/device-proof.test.ts
 npm test -- test/unit/verifier-v1.test.ts
+npm test -- test/unit/subject-session-proof.test.ts
 npm test -- test/unit/crypto-adapters.test.ts
 npm test -- test/unit/verifier-runtime.test.ts
 npm test

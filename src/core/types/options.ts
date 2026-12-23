@@ -2,6 +2,7 @@ import type { SignatureAlgorithmPolicy } from "./algorithm.js";
 import type { LicenseLimits } from "../limits.js";
 import type { ActivationReceiptV1 } from "./activation.js";
 import type { SubjectSessionProofV1 } from "./subject-proof.js";
+import type { DeviceProofV1 } from "./device.js";
 
 export interface IssueOptions {
   readonly signaturePolicy?: SignatureAlgorithmPolicy;
@@ -21,7 +22,7 @@ export interface VerificationOptions {
   readonly region?: string;
   /** Authoritative device count from the host's device registry. */
   readonly deviceCount?: number;
-  /** Fingerprint resolved by the trusted local device-key provider, never copied from a receipt. */
+  /** Current subject-scoped device registration selector from authenticated host/device context; never proof by itself. */
   readonly deviceKeyFingerprint?: string;
   readonly requireRevocationCheck?: boolean;
   /** Maximum age of trusted revocation evidence; defaults to five minutes and is capped at 24 hours. */
@@ -30,6 +31,8 @@ export interface VerificationOptions {
   readonly activationReceipt?: ActivationReceiptV1;
   /** Detached proof of current control of the issuer-enrolled subject key. */
   readonly subjectSessionProof?: SubjectSessionProofV1;
+  /** Detached proof of current control of a trusted registered device key. */
+  readonly deviceProof?: DeviceProofV1;
 }
 
 export interface SerializationOptions {

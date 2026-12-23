@@ -87,7 +87,7 @@ The registry must not source keys or active status from the untrusted license or
 
 ### 4.2 Local device proof provider
 
-The client-side `DeviceProofProvider` performs a signing operation using the registered device key. It may use a platform keystore, Secure Enclave/TPM-backed key, browser-managed non-exportable key, or another explicitly supported key provider. It returns a detached proof, not private key material. The interface must accept canonical statement bytes and the registry-resolved algorithm set; it must not allow the caller to weaken the requested algorithm set or change the signing domain.
+The client-side `DeviceProofSigningProvider` performs a signing operation using the registered device key. It may use a platform keystore, Secure Enclave/TPM-backed key, browser-managed non-exportable key, or another explicitly supported key provider. It returns a detached V2 signature record, not private key material. The SDK's `createDeviceProofV1()` helper supplies canonical statement bytes, the fixed `MJKLIC:DEVICE-SESSION:V1` domain, and the registry-resolved algorithm set; the provider must not allow the caller to weaken the requested algorithm set or change the signing domain.
 
 The SDK's public helper constructs the statement and deterministic-CBOR bytes. A provider may internally adapt the signing call to its platform key API. A device's signing key need not be the subject's Majik Key, but the key algorithm set must be one the configured verifier can validate under the registered-device profile. Unsupported platform algorithms fail closed; the verifier must not silently fall back to a weaker key.
 
@@ -153,6 +153,9 @@ interface DeviceProofStatementV1 {
   readonly audience: AudienceId;
   readonly subjectId: SubjectId;
   readonly deviceId: string;
+  readonly deviceSignerId: string;
+  /** Digest of the exact sorted public-key descriptor set from the trusted registry. */
+  readonly deviceKeySetDigest: LicenseDigest;
   readonly deviceKeyFingerprint: KeyFingerprint;
   readonly requiredAlgorithms: readonly AlgorithmId[];
   readonly challengeId: string;
@@ -163,7 +166,7 @@ interface DeviceProofStatementV1 {
 }
 ~~~
 
-The statement is reconstructed by the SDK from the parsed, issuer-authenticated license, trusted registry record, trusted verification context, challenge, and proof timestamp. The caller cannot submit an alternate statement or select a different public key.
+The statement is reconstructed by the SDK from the parsed, issuer-authenticated license, trusted registry record, trusted verification context, challenge, and proof timestamp. In addition to device ID and fingerprint, it binds the registry signer ID and a deterministic digest of the complete sorted public-key descriptor set so a registration cannot silently remap a fingerprint to another signer/key set. The caller cannot submit an alternate statement or select a different public key.
 
 The signing input is:
 
