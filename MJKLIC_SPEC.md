@@ -237,6 +237,13 @@ Acceptance establishes the subject's cryptographic agreement to the specific iss
 
 ### 4.5 Subject key binding and proof of possession
 
+**V1 enrollment protocol clarification:** Every `SubjectKeyBinding` included in a newly issued license MUST be backed by a successful issuance-time proof, regardless of whether `subjectProofPolicy` is `none`, `enrollment`, or `session`. The policy controls ongoing subject proof behavior; it does not turn an unproven public key into an authenticated subject binding. This includes acceptance keys and every additional public binding. A draft with no key bindings has no subject-key enrollment proof to perform.
+
+The proposed challenge-response profile is specified in [MJKLIC V1 Subject-Key Enrollment Proof-of-Possession Design](docs/superpowers/specs/2026-12-23-subject-enrollment-proof-v1-design.md). It uses the dedicated `MJKLIC:SUBJECT-ENROLLMENT:V1\\0` domain, deterministic-CBOR statement, issuer/license/subject/audience/key-set binding, a 32-byte nonce, a five-minute maximum challenge lifetime, and atomic challenge consumption after all required signature components verify. **This is a design decision only in this PR; SDK challenge issuance, proof verification, and issuer enforcement are not yet implemented.**
+
+The issuer MUST generate `enrolledAt` and `enrollmentProofId` only after it verifies and consumes the corresponding challenge. Caller-supplied values in these metadata fields are not evidence. The challenge and detached proof remain transient and MUST NOT be serialized into the license. The host authenticates the account and maps it to the authoritative subject ID; the signature proves key control, not real-world identity or acceptance of the license terms.
+
+
 Subject key binding answers a different question from issuer authorization and recipient acceptance:
 
 - The issuer signature proves that an authorized issuer granted the license and authenticated the subject/key-binding claims.
@@ -251,7 +258,7 @@ When a publisher binds a Majik Key to a subject, the issuer MUST verify an enrol
 A challenge should commit to at least:
 
 - MJKLIC protocol identifier and protocol version.
-- A distinct purpose string (for example, `MJKLIC:SUBJECT-KEY-POSSESSION:V1`).
+- The dedicated purpose string `MJKLIC:SUBJECT-ENROLLMENT:V1\\0`.
 - A fresh challenge ID and at least 32 bytes of cryptographically random nonce material.
 - Subject/account ID, audience, and license ID when one has already been allocated.
 - The public-key/key-set fingerprint and the required algorithm/key IDs.
