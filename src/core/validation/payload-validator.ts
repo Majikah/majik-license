@@ -27,7 +27,7 @@ import type { LicenseActivationPolicyV1 } from "../types/activation.js";
 import type { DeviceBindingPolicy } from "../types/device.js";
 import type { LicenseRelationship, RevocationReference } from "../types/revocation.js";
 import type { LicenseExtension } from "../types/extensions.js";
-import type { JsonObject, JsonValue } from "../types/common.js";
+import type { JsonObject } from "../types/common.js";
 
 function stringValue(value: unknown, field: string, maximumLength: number): string {
   assertString(value, field, maximumLength);
