@@ -6,11 +6,6 @@ import type { LicensePayloadV1 } from "../core/types/payload.js";
 import type { SubjectEnrollmentChallengeV1 } from "../core/types/subject-enrollment.js";
 import type { CreateSubjectEnrollmentChallengeOptions } from "./types.js";
 import type { GeneratedRecipientKeyIssueResult } from "../provisioning/types.js";
-import {
-  assertRecipientKeyRecoveryProfileDescriptor,
-  assertRecipientKeyRecoveryProfileMatches,
-  assertRecipientKeyRecoveryProfileRequest,
-} from "../provisioning/recovery-profile.js";
 import type { IssueWithGeneratedRecipientKeyOptions, MajikLicenseIssuerPort } from "./types.js";
 
 function equalJson(left: unknown, right: unknown): boolean {
@@ -115,10 +110,6 @@ export class MajikLicenseIssuer {
     if (typeof options.recipientKeyProvisioner?.generateRecipientKey !== "function") {
       throw new MajikLicenseConfigurationError("A dedicated RecipientKeyProvisioningProvider is required");
     }
-    if (options.recoveryProfile !== undefined) {
-      assertRecipientKeyRecoveryProfileRequest(options.recoveryProfile);
-    }
-
     const result = await this.#port.issueWithGeneratedRecipientKey(draft, options);
     const material = result?.recipientProvisioning;
     const discardMaterial = (): void => {
@@ -153,12 +144,10 @@ export class MajikLicenseIssuer {
       }
       if (!material ||
           typeof material.keyFingerprint !== "string" || material.keyFingerprint.length === 0 ||
-          typeof material.takeMnemonic !== "function" ||
+          typeof material.takeRecoveryMaterial !== "function" ||
           typeof material.dispose !== "function") {
         throw new MajikLicenseConfigurationError("Provisioning result must expose a valid one-time recovery-material handle");
       }
-      assertRecipientKeyRecoveryProfileDescriptor(material);
-      assertRecipientKeyRecoveryProfileMatches(options.recoveryProfile, material);
       if (typeof (material as { toJSON?: unknown }).toJSON === "function") {
         throw new MajikLicenseConfigurationError(
           "Recovery material must not expose a generic toJSON method",
@@ -166,22 +155,15 @@ export class MajikLicenseIssuer {
       }
       const publicMaterialFields = new Set([
         "keyFingerprint",
-        "recoveryProfileId",
-        "mnemonicLanguage",
-        "entropyBits",
-        "wordCount",
-        "takeMnemonic",
+        "takeRecoveryMaterial",
         "dispose",
       ]);
-      const enumerableSecretField = Object.keys(material).some((key) => {
-        // Profile ID, language, entropy, and word count are explicitly public
-        // descriptor fields. A mnemonic/seed/private-key value remains forbidden.
-        if (publicMaterialFields.has(key)) return false;
-        return /(mnemonic|seed|private.?key|recovery.?phrase|secret)/i.test(key);
-      });
-      if (enumerableSecretField) {
+      const unexpectedEnumerableField = Object.keys(material).some((key) =>
+        !publicMaterialFields.has(key),
+      );
+      if (unexpectedEnumerableField) {
         throw new MajikLicenseConfigurationError(
-          "Recovery material must be exposed through takeMnemonic(), not enumerable secret properties",
+          "Recovery material handles must not expose additional enumerable properties; keep provider-specific metadata outside the SDK handle",
         );
       }
       const draftSubject = draft.payload.subjects[0];
@@ -230,7 +212,7 @@ export class MajikLicenseIssuer {
           "Generated-recipient-key issuance must preserve every draft claim and add only the provisioned public-key binding",
         );
       }
-      let mnemonicTaken = false;
+      let materialTaken = false;
       let disposed = false;
       const disposeOnce = (): void => {
         if (disposed) return;
@@ -241,37 +223,33 @@ export class MajikLicenseIssuer {
         try {
           disposeOnce();
         } catch {
-          // A cleanup failure must not mask the mnemonic-provider error.
+          // A cleanup failure must not mask the provider error.
         }
       };
       const guardedProvisioningMaterial = Object.freeze({
         keyFingerprint: material.keyFingerprint,
-        recoveryProfileId: material.recoveryProfileId,
-        mnemonicLanguage: material.mnemonicLanguage,
-        entropyBits: material.entropyBits,
-        wordCount: material.wordCount,
-        takeMnemonic: (): string => {
+        takeRecoveryMaterial: (): string => {
           if (disposed) {
             throw new MajikLicenseAuthorizationError("Recipient recovery material has already been disposed");
           }
-          if (mnemonicTaken) {
-            throw new MajikLicenseAuthorizationError("Recipient recovery mnemonic can be revealed only once");
+          if (materialTaken) {
+            throw new MajikLicenseAuthorizationError("Recipient recovery material can be revealed only once");
           }
           // Mark consumed before calling provider code so retries cannot leak a
           // second copy even if the provider throws after partially revealing it.
-          mnemonicTaken = true;
-          let mnemonic: unknown;
+          materialTaken = true;
+          let recoveryMaterial: unknown;
           try {
-            mnemonic = material.takeMnemonic();
+            recoveryMaterial = material.takeRecoveryMaterial();
           } catch (error) {
             disposeBestEffort();
             throw error;
           }
-          if (typeof mnemonic !== "string" || mnemonic.trim().length === 0) {
+          if (typeof recoveryMaterial !== "string" || recoveryMaterial.trim().length === 0) {
             disposeBestEffort();
-            throw new MajikLicenseConfigurationError("Provisioning provider returned an empty or invalid recovery mnemonic");
+            throw new MajikLicenseConfigurationError("Provisioning provider returned empty or invalid recovery material");
           }
-          return mnemonic;
+          return recoveryMaterial;
         },
         dispose: disposeOnce,
       });
