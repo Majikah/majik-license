@@ -13,6 +13,27 @@ type AppMetadata = LicenseMetadata<
   { "com.example.releaseLabel": string }
 >;
 
+const missingRequiredCustomField = {
+  software: { name: "Software" },
+  issuer: { name: "Publisher" },
+  application: { name: "Application" },
+  "com.example.releaseLabel": "stable",
+};
+// @ts-expect-error AppMetadata requires com.example.licenseTier.
+const invalidAppMetadata: AppMetadata = missingRequiredCustomField;
+void invalidAppMetadata;
+
+const optionalCustomFieldMetadata: AppMetadata = {
+  ...({
+    software: { name: "Software" },
+    issuer: { name: "Publisher" },
+    application: { name: "Application" },
+    "com.example.licenseTier": "professional",
+  } satisfies LicenseMetadata<{ "com.example.licenseTier": string }, { "com.example.releaseLabel": string }>),
+  "com.example.releaseLabel": "stable",
+};
+void optionalCustomFieldMetadata;
+
 function makeMetadata(): AppMetadata {
   return {
     software: {
