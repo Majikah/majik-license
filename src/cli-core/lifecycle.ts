@@ -134,7 +134,11 @@ function verifierNotConfigured(command: string): CliResult {
 }
 
 function assertVerifier(value: unknown): asserts value is MajikLicenseVerifier {
-  if (!hasFunctionProperty(value, "verifyDetailed")) {
+  if (
+    !hasFunctionProperty(value, "verifyDetailed") ||
+    !hasFunctionProperty(value, "verify") ||
+    !hasFunctionProperty(value, "verifyOrThrow")
+  ) {
     throw new MajikLicenseConfigurationError(
       "CLI verifier resolver must return a configured MajikLicenseVerifier facade",
     );
@@ -273,6 +277,7 @@ async function writeLicense(
 function assertIssuerContext(value: unknown): asserts value is MajikLicenseIssuer {
   if (
     !hasFunctionProperty(value, "issue") ||
+    !hasFunctionProperty(value, "issueWithGeneratedRecipientKey") ||
     !hasFunctionProperty(value, "collectAcceptance") ||
     !hasFunctionProperty(value, "finalize")
   ) {
@@ -287,7 +292,8 @@ function assertRecipientContext(value: unknown): asserts value is CliRecipientCo
     value === null ||
     typeof value !== "object" ||
     !hasFunctionProperty(readProperty(value, "recipient"), "accept") ||
-    !hasFunctionProperty(readProperty(value, "keyProvider"), "getSubjectKeyBindings")
+    !hasFunctionProperty(readProperty(value, "keyProvider"), "getSubjectKeyBindings") ||
+    !hasFunctionProperty(readProperty(value, "keyProvider"), "sign")
   ) {
     throw new MajikLicenseConfigurationError(
       "CLI recipient resolver must return a recipient facade and local key provider",
