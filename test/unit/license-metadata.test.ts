@@ -108,6 +108,10 @@ describe("LicenseMetadata V1", () => {
     })).toThrow(/reserved or secret-bearing/);
     expect(() => validateLicenseMetadata({
       ...metadata,
+      access_token: "never allowed",
+    })).toThrow(/reserved or secret-bearing/);
+    expect(() => validateLicenseMetadata({
+      ...metadata,
       description: "\ud800",
     })).toThrow(/malformed Unicode/);
     const cyclic: Record<string, unknown> = {};
@@ -181,7 +185,13 @@ describe("LicenseMetadata V1", () => {
     expect(replacedDraft).not.toBe(draft);
     expect(replacedDraft.payload).toEqual(draft.payload);
     expect(replacedDraft.metadata?.description).toBe("Replaced display text");
-    expect(replacedDraft.withMetadata(undefined).metadata).toBeUndefined();
+    const payloadReplacement = replacedDraft.withPayload({
+      ...payload,
+      licenseId: "license-002",
+    });
+    expect(payloadReplacement.payload.licenseId).toBe("license-002");
+    expect(payloadReplacement.metadata).toEqual(replacedDraft.metadata);
+    expect(payloadReplacement.withMetadata(undefined).metadata).toBeUndefined();
   });
 
   it("round-trips outer metadata through JSON and deterministic CBOR only", () => {
