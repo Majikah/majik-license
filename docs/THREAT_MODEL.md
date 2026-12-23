@@ -87,7 +87,7 @@ The base threat model does not assume the attacker can break the selected signat
 | Replay | Challenge nonce, expiry, server-side activation state | Offline operation cannot provide immediate global replay prevention |
 | Clock rollback | Signed validity plus trusted time/lease policy | Fully offline clients cannot reliably know current wall-clock time |
 | Revocation bypass | Independently configured `RevocationProvider`; exact reference/license/issuer binding, five-minute default maximum age (24-hour cap), and status-expiry checks | Provider authentication is a host responsibility; offline clients cannot obtain fresh status without an explicit short lease policy |
-| Device spoofing | Device key proof-of-possession; attestation where available | Compromised OS/process may still impersonate the device |
+| Device spoofing | Resolve an active subject-scoped device registration; enforce the issuer allowlist; verify a fresh device-domain signature and atomically consume its bound challenge; use attestation only as supplementary evidence | Exported/cloned keys, compromised OS/process, registry compromise, relay, and weak platform storage may still impersonate a device |
 | Local guard bypass | `protect()` as defense in depth; server-side authorization | A hostile user controlling the process can patch local enforcement |
 | Issuer key compromise | Offline root, delegated keys, rotation and revocation | Already-issued offline licenses may remain usable until expiry/refresh |
 
@@ -97,7 +97,11 @@ Critical extension processing follows a fail-closed compatibility rule: if an ex
 
 ## 6. Device identity policy
 
-A device binding should use a device-specific asymmetric keypair. The private key should be stored in a platform-protected, preferably non-exportable facility where available. Each proof should cover a fresh verifier challenge, license ID, audience, and purpose to prevent replay across contexts.
+A device binding must use a device-specific asymmetric keypair registered to the authenticated subject. The verifier must resolve the full public-key descriptors, signer identity, exact algorithm set, and active/revoked status from an independently configured device registry; a fingerprint or device ID is only a selector and never proof. If the signed license contains `allowedFingerprints`, the active registered key must match one of them exactly. An omitted allowlist still requires an active subject-scoped registry record.
+
+Each device-session proof must cover the exact finalized-license and canonical-payload digests, issuer/key, subject, one audience, device ID/fingerprint, registry algorithm set, purpose, fresh 32-byte nonce, challenge ID, challenge times, and proof timestamp under a device-specific purpose domain. Challenge lifetime is at most five minutes. The provider consumes the challenge atomically only after signature verification and permits idempotency only for the exact same proof digest and complete context while fresh. Production storage must be durable and shared across workers.
+
+The device signing key should remain in platform-protected, preferably non-exportable storage where available. Platform attestation is supplementary and only meaningful when independently rooted, fresh, and bound to the same challenge and key. Device proof does not prove legal identity, physical presence, exclusive hardware ownership, or trustworthiness of a compromised OS/process. Subject-session proof, activation receipt, and recipient acceptance are separate purposes and cannot substitute for device proof.
 
 ### Finalized-license integrity boundary
 

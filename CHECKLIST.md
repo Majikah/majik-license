@@ -204,8 +204,14 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 
 ## Device, account, and runtime enforcement
 
-- [ ] Device binding uses a device public key and proof of possession where required.
-- [ ] Device challenges are nonce-based, scoped, and replay-resistant.
+**Phase 5 design:** [V1 device proof-of-possession design](docs/superpowers/specs/2026-12-23-device-proof-v1-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-device-proof-v1.md) are proposed for review. The checkboxes below remain open until implementation and maintainer validation.
+
+
+- [ ] Device binding resolves a complete public key from a trusted registry scoped to the authenticated subject; a fingerprint alone never satisfies proof.
+- [ ] Device challenges bind the exact license, payload, issuer, subject, audience, device ID/fingerprint, algorithm set, purpose, nonce, and timestamps.
+- [ ] Device challenges are nonce-based, limited to five minutes, scoped, and atomically replay-resistant.
+- [ ] Device proof uses a separate purpose domain and registered-device algorithm set; subject-session proof cannot satisfy it.
+- [ ] Combined subject-session and device challenge preparation supports licenses requiring both proof purposes.
 - [ ] Subject enrollment challenges are signed by the claimed user key before the issuer binds the public key to the subject.
 - [x] Subject session challenges are verified against the unique issuer-authenticated subject key binding; activation receipts continue to use the independently configured activation-authority verifier.
 - [x] Session proof signatures require every configured signing algorithm component; partial hybrid proofs fail.
