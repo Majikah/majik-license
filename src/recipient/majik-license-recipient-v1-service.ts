@@ -20,7 +20,7 @@ import type { SignerDescriptor, SubjectKeyBinding } from "../core/types/key.js";
 import type { SubjectId } from "../core/types/common.js";
 import type { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import { assertCanonicalTimestamp } from "../core/validation/guards.js";
-import { equalStringSets } from "../core/utils/collections.js";
+import { equalStringSets, hasUniqueStrings } from "../core/utils/collections.js";
 import {
   buildSignerDescriptorFromBinding,
   buildSignerDescriptorFromTrustedKey,
@@ -579,7 +579,7 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
         descriptors.push(this.#signerDescriptorFromBinding(binding, algorithmIds));
       }
     }
-    if (new Set(descriptors.map((item) => item.signerId)).size !== descriptors.length) {
+    if (!hasUniqueStrings(descriptors.map((item) => item.signerId))) {
       throw new MajikLicensePolicyError(
         "Issuer and recipient acceptance signer fingerprints must be unique",
       );

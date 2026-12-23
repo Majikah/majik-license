@@ -6,6 +6,7 @@ import {
   MajikLicenseValidityError,
 } from "../errors/index.js";
 import { resolveLicenseLimits, type LicenseLimits } from "../limits.js";
+import { hasUniqueStrings } from "../utils/collections.js";
 import {
   assertDenseArray,
   assertExactKeys,
@@ -58,7 +59,7 @@ function stringArray(value: unknown, field: string, maximumLength: number, maxim
 }
 
 function uniqueStrings(values: readonly string[], field: string): void {
-  if (new Set(values).size !== values.length) {
+  if (!hasUniqueStrings(values)) {
     throw new MajikLicenseInputError(`${field} values must be unique`, { context: { field } });
   }
 }

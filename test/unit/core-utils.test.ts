@@ -11,6 +11,7 @@ import {
   equalLicenseDigests,
   equalSignerSets,
   equalStringSets,
+  hasUniqueStrings,
   inspectLicenseDocumentV1,
   parseLicenseDocumentV1,
   parseLicensePayloadV1,
@@ -58,6 +59,8 @@ describe("core utility primitives", () => {
 
   it("sorts and compares string sets with explicit duplicate handling", () => {
     expect(sortUniqueStrings(["z", "a", "z", "b"])).toEqual(["a", "b", "z"]);
+    expect(hasUniqueStrings(["a", "b", "c"])).toBe(true);
+    expect(hasUniqueStrings(["a", "b", "a"])).toBe(false);
     expect(equalStringSets(["a", "b", "a"], ["b", "a"])).toBe(true);
     expect(equalStringSets(["a", "b", "a"], ["b", "a"], { rejectDuplicates: true })).toBe(false);
     expect(equalStringSets(["a", "b"], ["a", "c"])).toBe(false);

@@ -3,6 +3,11 @@ export interface StringSetComparisonOptions {
   readonly rejectDuplicates?: boolean;
 }
 
+/** Return whether every string occurs exactly once. */
+export function hasUniqueStrings(values: readonly string[]): boolean {
+  return new Set(values).size === values.length;
+}
+
 /** Return a frozen, lexically sorted array containing each string once. */
 export function sortUniqueStrings(values: readonly string[]): readonly string[] {
   return Object.freeze([...new Set(values)].sort((left, right) =>
@@ -17,7 +22,7 @@ export function equalStringSets(
   options: StringSetComparisonOptions = {},
 ): boolean {
   if (options.rejectDuplicates === true &&
-      (new Set(left).size !== left.length || new Set(right).size !== right.length)) {
+      (!hasUniqueStrings(left) || !hasUniqueStrings(right))) {
     return false;
   }
   const normalizedLeft = sortUniqueStrings(left);

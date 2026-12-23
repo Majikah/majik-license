@@ -44,7 +44,7 @@ import type { DeterministicCborCodec } from "../core/cbor/types.js";
 import { toCborValue } from "../core/cbor/value.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
 import { assertCanonicalTimestamp, isJsonObjectValue } from "../core/validation/guards.js";
-import { equalStringSets } from "../core/utils/collections.js";
+import { equalStringSets, hasUniqueStrings } from "../core/utils/collections.js";
 import {
   buildSignerDescriptorFromBinding,
   buildSignerDescriptorFromTrustedKey,
@@ -447,7 +447,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
           signerDescriptors.push(descriptorFromBinding(binding, algorithmIds));
         }
       }
-      if (new Set(signerDescriptors.map((item) => item.signerId)).size !== signerDescriptors.length) {
+      if (!hasUniqueStrings(signerDescriptors.map((item) => item.signerId))) {
         throw new Error("Issuer and subject signer fingerprints must be unique");
       }
       if (!sameSignerSets(
