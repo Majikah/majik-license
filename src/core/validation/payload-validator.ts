@@ -1,9 +1,79 @@
-import { MajikLicenseInputError, MajikLicensePolicyError, MajikLicenseSchemaError, MajikLicenseUnsupportedVersionError, MajikLicenseValidityError } from "../errors/index.js";
+import {
+  MajikLicenseInputError,
+  MajikLicensePolicyError,
+  MajikLicenseSchemaError,
+  MajikLicenseUnsupportedVersionError,
+  MajikLicenseValidityError,
+} from "../errors/index.js";
 import { resolveLicenseLimits, type LicenseLimits } from "../limits.js";
-import { assertCanonicalTimestamp, assertDenseArray, assertExactKeys, assertPlainRecord, assertString, cloneAndFreezeJson } from "./guards.js";
+import {
+  assertCanonicalTimestamp,
+  assertDenseArray,
+  assertExactKeys,
+  assertPlainRecord,
+  assertString,
+  cloneAndFreezeJson,
+} from "./guards.js";
 import type { LicensePayloadV1 } from "../types/payload.js";
 import type { EntitlementGrant } from "../types/entitlement.js";
-import type { LicenseSubject } from "../types/subject.js";
+import type { LicenseSubject, SubjectIdentityDescriptor } from "../types/subject.js";
+import type { PublicKeyDescriptor, SubjectKeyBinding } from "../types/key.js";
+import type { IssuerDescriptor } from "../types/issuer.js";
+import type { LicenseConstraint } from "../types/constraints.js";
+import type { LicenseValidity } from "../types/validity.js";
+import type { RecipientAcceptancePolicy, SubjectProofPolicy } from "../types/acceptance.js";
+import type { LicenseActivationPolicyV1 } from "../types/activation.js";
+import type { DeviceBindingPolicy } from "../types/device.js";
+import type { LicenseRelationship, RevocationReference } from "../types/revocation.js";
+import type { LicenseExtension } from "../types/extensions.js";
+import type { JsonObject, JsonValue } from "../types/common.js";
+
+function stringValue(value: unknown, field: string, maximumLength: number): string {
+  assertString(value, field, maximumLength);
+  return value;
+}
+
+function timestampValue(value: unknown, field: string): string {
+  assertCanonicalTimestamp(value, field);
+  return value;
+}
+
+function assertNoUndefinedFields(record: Record<string, unknown>, field: string): void {
+  for (const key of Object.keys(record)) {
+    if (record[key] === undefined) {
+      throw new MajikLicenseInputError(`${field}.${key} must not be undefined`, {
+        context: { field: `${field}.${key}` },
+      });
+    }
+  }
+}
+
+function jsonObjectValue(
+  value: unknown,
+  field: string,
+  maximumDepth: number,
+  maximumStringBytes: number,
+): JsonObject {
+  const source = assertPlainRecord(value, field);
+  const cloned = cloneAndFreezeJson(
+    source,
+    maximumDepth,
+    field,
+    new WeakSet<object>(),
+    0,
+    maximumStringBytes,
+  );
+  if (cloned === null || typeof cloned !== "object" || Array.isArray(cloned)) {
+    throw new MajikLicenseInputError(`${field} must be a JSON object`);
+  }
+  return cloned;
+}
+
+function stringArray(value: unknown, field: string, maximumLength: number, maximumItems: number, minimumItems = 0): readonly string[] {
+  assertDenseArray<unknown>(value, field, maximumItems, minimumItems);
+  const result = value.map((item, index) => stringValue(item, `${field}[${index}]`, maximumLength));
+  return Object.freeze(result);
+}
 
 function uniqueStrings(values: readonly string[], field: string): void {
   if (new Set(values).size !== values.length) {
@@ -15,200 +85,495 @@ type ExpectedEntitlementScope =
   | { readonly kind: "license" }
   | { readonly kind: "subject"; readonly subjectId: string };
 
-function validateEntitlement(value: unknown, field: string, expectedScope: ExpectedEntitlementScope): EntitlementGrant {
+function validateEntitlement(
+  value: unknown,
+  field: string,
+  expectedScope: ExpectedEntitlementScope,
+): EntitlementGrant {
   const item = assertPlainRecord(value, field);
   assertExactKeys(item, ["name", "scope", "value", "quantity", "unit"], field);
-  assertString(item.name, `${field}.name`, 256);
-  const scope = assertPlainRecord(item.scope, `${field}.scope`);
+  assertNoUndefinedFields(item, field);
+  const name = stringValue(item.name, `${field}.name`, 256);
+
+  const scopeRecord = assertPlainRecord(item.scope, `${field}.scope`);
   if (expectedScope.kind === "license") {
-    assertExactKeys(scope, ["kind"], `${field}.scope`);
-    if (scope.kind !== "license") throw new MajikLicenseInputError(`${field} must be license-scoped`);
+    assertExactKeys(scopeRecord, ["kind"], `${field}.scope`);
+    assertNoUndefinedFields(scopeRecord, `${field}.scope`);
+    if (scopeRecord.kind !== "license") {
+      throw new MajikLicenseInputError(`${field} must be license-scoped`);
+    }
   } else {
-    assertExactKeys(scope, ["kind", "subjectId"], `${field}.scope`);
-    if (scope.kind !== "subject" || scope.subjectId !== expectedScope.subjectId) {
+    assertExactKeys(scopeRecord, ["kind", "subjectId"], `${field}.scope`);
+    assertNoUndefinedFields(scopeRecord, `${field}.scope`);
+    if (scopeRecord.kind !== "subject" || scopeRecord.subjectId !== expectedScope.subjectId) {
       throw new MajikLicenseInputError(`${field} must be scoped to its containing subject`);
     }
   }
-  if (item.quantity !== undefined && (!Number.isSafeInteger(item.quantity) || (item.quantity as number) < 0)) {
+  const scope: EntitlementGrant["scope"] = expectedScope.kind === "license"
+    ? Object.freeze({ kind: "license" })
+    : Object.freeze({ kind: "subject", subjectId: expectedScope.subjectId });
+
+  const quantityValue = item.quantity;
+  if (
+    quantityValue !== undefined &&
+    (typeof quantityValue !== "number" || !Number.isSafeInteger(quantityValue) || quantityValue < 0)
+  ) {
     throw new MajikLicenseInputError(`${field}.quantity must be a non-negative safe integer`);
   }
-  if (item.unit !== undefined) assertString(item.unit, `${field}.unit`, 64);
-  if (item.value !== undefined) cloneAndFreezeJson(item.value, 8, `${field}.value`);
-  return item as unknown as EntitlementGrant;
+  const unit = item.unit === undefined ? undefined : stringValue(item.unit, `${field}.unit`, 64);
+  const grantValue = item.value === undefined
+    ? undefined
+    : cloneAndFreezeJson(item.value, 8, `${field}.value`);
+
+  return Object.freeze({
+    name,
+    scope,
+    ...(grantValue !== undefined ? { value: grantValue } : {}),
+    ...(quantityValue !== undefined ? { quantity: quantityValue } : {}),
+    ...(unit !== undefined ? { unit } : {}),
+  });
+}
+
+function validatePublicKeyDescriptor(value: unknown, field: string): PublicKeyDescriptor {
+  const descriptor = assertPlainRecord(value, field);
+  assertExactKeys(descriptor, ["keyId", "algorithmId", "encoding", "publicKey"], field);
+  assertNoUndefinedFields(descriptor, field);
+  const keyId = stringValue(descriptor.keyId, `${field}.keyId`, 128);
+  const algorithmId = stringValue(descriptor.algorithmId, `${field}.algorithmId`, 128);
+  if (descriptor.encoding !== "base64url") {
+    throw new MajikLicenseInputError("Public key encoding must be base64url");
+  }
+  const publicKey = stringValue(descriptor.publicKey, `${field}.publicKey`, 16_384);
+  if (!/^[A-Za-z0-9_-]+$/.test(publicKey) || publicKey.length % 4 === 1) {
+    throw new MajikLicenseInputError("Public key value must use canonical unpadded base64url encoding");
+  }
+  return Object.freeze({ keyId, algorithmId, encoding: "base64url", publicKey });
+}
+
+function validateKeyBinding(value: unknown, field: string): SubjectKeyBinding {
+  const item = assertPlainRecord(value, field);
+  assertExactKeys(item, ["fingerprint", "keys", "enrolledAt", "enrollmentProofId"], field);
+  assertNoUndefinedFields(item, field);
+  const fingerprint = stringValue(item.fingerprint, `${field}.fingerprint`, 256);
+  assertDenseArray<unknown>(item.keys, `${field}.keys`, 16, 1);
+  const keys = item.keys.map((key, index) =>
+    validatePublicKeyDescriptor(key, `${field}.keys[${index}]`),
+  );
+  uniqueStrings(keys.map((key) => key.keyId), `${field}.keys.keyId`);
+  uniqueStrings(keys.map((key) => key.algorithmId), `${field}.keys.algorithmId`);
+
+  const enrolledAt = item.enrolledAt === undefined
+    ? undefined
+    : timestampValue(item.enrolledAt, `${field}.enrolledAt`);
+  const enrollmentProofId = item.enrollmentProofId === undefined
+    ? undefined
+    : stringValue(item.enrollmentProofId, `${field}.enrollmentProofId`, 256);
+
+  return Object.freeze({
+    fingerprint,
+    keys: Object.freeze(keys),
+    ...(enrolledAt !== undefined ? { enrolledAt } : {}),
+    ...(enrollmentProofId !== undefined ? { enrollmentProofId } : {}),
+  });
 }
 
 function validateSubject(value: unknown, index: number, limits: LicenseLimits): LicenseSubject {
   const field = `subjects[${index}]`;
   const subject = assertPlainRecord(value, field);
-  assertExactKeys(subject, ["subjectId", "identity", "keyBindings", "acceptanceKeyBindingFingerprint", "entitlements", "metadata"], field);
-  assertString(subject.subjectId, `${field}.subjectId`, 256);
+  assertExactKeys(subject, [
+    "subjectId",
+    "identity",
+    "keyBindings",
+    "acceptanceKeyBindingFingerprint",
+    "entitlements",
+    "metadata",
+  ], field);
+  assertNoUndefinedFields(subject, field);
+  const subjectId = stringValue(subject.subjectId, `${field}.subjectId`, 256);
 
+  let identity: SubjectIdentityDescriptor | undefined;
   if (subject.identity !== undefined) {
-    const identity = assertPlainRecord(subject.identity, `${field}.identity`);
-    assertExactKeys(identity, ["type", "value"], `${field}.identity`);
-    assertString(identity.type, `${field}.identity.type`, 128);
-    assertString(identity.value, `${field}.identity.value`, 512);
+    const identityRecord = assertPlainRecord(subject.identity, `${field}.identity`);
+    assertExactKeys(identityRecord, ["type", "value"], `${field}.identity`);
+    assertNoUndefinedFields(identityRecord, `${field}.identity`);
+    identity = Object.freeze({
+      type: stringValue(identityRecord.type, `${field}.identity.type`, 128),
+      value: stringValue(identityRecord.value, `${field}.identity.value`, 512),
+    });
   }
 
+  let keyBindings: readonly SubjectKeyBinding[] | undefined;
   if (subject.keyBindings !== undefined) {
-    assertDenseArray(subject.keyBindings, `${field}.keyBindings`, 32);
-    const fingerprints: string[] = [];
-    subject.keyBindings.forEach((binding, bindingIndex) => {
-      const item = assertPlainRecord(binding, `${field}.keyBindings[${bindingIndex}]`);
-      assertExactKeys(item, ["fingerprint", "keys", "enrolledAt", "enrollmentProofId"], `${field}.keyBindings[${bindingIndex}]`);
-      assertString(item.fingerprint, "keyBinding.fingerprint", 256);
-      fingerprints.push(item.fingerprint);
-      assertDenseArray(item.keys, "keyBinding.keys", 16, 1);
-      const keyIds: string[] = [];
-      const algorithms: string[] = [];
-      item.keys.forEach((key, keyIndex) => {
-        const descriptor = assertPlainRecord(key, `keyBinding.keys[${keyIndex}]`);
-        assertExactKeys(descriptor, ["keyId", "algorithmId", "encoding", "publicKey"], "keyBinding.key");
-        assertString(descriptor.keyId, "keyBinding.key.keyId", 128);
-        assertString(descriptor.algorithmId, "keyBinding.key.algorithmId", 128);
-        if (descriptor.encoding !== "base64url") throw new MajikLicenseInputError("Public key encoding must be base64url");
-        assertString(descriptor.publicKey, "keyBinding.key.publicKey", 16_384);
-        if (!/^[A-Za-z0-9_-]+$/.test(descriptor.publicKey) || descriptor.publicKey.length % 4 === 1) {
-          throw new MajikLicenseInputError("Public key value must use canonical unpadded base64url encoding");
-        }
-        keyIds.push(descriptor.keyId);
-        algorithms.push(descriptor.algorithmId);
-      });
-      uniqueStrings(keyIds, "keyBinding.keys.keyId");
-      uniqueStrings(algorithms, "keyBinding.keys.algorithmId");
-      if (item.enrolledAt !== undefined) assertCanonicalTimestamp(item.enrolledAt, "keyBinding.enrolledAt");
-      if (item.enrollmentProofId !== undefined) assertString(item.enrollmentProofId, "keyBinding.enrollmentProofId", 256);
-    });
-    uniqueStrings(fingerprints, `${field}.keyBindings.fingerprint`);
+    assertDenseArray<unknown>(subject.keyBindings, `${field}.keyBindings`, 32);
+    keyBindings = Object.freeze(subject.keyBindings.map((binding, bindingIndex) =>
+      validateKeyBinding(binding, `${field}.keyBindings[${bindingIndex}]`),
+    ));
+    uniqueStrings(keyBindings.map((binding) => binding.fingerprint), `${field}.keyBindings.fingerprint`);
   }
 
-  if (subject.acceptanceKeyBindingFingerprint !== undefined) {
-    assertString(subject.acceptanceKeyBindingFingerprint, `${field}.acceptanceKeyBindingFingerprint`, 256);
-  }
+  const acceptanceKeyBindingFingerprint = subject.acceptanceKeyBindingFingerprint === undefined
+    ? undefined
+    : stringValue(subject.acceptanceKeyBindingFingerprint, `${field}.acceptanceKeyBindingFingerprint`, 256);
 
+  let entitlements: readonly EntitlementGrant[] | undefined;
   if (subject.entitlements !== undefined) {
-    assertDenseArray(subject.entitlements, `${field}.entitlements`, limits.maxEntitlementsPerCollection);
-    const names: string[] = [];
-    subject.entitlements.forEach((grant, grantIndex) => {
-      const validated = validateEntitlement(grant, `${field}.entitlements[${grantIndex}]`, { kind: "subject", subjectId: String(subject.subjectId) });
-      names.push(validated.name);
-    });
-    uniqueStrings(names, `${field}.entitlements.name`);
+    assertDenseArray<unknown>(
+      subject.entitlements,
+      `${field}.entitlements`,
+      limits.maxEntitlementsPerCollection,
+    );
+    const grants = subject.entitlements.map((grant, grantIndex) =>
+      validateEntitlement(
+        grant,
+        `${field}.entitlements[${grantIndex}]`,
+        { kind: "subject", subjectId },
+      ),
+    );
+    uniqueStrings(grants.map((grant) => grant.name), `${field}.entitlements.name`);
+    entitlements = Object.freeze(grants);
   }
 
-  if (subject.metadata !== undefined) {
-    cloneAndFreezeJson(subject.metadata, limits.maxNestingDepth, `${field}.metadata`, new WeakSet<object>(), 0, limits.maxMetadataStringBytes);
-  }
-  return subject as unknown as LicenseSubject;
+  const metadata = subject.metadata === undefined
+    ? undefined
+    : jsonObjectValue(
+      subject.metadata,
+      `${field}.metadata`,
+      limits.maxNestingDepth,
+      limits.maxMetadataStringBytes,
+    );
+
+  return Object.freeze({
+    subjectId,
+    ...(identity !== undefined ? { identity } : {}),
+    ...(keyBindings !== undefined ? { keyBindings } : {}),
+    ...(acceptanceKeyBindingFingerprint !== undefined ? { acceptanceKeyBindingFingerprint } : {}),
+    ...(entitlements !== undefined ? { entitlements } : {}),
+    ...(metadata !== undefined ? { metadata } : {}),
+  });
 }
 
-function validateAcceptancePolicy(value: unknown, subjectCount: number): LicensePayloadV1["acceptancePolicy"] {
+function validateIssuer(value: unknown): IssuerDescriptor {
+  const issuer = assertPlainRecord(value, "issuer");
+  assertExactKeys(issuer, ["issuerId", "keyId", "signerId", "displayName"], "issuer");
+  assertNoUndefinedFields(issuer, "issuer");
+  return Object.freeze({
+    issuerId: stringValue(issuer.issuerId, "issuer.issuerId", 256),
+    keyId: stringValue(issuer.keyId, "issuer.keyId", 128),
+    signerId: stringValue(issuer.signerId, "issuer.signerId", 256),
+    ...(issuer.displayName !== undefined
+      ? { displayName: stringValue(issuer.displayName, "issuer.displayName", 256) }
+      : {}),
+  });
+}
+
+function validateAcceptancePolicy(value: unknown, subjectCount: number): RecipientAcceptancePolicy {
   const policy = assertPlainRecord(value, "acceptancePolicy");
   if (policy.mode === "none" || policy.mode === "all") {
     assertExactKeys(policy, ["mode"], "acceptancePolicy");
-    return policy as LicensePayloadV1["acceptancePolicy"];
+    assertNoUndefinedFields(policy, "acceptancePolicy");
+    return Object.freeze({ mode: policy.mode });
   }
   if (policy.mode === "threshold") {
     assertExactKeys(policy, ["mode", "threshold"], "acceptancePolicy");
-    if (!Number.isSafeInteger(policy.threshold) || (policy.threshold as number) < 1 || (policy.threshold as number) > subjectCount) {
+    assertNoUndefinedFields(policy, "acceptancePolicy");
+    const threshold = policy.threshold;
+    if (
+      typeof threshold !== "number" ||
+      !Number.isSafeInteger(threshold) ||
+      threshold < 1 ||
+      threshold > subjectCount
+    ) {
       throw new MajikLicensePolicyError("Acceptance threshold must be between one and the number of subjects");
     }
-    return policy as LicensePayloadV1["acceptancePolicy"];
+    return Object.freeze({ mode: "threshold", threshold });
   }
   throw new MajikLicenseInputError("Unsupported recipient acceptance policy");
 }
 
-function validateActivationPolicy(value: unknown): LicensePayloadV1["activationPolicy"] {
+function validateActivationPolicy(value: unknown): LicenseActivationPolicyV1 {
   const policy = assertPlainRecord(value, "activationPolicy");
   if (policy.mode === "none" || policy.mode === "required") {
     assertExactKeys(policy, ["mode"], "activationPolicy");
-    return policy as LicensePayloadV1["activationPolicy"];
+    assertNoUndefinedFields(policy, "activationPolicy");
+    return Object.freeze({ mode: policy.mode });
   }
   throw new MajikLicenseInputError("Unsupported license activation policy");
 }
 
-function validateValidity(value: unknown): void {
-  const validity = assertPlainRecord(value, "validity");
-  assertExactKeys(validity, ["issuedAt", "notBefore", "expiresAt"], "validity");
-  assertCanonicalTimestamp(validity.issuedAt, "validity.issuedAt");
-  if (validity.notBefore !== undefined) assertCanonicalTimestamp(validity.notBefore, "validity.notBefore");
-  if (validity.expiresAt !== undefined) assertCanonicalTimestamp(validity.expiresAt, "validity.expiresAt");
-  const start = Date.parse((validity.notBefore ?? validity.issuedAt) as string);
-  const end = validity.expiresAt === undefined ? undefined : Date.parse(validity.expiresAt as string);
-  if (end !== undefined && end <= start) {
-    throw new MajikLicenseValidityError("validity.expiresAt must be later than notBefore or issuedAt");
-  }
-}
-
-function validateProofPolicy(value: unknown): LicensePayloadV1["subjectProofPolicy"] {
+function validateProofPolicy(value: unknown): SubjectProofPolicy | undefined {
   if (value === undefined) return undefined;
   const policy = assertPlainRecord(value, "subjectProofPolicy");
   if (policy.mode === "none" || policy.mode === "enrollment") {
     assertExactKeys(policy, ["mode"], "subjectProofPolicy");
-    return policy as NonNullable<LicensePayloadV1["subjectProofPolicy"]>;
+    assertNoUndefinedFields(policy, "subjectProofPolicy");
+    return Object.freeze({ mode: policy.mode });
   }
   if (policy.mode === "session") {
     assertExactKeys(policy, ["mode", "maxAgeSeconds"], "subjectProofPolicy");
-    if (!Number.isSafeInteger(policy.maxAgeSeconds) || (policy.maxAgeSeconds as number) <= 0) {
+    assertNoUndefinedFields(policy, "subjectProofPolicy");
+    const maxAgeSeconds = policy.maxAgeSeconds;
+    if (typeof maxAgeSeconds !== "number" || !Number.isSafeInteger(maxAgeSeconds) || maxAgeSeconds <= 0) {
       throw new MajikLicenseInputError("subjectProofPolicy.maxAgeSeconds must be a positive safe integer");
     }
-    return policy as NonNullable<LicensePayloadV1["subjectProofPolicy"]>;
+    return Object.freeze({ mode: "session", maxAgeSeconds });
   }
   throw new MajikLicenseInputError("Unsupported subject proof policy");
 }
 
-function validateRelationships(value: unknown, licenseId: string): void {
-  if (value === undefined) return;
-  assertDenseArray(value, "relationships", 32, 1);
+function validateValidity(value: unknown): LicenseValidity {
+  const validity = assertPlainRecord(value, "validity");
+  assertExactKeys(validity, ["issuedAt", "notBefore", "expiresAt"], "validity");
+  assertNoUndefinedFields(validity, "validity");
+  const issuedAt = timestampValue(validity.issuedAt, "validity.issuedAt");
+  const notBefore = validity.notBefore === undefined
+    ? undefined
+    : timestampValue(validity.notBefore, "validity.notBefore");
+  const expiresAt = validity.expiresAt === undefined
+    ? undefined
+    : timestampValue(validity.expiresAt, "validity.expiresAt");
+  const start = Date.parse(notBefore ?? issuedAt);
+  const end = expiresAt === undefined ? undefined : Date.parse(expiresAt);
+  if (end !== undefined && end <= start) {
+    throw new MajikLicenseValidityError("validity.expiresAt must be later than notBefore or issuedAt");
+  }
+  return Object.freeze({
+    issuedAt,
+    ...(notBefore !== undefined ? { notBefore } : {}),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+  });
+}
+
+function validateRelationships(value: unknown, licenseId: string): readonly LicenseRelationship[] | undefined {
+  if (value === undefined) return undefined;
+  assertDenseArray<unknown>(value, "relationships", 32, 1);
   const relatedIds: string[] = [];
-  value.forEach((item, index) => {
+  const relationships = value.map((item, index): LicenseRelationship => {
     const field = `relationships[${index}]`;
     const relationship = assertPlainRecord(item, field);
-    if (relationship.kind === "supersedes" || relationship.kind === "revokes") {
-      assertExactKeys(relationship, ["kind", "licenseId", "reason"], field);
-    } else {
+    if (relationship.kind !== "supersedes" && relationship.kind !== "revokes") {
       throw new MajikLicenseInputError("Unsupported license relationship kind");
     }
-    assertString(relationship.licenseId, `${field}.licenseId`, 256);
-    if (relationship.licenseId === licenseId) {
+    assertExactKeys(relationship, ["kind", "licenseId", "reason"], field);
+    assertNoUndefinedFields(relationship, field);
+    const relatedLicenseId = stringValue(relationship.licenseId, `${field}.licenseId`, 256);
+    if (relatedLicenseId === licenseId) {
       throw new MajikLicensePolicyError("A license cannot supersede or revoke itself");
     }
-    if (relationship.reason !== undefined) assertString(relationship.reason, `${field}.reason`, 1_024);
-    relatedIds.push(relationship.licenseId);
+    const reason = relationship.reason === undefined
+      ? undefined
+      : stringValue(relationship.reason, `${field}.reason`, 1_024);
+    return Object.freeze({
+      kind: relationship.kind,
+      licenseId: relatedLicenseId,
+      ...(reason !== undefined ? { reason } : {}),
+    });
   });
-  uniqueStrings(relatedIds, "relationships.licenseId");
+  uniqueStrings(relatedIds.length > 0 ? relatedIds : relationships.map((item) => item.licenseId), "relationships.licenseId");
+  return Object.freeze(relationships);
+}
+
+function validateConstraints(
+  value: unknown,
+  subjects: readonly LicenseSubject[],
+  limits: LicenseLimits,
+): readonly LicenseConstraint[] | undefined {
+  if (value === undefined) return undefined;
+  assertDenseArray<unknown>(value, "constraints", 256);
+  const constraints = value.map((item, index): LicenseConstraint => {
+    const field = `constraints[${index}]`;
+    const constraint = assertPlainRecord(item, field);
+    if (constraint.type === "max-devices") {
+      assertExactKeys(constraint, ["type", "maximum", "subjectId"], field);
+      assertNoUndefinedFields(constraint, field);
+      const maximum = constraint.maximum;
+      if (typeof maximum !== "number" || !Number.isSafeInteger(maximum) || maximum < 1) {
+        throw new MajikLicenseInputError("max-devices.maximum must be a positive integer");
+      }
+      const subjectId = constraint.subjectId === undefined
+        ? undefined
+        : stringValue(constraint.subjectId, "constraint.subjectId", 256);
+      if (subjectId !== undefined && !subjects.some((subject) => subject.subjectId === subjectId)) {
+        throw new MajikLicensePolicyError("max-devices constraint references an unknown subject");
+      }
+      return Object.freeze({
+        type: "max-devices",
+        maximum,
+        ...(subjectId !== undefined ? { subjectId } : {}),
+      });
+    }
+    if (constraint.type === "minimum-version" || constraint.type === "maximum-version") {
+      assertExactKeys(constraint, ["type", "version"], field);
+      assertNoUndefinedFields(constraint, field);
+      return Object.freeze({
+        type: constraint.type,
+        version: stringValue(constraint.version, "constraint.version", 128),
+      });
+    }
+    if (constraint.type === "region-allowlist") {
+      assertExactKeys(constraint, ["type", "regions"], field);
+      assertNoUndefinedFields(constraint, field);
+      const regions = stringArray(constraint.regions, "constraint.regions", 64, 256, 1);
+      uniqueStrings(regions, "constraint.regions");
+      return Object.freeze({ type: "region-allowlist", regions });
+    }
+    if (constraint.type === "custom") {
+      assertExactKeys(constraint, ["type", "namespace", "value"], field);
+      assertNoUndefinedFields(constraint, field);
+      const namespace = stringValue(constraint.namespace, "constraint.namespace", 256);
+      const customValue = cloneAndFreezeJson(
+        constraint.value,
+        limits.maxNestingDepth,
+        "constraint.value",
+        new WeakSet<object>(),
+        0,
+        limits.maxMetadataStringBytes,
+      );
+      return Object.freeze({ type: "custom", namespace, value: customValue });
+    }
+    throw new MajikLicenseInputError("Unsupported constraint type");
+  });
+  return Object.freeze(constraints);
+}
+
+function validateDeviceBindingPolicy(value: unknown): DeviceBindingPolicy | undefined {
+  if (value === undefined) return undefined;
+  const policy = assertPlainRecord(value, "deviceBindingPolicy");
+  if (policy.mode === "none") {
+    assertExactKeys(policy, ["mode"], "deviceBindingPolicy");
+    assertNoUndefinedFields(policy, "deviceBindingPolicy");
+    return Object.freeze({ mode: "none" });
+  }
+  if (policy.mode === "registered-key") {
+    assertExactKeys(policy, ["mode", "required", "allowedFingerprints"], "deviceBindingPolicy");
+    assertNoUndefinedFields(policy, "deviceBindingPolicy");
+    if (policy.required !== true) {
+      throw new MajikLicenseInputError("registered-key device policy must be required");
+    }
+    let allowedFingerprints: readonly string[] | undefined;
+    if (policy.allowedFingerprints !== undefined) {
+      allowedFingerprints = stringArray(
+        policy.allowedFingerprints,
+        "deviceBindingPolicy.allowedFingerprints",
+        256,
+        256,
+      );
+      uniqueStrings(allowedFingerprints, "deviceBindingPolicy.allowedFingerprints");
+    }
+    return Object.freeze({
+      mode: "registered-key",
+      required: true,
+      ...(allowedFingerprints !== undefined ? { allowedFingerprints } : {}),
+    });
+  }
+  throw new MajikLicenseInputError("Unsupported device binding policy");
+}
+
+function validateRevocation(value: unknown): RevocationReference | undefined {
+  if (value === undefined) return undefined;
+  const revocation = assertPlainRecord(value, "revocation");
+  assertExactKeys(revocation, ["revocationId", "statusUrl"], "revocation");
+  assertNoUndefinedFields(revocation, "revocation");
+  const revocationId = stringValue(revocation.revocationId, "revocation.revocationId", 256);
+  let statusUrl: string | undefined;
+  if (revocation.statusUrl !== undefined) {
+    statusUrl = stringValue(revocation.statusUrl, "revocation.statusUrl", 2_048);
+    let url: URL;
+    try {
+      url = new URL(statusUrl);
+    } catch {
+      throw new MajikLicenseInputError("revocation.statusUrl must be an absolute URL");
+    }
+    if (url.protocol !== "https:") {
+      throw new MajikLicenseInputError("revocation.statusUrl must use HTTPS");
+    }
+  }
+  return Object.freeze({
+    revocationId,
+    ...(statusUrl !== undefined ? { statusUrl } : {}),
+  });
+}
+
+function validateExtensions(value: unknown, limits: LicenseLimits): readonly LicenseExtension[] | undefined {
+  if (value === undefined) return undefined;
+  assertDenseArray<unknown>(value, "extensions", limits.maxExtensions);
+  const namespaces: string[] = [];
+  const extensions = value.map((extension, index) => {
+    const field = `extensions[${index}]`;
+    const item = assertPlainRecord(extension, field);
+    assertExactKeys(item, ["namespace", "critical", "value"], field);
+    assertNoUndefinedFields(item, field);
+    const namespace = stringValue(item.namespace, "extension.namespace", 256);
+    if (typeof item.critical !== "boolean") {
+      throw new MajikLicenseInputError("extension.critical must be boolean");
+    }
+    const extensionValue = cloneAndFreezeJson(
+      item.value,
+      limits.maxNestingDepth,
+      "extension.value",
+      new WeakSet<object>(),
+      0,
+      limits.maxMetadataStringBytes,
+    );
+    namespaces.push(namespace);
+    return Object.freeze({ namespace, critical: item.critical, value: extensionValue });
+  });
+  uniqueStrings(namespaces, "extensions.namespace");
+  return Object.freeze(extensions);
 }
 
 /** Phase 1 semantic validation. Wire decoding and cryptographic verification are separate boundaries. */
-export function validateLicensePayloadV1(input: unknown, overrides: Partial<LicenseLimits> = {}): LicensePayloadV1 {
+export function validateLicensePayloadV1(
+  input: unknown,
+  overrides: Partial<LicenseLimits> = {},
+): LicensePayloadV1 {
   const limits = resolveLicenseLimits(overrides);
   const payload = assertPlainRecord(input, "payload");
-  assertExactKeys(payload, ["schema", "schemaVersion", "licenseId", "issuer", "audience", "subjects", "entitlements", "constraints", "validity", "acceptancePolicy", "activationPolicy", "subjectProofPolicy", "deviceBindingPolicy", "revocation", "relationships", "extensions"], "payload");
+  assertExactKeys(payload, [
+    "schema",
+    "schemaVersion",
+    "licenseId",
+    "issuer",
+    "audience",
+    "subjects",
+    "entitlements",
+    "constraints",
+    "validity",
+    "acceptancePolicy",
+    "activationPolicy",
+    "subjectProofPolicy",
+    "deviceBindingPolicy",
+    "revocation",
+    "relationships",
+    "extensions",
+  ], "payload");
+  assertNoUndefinedFields(payload, "payload");
 
-  if (payload.schema !== "MJKLIC-PAYLOAD") throw new MajikLicenseSchemaError("Payload schema identifier must be MJKLIC-PAYLOAD");
-  if (payload.schemaVersion !== 1) throw new MajikLicenseUnsupportedVersionError("Unsupported payload schema version");
-  assertString(payload.licenseId, "licenseId", 256);
+  if (payload.schema !== "MJKLIC-PAYLOAD") {
+    throw new MajikLicenseSchemaError("Payload schema identifier must be MJKLIC-PAYLOAD");
+  }
+  if (payload.schemaVersion !== 1) {
+    throw new MajikLicenseUnsupportedVersionError("Unsupported payload schema version");
+  }
+  const licenseId = stringValue(payload.licenseId, "licenseId", 256);
+  const issuer = validateIssuer(payload.issuer);
+  const audience = stringArray(payload.audience, "audience", 256, 128, 1);
+  uniqueStrings(audience, "audience");
 
-  const issuer = assertPlainRecord(payload.issuer, "issuer");
-  assertExactKeys(issuer, ["issuerId", "keyId", "signerId", "displayName"], "issuer");
-  assertString(issuer.issuerId, "issuer.issuerId", 256);
-  assertString(issuer.keyId, "issuer.keyId", 128);
-  assertString(issuer.signerId, "issuer.signerId", 256);
-  if (issuer.displayName !== undefined) assertString(issuer.displayName, "issuer.displayName", 256);
-
-  assertDenseArray(payload.audience, "audience", 128, 1);
-  (payload.audience as unknown[]).forEach((audience, index) => assertString(audience, `audience[${index}]`, 256));
-  uniqueStrings(payload.audience as string[], "audience");
-
-  assertDenseArray(payload.subjects, "subjects", limits.maxSubjects, 1);
-  const subjects = payload.subjects.map((subject, index) => validateSubject(subject, index, limits));
+  assertDenseArray<unknown>(payload.subjects, "subjects", limits.maxSubjects, 1);
+  const subjects = Object.freeze(payload.subjects.map((subject, index) =>
+    validateSubject(subject, index, limits),
+  ));
   uniqueStrings(subjects.map((subject) => subject.subjectId), "subjects.subjectId");
 
-  assertDenseArray(payload.entitlements, "entitlements", limits.maxEntitlementsPerCollection);
-  const licenseEntitlementNames: string[] = [];
-  payload.entitlements.forEach((grant, index) => {
-    licenseEntitlementNames.push(validateEntitlement(grant, `entitlements[${index}]`, { kind: "license" }).name);
-  });
+  assertDenseArray<unknown>(
+    payload.entitlements,
+    "entitlements",
+    limits.maxEntitlementsPerCollection,
+  );
+  const entitlements = Object.freeze(payload.entitlements.map((grant, index) =>
+    validateEntitlement(grant, `entitlements[${index}]`, { kind: "license" }),
+  ));
+  const licenseEntitlementNames = entitlements.map((grant) => grant.name);
   uniqueStrings(licenseEntitlementNames, "entitlements.name");
 
   for (const subject of subjects) {
@@ -221,40 +586,10 @@ export function validateLicensePayloadV1(input: unknown, overrides: Partial<Lice
     }
   }
 
-  if (payload.constraints !== undefined) {
-    assertDenseArray(payload.constraints, "constraints", 256);
-    payload.constraints.forEach((item, index) => {
-      const constraint = assertPlainRecord(item, `constraints[${index}]`);
-      if (constraint.type === "max-devices") {
-        assertExactKeys(constraint, ["type", "maximum", "subjectId"], "constraint");
-        if (!Number.isSafeInteger(constraint.maximum) || (constraint.maximum as number) < 1) throw new MajikLicenseInputError("max-devices.maximum must be a positive integer");
-        if (constraint.subjectId !== undefined) {
-          assertString(constraint.subjectId, "constraint.subjectId", 256);
-          if (!subjects.some((subject) => subject.subjectId === constraint.subjectId)) {
-            throw new MajikLicensePolicyError("max-devices constraint references an unknown subject");
-          }
-        }
-      } else if (constraint.type === "minimum-version" || constraint.type === "maximum-version") {
-        assertExactKeys(constraint, ["type", "version"], "constraint");
-        assertString(constraint.version, "constraint.version", 128);
-      } else if (constraint.type === "region-allowlist") {
-        assertExactKeys(constraint, ["type", "regions"], "constraint");
-        assertDenseArray(constraint.regions, "constraint.regions", 256, 1);
-        constraint.regions.forEach((region, index) => assertString(region, `constraint.regions[${index}]`, 64));
-        uniqueStrings(constraint.regions as string[], "constraint.regions");
-      } else if (constraint.type === "custom") {
-        assertExactKeys(constraint, ["type", "namespace", "value"], "constraint");
-        assertString(constraint.namespace, "constraint.namespace", 256);
-        cloneAndFreezeJson(constraint.value, limits.maxNestingDepth, "constraint.value", new WeakSet<object>(), 0, limits.maxMetadataStringBytes);
-      } else {
-        throw new MajikLicenseInputError("Unsupported constraint type");
-      }
-    });
-  }
-
-  validateValidity(payload.validity);
+  const constraints = validateConstraints(payload.constraints, subjects, limits);
+  const validity = validateValidity(payload.validity);
   const acceptancePolicy = validateAcceptancePolicy(payload.acceptancePolicy, subjects.length);
-  validateActivationPolicy(payload.activationPolicy);
+  const activationPolicy = validateActivationPolicy(payload.activationPolicy);
   const subjectProofPolicy = validateProofPolicy(payload.subjectProofPolicy);
   if (subjectProofPolicy?.mode === "enrollment" || subjectProofPolicy?.mode === "session") {
     const ambiguousBinding = subjects.find((subject) => subject.keyBindings?.length !== 1);
@@ -265,13 +600,15 @@ export function validateLicensePayloadV1(input: unknown, overrides: Partial<Lice
       );
     }
   }
-  validateRelationships(payload.relationships, payload.licenseId);
 
+  const relationships = validateRelationships(payload.relationships, licenseId);
   if (acceptancePolicy.mode !== "none") {
     const fingerprints: string[] = [];
     for (const subject of subjects) {
       const fingerprint = subject.acceptanceKeyBindingFingerprint;
-      if (!fingerprint) throw new MajikLicensePolicyError("Every acceptance-enabled subject must designate an acceptance key binding");
+      if (!fingerprint) {
+        throw new MajikLicensePolicyError("Every acceptance-enabled subject must designate an acceptance key binding");
+      }
       if (!subject.keyBindings?.some((binding) => binding.fingerprint === fingerprint)) {
         throw new MajikLicensePolicyError("Acceptance key fingerprint must match an enrolled subject key binding", {
           context: { subjectId: subject.subjectId },
@@ -282,45 +619,26 @@ export function validateLicensePayloadV1(input: unknown, overrides: Partial<Lice
     uniqueStrings(fingerprints, "acceptanceKeyBindingFingerprint");
   }
 
-  if (payload.deviceBindingPolicy !== undefined) {
-    const devicePolicy = assertPlainRecord(payload.deviceBindingPolicy, "deviceBindingPolicy");
-    if (devicePolicy.mode === "none") assertExactKeys(devicePolicy, ["mode"], "deviceBindingPolicy");
-    else if (devicePolicy.mode === "registered-key") {
-      assertExactKeys(devicePolicy, ["mode", "required", "allowedFingerprints"], "deviceBindingPolicy");
-      if (devicePolicy.required !== true) throw new MajikLicenseInputError("registered-key device policy must be required");
-      if (devicePolicy.allowedFingerprints !== undefined) {
-        assertDenseArray(devicePolicy.allowedFingerprints, "deviceBindingPolicy.allowedFingerprints", 256);
-        devicePolicy.allowedFingerprints.forEach((fingerprint, index) => assertString(fingerprint, `deviceBindingPolicy.allowedFingerprints[${index}]`, 256));
-        uniqueStrings(devicePolicy.allowedFingerprints as string[], "deviceBindingPolicy.allowedFingerprints");
-      }
-    } else throw new MajikLicenseInputError("Unsupported device binding policy");
-  }
+  const deviceBindingPolicy = validateDeviceBindingPolicy(payload.deviceBindingPolicy);
+  const revocation = validateRevocation(payload.revocation);
+  const extensions = validateExtensions(payload.extensions, limits);
 
-  if (payload.revocation !== undefined) {
-    const revocation = assertPlainRecord(payload.revocation, "revocation");
-    assertExactKeys(revocation, ["revocationId", "statusUrl"], "revocation");
-    assertString(revocation.revocationId, "revocation.revocationId", 256);
-    if (revocation.statusUrl !== undefined) {
-      assertString(revocation.statusUrl, "revocation.statusUrl", 2_048);
-      let url: URL;
-      try { url = new URL(revocation.statusUrl); } catch { throw new MajikLicenseInputError("revocation.statusUrl must be an absolute URL"); }
-      if (url.protocol !== "https:") throw new MajikLicenseInputError("revocation.statusUrl must use HTTPS");
-    }
-  }
-
-  if (payload.extensions !== undefined) {
-    assertDenseArray(payload.extensions, "extensions", limits.maxExtensions);
-    const namespaces: string[] = [];
-    payload.extensions.forEach((extension, index) => {
-      const item = assertPlainRecord(extension, `extensions[${index}]`);
-      assertExactKeys(item, ["namespace", "critical", "value"], "extension");
-      assertString(item.namespace, "extension.namespace", 256);
-      if (typeof item.critical !== "boolean") throw new MajikLicenseInputError("extension.critical must be boolean");
-      cloneAndFreezeJson(item.value, limits.maxNestingDepth, "extension.value", new WeakSet<object>(), 0, limits.maxMetadataStringBytes);
-      namespaces.push(item.namespace);
-    });
-    uniqueStrings(namespaces, "extensions.namespace");
-  }
-
-  return cloneAndFreezeJson(payload, limits.maxNestingDepth, "payload", new WeakSet<object>(), 0, limits.maxMetadataStringBytes) as unknown as LicensePayloadV1;
+  return Object.freeze({
+    schema: "MJKLIC-PAYLOAD",
+    schemaVersion: 1,
+    licenseId,
+    issuer,
+    audience,
+    subjects,
+    entitlements,
+    ...(constraints !== undefined ? { constraints } : {}),
+    validity,
+    acceptancePolicy,
+    activationPolicy,
+    ...(subjectProofPolicy !== undefined ? { subjectProofPolicy } : {}),
+    ...(deviceBindingPolicy !== undefined ? { deviceBindingPolicy } : {}),
+    ...(revocation !== undefined ? { revocation } : {}),
+    ...(relationships !== undefined ? { relationships } : {}),
+    ...(extensions !== undefined ? { extensions } : {}),
+  });
 }
