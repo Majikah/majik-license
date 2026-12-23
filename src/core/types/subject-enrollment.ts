@@ -71,9 +71,11 @@ export interface SubjectEnrollmentChallengeIssueRequest {
 }
 
 export interface SubjectEnrollmentChallengeConsumptionRequest
-  extends SubjectEnrollmentChallengeIssueRequest {
+  extends Omit<SubjectEnrollmentChallengeIssueRequest, "now"> {
   readonly challenge: SubjectEnrollmentChallengeV1;
   readonly provedAt: IsoDateTime;
+  /** Trusted issuer-service time when the detached proof was verified and consumed. */
+  readonly consumedAt: IsoDateTime;
   /** Digest of the complete detached signature record that was verified. */
   readonly proofDigest: LicenseDigest;
 }
