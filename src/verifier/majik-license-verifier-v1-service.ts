@@ -604,6 +604,9 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       }
       assertDenseArray<unknown>(device.requiredAlgorithms, "registeredDeviceKey.requiredAlgorithms", 32, 1);
       assertDenseArray<unknown>(device.keys, "registeredDeviceKey.keys", 32, 1);
+      for (const [index, algorithm] of device.requiredAlgorithms.entries()) {
+        assertString(algorithm, "registeredDeviceKey.requiredAlgorithms[" + index + "]", 128);
+      }
       for (const [index, key] of device.keys.entries()) {
         const keyRecord = assertPlainRecord(key, "registeredDeviceKey.keys[" + index + "]");
         assertExactKeys(keyRecord, ["keyId", "algorithmId", "encoding", "publicKey"], "registeredDeviceKey.keys[" + index + "]");
