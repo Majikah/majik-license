@@ -67,6 +67,11 @@ describe("recipient key recovery profile descriptors", () => {
       recoveryProfileId: "test-provider:recovery:v1",
       entropyBits: 192,
     })).toThrow(/canonical recoveryProfileId/i);
+
+    expect(() => assertRecipientKeyRecoveryProfileRequest({
+      recoveryProfileId: "test-provider:recovery:v1",
+      mnemonic: "must-not-be-forwarded",
+    })).toThrow(/canonical recoveryProfileId/i);
   });
 
   it("rejects provider descriptors that differ from explicitly requested parameters", () => {
