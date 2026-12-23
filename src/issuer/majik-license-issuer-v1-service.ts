@@ -272,7 +272,10 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     const material = generated?.recoveryMaterial;
     try {
       this.#assertGeneratedBinding(generated, algorithmIds);
-      const subject = draft.payload.subjects[0]!;
+      const subject = draft.payload.subjects[0];
+      if (!subject) {
+        throw new MajikLicensePolicyError("Generated-recipient-key issuance requires one matching subject");
+      }
       if (subject.keyBindings?.some((binding) =>
         binding.fingerprint === generated.publicKeyBinding.fingerprint,
       )) {
@@ -364,7 +367,10 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       );
     }
 
-    const newRecord = newRecords[0]!;
+    const newRecord = newRecords[0];
+    if (!newRecord) {
+      throw new MajikLicensePolicyError("Recipient response did not contain a new acceptance signature");
+    }
     if (newRecord.signerId === this.#key.fingerprint) {
       throw new MajikLicensePolicyError("A recipient response cannot replace or add an issuer record");
     }
@@ -648,7 +654,10 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
           "Envelope contains an unexpected or duplicate recipient acceptance signer",
         );
       }
-      const subject = payload.subjects.find((item) => item.subjectId === subjectId)!;
+      const subject = payload.subjects.find((item) => item.subjectId === subjectId);
+      if (!subject) {
+        throw new MajikLicensePolicyError("Recipient acceptance signer is not bound to a license subject");
+      }
       const binding = subject.keyBindings?.find((item) =>
         item.fingerprint === subject.acceptanceKeyBindingFingerprint,
       );
