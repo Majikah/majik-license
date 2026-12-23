@@ -14,14 +14,19 @@ export function stableStringify(value: unknown): string {
 
   const serialize = (current: unknown, field: string): string => {
     if (current === null) return "null";
-    if (typeof current === "string" || typeof current === "boolean") {
-      return JSON.stringify(current);
+    if (typeof current === "string") {
+      const encoded = JSON.stringify(current);
+      if (encoded === undefined) {
+        throw new MajikLicenseInputError(`${field} could not be serialized as JSON text`);
+      }
+      return encoded;
     }
+    if (typeof current === "boolean") return current ? "true" : "false";
     if (typeof current === "number") {
       if (!Number.isSafeInteger(current)) {
         throw new MajikLicenseInputError(`${field} must be a finite safe integer`);
       }
-      return JSON.stringify(current);
+      return Object.is(current, -0) ? "0" : String(current);
     }
     if (typeof current !== "object") {
       throw new MajikLicenseInputError(`${field} is not JSON-compatible`);
