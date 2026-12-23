@@ -164,10 +164,19 @@ export class MajikLicenseIssuer {
           "Recovery material must not expose a generic toJSON method",
         );
       }
-      const enumerableSecretField = Object.getOwnPropertyNames(material).some((key) => {
-        // The contract exposes a method named takeMnemonic(); that method is
-        // the guarded access path, not an enumerable mnemonic value.
-        if (key === "takeMnemonic") return false;
+      const publicMaterialFields = new Set([
+        "keyFingerprint",
+        "recoveryProfileId",
+        "mnemonicLanguage",
+        "entropyBits",
+        "wordCount",
+        "takeMnemonic",
+        "dispose",
+      ]);
+      const enumerableSecretField = Object.keys(material).some((key) => {
+        // Profile ID, language, entropy, and word count are explicitly public
+        // descriptor fields. A mnemonic/seed/private-key value remains forbidden.
+        if (publicMaterialFields.has(key)) return false;
         return /(mnemonic|seed|private.?key|recovery.?phrase|secret)/i.test(key);
       });
       if (enumerableSecretField) {
