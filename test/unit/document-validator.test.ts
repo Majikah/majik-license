@@ -42,6 +42,37 @@ describe("validateLicenseDocumentV1", () => {
     expect(value.proofs.signatureEnvelope.version).toBe(2);
   });
 
+  it("accepts optional outer display metadata and snapshots it separately from the payload", () => {
+    const source = {
+      ...document(),
+      metadata: {
+        software: { name: "Display Software", version: "1.0" },
+        issuer: { name: "Unverified Publisher Label" },
+        application: { name: "Display Application" },
+        "com.example.channel": "stable",
+      },
+    };
+    const validated = validateLicenseDocumentV1(source);
+
+    expect(validated.metadata).toMatchObject(source.metadata);
+    expect(validated.payload).not.toHaveProperty("metadata");
+    expect(Object.isFrozen(validated.metadata)).toBe(true);
+    expect(Object.isFrozen(validated.metadata?.software)).toBe(true);
+  });
+
+  it("rejects invalid outer display metadata without weakening the document boundary", () => {
+    const invalid = {
+      ...document(),
+      metadata: {
+        software: { name: "Software" },
+        issuer: { name: "Publisher" },
+        application: { name: "Application" },
+        "com.example.privateKey": "not-allowed",
+      },
+    };
+    expect(() => validateLicenseDocumentV1(invalid)).toThrow(/secret|private/i);
+  });
+
   it("requires the mandatory issuer signature record even while a license is pending", () => {
     const unsignedPending = document();
     unsignedPending.proofs.signatureEnvelope.signatures = [];
