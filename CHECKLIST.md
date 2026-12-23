@@ -214,7 +214,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Device proof uses a separate purpose domain and exact registered-device algorithm set; subject-session proof cannot satisfy it.
 - [x] Combined subject-session and device challenge preparation supports licenses requiring both proof purposes.
 - [x] Runtime verification can obtain fresh contextual/proof evidence on every entitlement and protected-call operation.
-- [ ] Subject enrollment challenges are signed by the claimed user key before the issuer binds the public key to the subject.
+- [x] Subject enrollment challenges are signed by the proposed subject key and verified against the full embedded public-key descriptor set before the issuer binds the key to the subject; see `test/unit/subject-enrollment.test.ts`.
 - [x] Subject session challenges are verified against the unique issuer-authenticated subject key binding; activation receipts continue to use the independently configured activation-authority verifier.
 - [x] Session proof signatures require every configured signing algorithm component; partial hybrid proofs fail.
 - [x] Majik Envelope is not a required default dependency; any decryption-key possession challenge is optional and separately threat-modeled.
@@ -302,7 +302,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [ ] Publisher-host tests must still verify that real email/reveal-page, URL, CLI, log, analytics, crash-report, and support integrations never expose the mnemonic.
 - [x] Real-key activation tests cover independent authority trust, required-policy gating, tampered receipt signatures, challenge consumption, replay rejection, and seat exhaustion; local execution remains required.
 - [x] Activation receipt verification rejects license ID, issuer ID, subject ID, finalized digest, recipient fingerprint, and key-binding context mix-ups; see `test/unit/activation-receipt-verifier-v1.test.ts`.
-- [ ] Authenticated first-time subject enrollment and production device-key challenge providers remain host/Phase 5 work. SDK subject session proof verification and partial-hybrid rejection are implemented.
+- [ ] Publisher account authentication and durable shared subject-enrollment state, activation-time first-key enrollment, and production device-key challenge providers remain host/platform work. The SDK implements pre-issuance subject-key enrollment, subject-session proof, and device-session proof verification.
 - [x] Strict JSON tests cover malformed/trailing input, duplicate keys at nested depths, invalid Unicode/surrogates, and unsafe numeric values; local execution remains required.
 - [x] Deterministic-CBOR tests cover duplicate map keys, invalid/unsupported values, canonical ordering, and strict preflight rejection paths; malformed-container boundary vectors are tracked in `test/unit/cbor-container.test.ts` and UNIT-04, with local execution required.
 - [x] Phase 6 parser hardening includes deterministic JSON/CBOR mutation samples and exact resource-ceiling tests; local execution is still required.
