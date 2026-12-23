@@ -35,6 +35,33 @@ function createRandom(seed: number): () => number {
   };
 }
 
+function isCborValue(value: unknown, depth = 0): value is CborValue {
+  if (depth > 16) return false;
+  if (value === null || typeof value === "string" || typeof value === "boolean" ||
+      value instanceof Uint8Array) return true;
+  if (typeof value === "number") return Number.isSafeInteger(value);
+  if (Array.isArray(value)) return value.every((item) => isCborValue(item, depth + 1));
+  if (value instanceof Map) {
+    return [...value.entries()].every(([key, item]) =>
+      typeof key === "string" && isCborValue(item, depth + 1));
+  }
+  if (typeof value !== "object") return false;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  return Object.values(value).every((item) => isCborValue(item, depth + 1));
+}
+
+function isJsonValue(value: unknown, depth = 0): value is JsonValue {
+  if (depth > 16) return false;
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isSafeInteger(value);
+  if (Array.isArray(value)) return value.every((item) => isJsonValue(item, depth + 1));
+  if (typeof value !== "object") return false;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  return Object.values(value).every((item) => isJsonValue(item, depth + 1));
+}
+
 function mutateBytes(source: Uint8Array, random: () => number): Uint8Array {
   const operation = Math.floor(random() * 4);
   const offset = source.length === 0 ? 0 : Math.floor(random() * source.length);
@@ -83,7 +110,10 @@ function assertSafeCborDecode(bytes: Uint8Array, codec: CborXDeterministicCodec)
     expect(error).toBeInstanceOf(Error);
     return;
   }
-  const encoded = codec.encode(decoded as CborValue, MJKLIC_V1_CBOR_OPTIONS);
+  if (!isCborValue(decoded)) {
+    throw new Error("Accepted CBOR mutation did not match the MJKLIC CBOR data model");
+  }
+  const encoded = codec.encode(decoded, MJKLIC_V1_CBOR_OPTIONS);
   expect(Array.from(encoded)).toEqual(Array.from(bytes));
 }
 
@@ -95,7 +125,10 @@ function assertSafeJsonDecode(text: string, codec: StrictJsonCodecV1): void {
     expect(error).toBeInstanceOf(Error);
     return;
   }
-  const encoded = codec.encode(decoded as JsonValue);
+  if (!isJsonValue(decoded)) {
+    throw new Error("Accepted JSON mutation did not match the JSON data model");
+  }
+  const encoded = codec.encode(decoded);
   expect(codec.decode(encoded, jsonOptions)).toEqual(decoded);
 }
 
