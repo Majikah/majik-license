@@ -12,8 +12,8 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 - [ ] Complete the AST/compiler-backed inventory of explicit/inferred `any`, unnecessary `unknown`, broad index signatures, unsafe assertions, and weakly typed inputs across `src/`.
 - [x] Batch 1 — validated domain construction: rewrite payload/document/activation-receipt validation to build immutable typed domain values and add focused regression tests. Merged in PR #31 after maintainer validation.
 - [x] Batch 2 — serialization and protocol wire mappings: checked V1 CBOR payload/document conversion and strict JSON traversal. Merged in PR #32.
-- [ ] Batch 3 — cryptographic adapter boundaries (in progress: checked SDK JSON/CBOR conversion, explicit V2 envelope/version validation, and typed signer algorithm mapping; maintainer validation pending).
-- [ ] Batch 4 — issuer, recipient, activation, and verifier lifecycle service contracts.
+- [x] Batch 3 — cryptographic adapter boundaries: checked SDK JSON/CBOR conversion, explicit V2 envelope/version validation, and typed signer algorithm mapping. Merged in PR #33.
+- [ ] Batch 4 — issuer, recipient, activation, and verifier lifecycle service contracts (in progress: checked algorithm-to-KeyId conversion, SDK envelope/CBOR narrowing, and explicit trust/subject/index guards; maintainer validation pending).
 - [ ] Batch 5 — CLI/provider and public API contracts.
 - [ ] Batch 6 — final compiler/AST-backed audit, residual exception review, and maintainer-run validation record.
 - Strengthen exported API inputs, options, provider/adapter contracts, callbacks, and return types with named interfaces, generics, and discriminated unions.
