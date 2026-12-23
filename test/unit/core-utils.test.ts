@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildLicensePayloadV1,
   buildSignerDescriptorFromBinding,
+  buildSignerDescriptorFromTrustedKey,
   compareNumericVersionStrings,
   createLicenseDocumentV1,
   createLicenseDraft,
@@ -92,6 +93,28 @@ describe("core utility primitives", () => {
   it("serializes nested JSON objects with stable key ordering", () => {
     expect(stableStringify({ z: 1, a: { y: true, b: null } }))
       .toBe(stableStringify({ a: { b: null, y: true }, z: 1 }));
+  });
+
+  it("builds trusted signer descriptors and preserves caller key-length limits", () => {
+    const trusted = {
+      signerId: "trusted-authority",
+      keys: [{
+        keyId: "classic:ed25519",
+        algorithmId: "classic:ed25519",
+        encoding: "base64url" as const,
+        publicKey: "YWJj",
+      }],
+    };
+    const result = buildSignerDescriptorFromTrustedKey(trusted, ["classic:ed25519"]);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.descriptor.signerId).toBe("trusted-authority");
+      expect(result.descriptor.keys[0]?.publicKey).toBe("YWJj");
+    }
+    expect(buildSignerDescriptorFromTrustedKey(trusted, ["classic:ed25519"], {
+      maximumPublicKeyLength: 2,
+      publicKeyField: "activationAuthority.publicKey",
+    })).toMatchObject({ success: false, reason: "invalid-public-key" });
   });
 
   it("builds subject signer descriptors using the exact issuer algorithm set", () => {
