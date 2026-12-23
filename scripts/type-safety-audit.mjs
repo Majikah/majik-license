@@ -59,19 +59,6 @@ if (config.error) {
       });
     }
 
-    function containsKind(node, kind) {
-      let found = false;
-      const visit = (child) => {
-        if (child.kind === kind) {
-          found = true;
-          return;
-        }
-        if (!found) ts.forEachChild(child, visit);
-      };
-      visit(node);
-      return found;
-    }
-
     function isAny(type) {
       return (type.flags & ts.TypeFlags.Any) !== 0;
     }
