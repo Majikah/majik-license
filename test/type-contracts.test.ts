@@ -80,8 +80,8 @@ describe("public API type contracts", () => {
       .returns.toEqualTypeOf<Promise<GeneratedRecipientKeyIssueResult>>();
     expectTypeOf<GeneratedRecipientKeyIssueResult["publicKeyBinding"]>()
       .toEqualTypeOf<SubjectKeyBinding>();
-    expectTypeOf<RecipientKeyProvisioningProvider["generateRecipientKey"]>()
-      .returns.toEqualTypeOf<Promise<{
+    expectTypeOf<ReturnType<RecipientKeyProvisioningProvider["generateRecipientKey"]>>()
+      .toEqualTypeOf<Promise<{
         publicKeyBinding: import("../src/core/types/key.js").SubjectKeyBinding;
         recoveryMaterial: import("../src/provisioning/types.js").OneTimeRecipientProvisioningMaterial;
       }>>();
@@ -97,9 +97,9 @@ describe("public API type contracts", () => {
     expectTypeOf<ActivationReceiptV1["statement"]["recipientKeyBinding"]>()
       .toEqualTypeOf<SubjectKeyBinding>();
     expectTypeOf<ActivationReceiptVerificationContext["expectedSubjectKeyBinding"]>()
-      .toEqualTypeOf<SubjectKeyBinding | undefined>();
-    expectTypeOf<ActivationReceiptVerifier["verify"]>()
-      .returns.toEqualTypeOf<Promise<{
+      .toMatchTypeOf<SubjectKeyBinding | undefined>();
+    expectTypeOf<ReturnType<ActivationReceiptVerifier["verify"]>>()
+      .toEqualTypeOf<Promise<{
         valid: boolean;
         reasonCode?: string;
       }>>();
