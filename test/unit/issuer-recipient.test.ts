@@ -40,6 +40,9 @@ const createProvisionedFinalizedLicense = (keyFingerprint: string) => {
 const createProvisioningMaterial = (keyFingerprint = "provisioned-key-fingerprint") => ({
   keyFingerprint,
   recoveryProfileId: "majik-key-recovery-v1-test",
+  mnemonicLanguage: "en",
+  entropyBits: 128 as const,
+  wordCount: 12 as const,
   takeMnemonic: vi.fn(() => "TEST-ONLY-NOT-A-REAL-RECOVERY-PHRASE"),
   dispose: vi.fn(),
 });
@@ -174,6 +177,12 @@ describe("MajikLicenseIssuer facade", () => {
     expect(result.publicKeyBinding).toEqual(createProvisioningBinding(material.keyFingerprint));
     expect(result.recipientProvisioning).not.toBe(material);
     expect(result.recipientProvisioning.keyFingerprint).toBe(material.keyFingerprint);
+    expect(result.recipientProvisioning).toMatchObject({
+      recoveryProfileId: "majik-key-recovery-v1-test",
+      mnemonicLanguage: "en",
+      entropyBits: 128,
+      wordCount: 12,
+    });
     expect(Object.isFrozen(result)).toBe(true);
     expect(material.takeMnemonic).not.toHaveBeenCalled();
     expect(JSON.stringify(result.license.toJSON())).not.toContain("TEST-ONLY-NOT-A-REAL-RECOVERY-PHRASE");
