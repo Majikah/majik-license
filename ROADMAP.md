@@ -214,7 +214,7 @@ The pre-issuance subject-key enrollment protocol is implemented in the SDK: chal
 - [x] Document wrapper limitations and backend enforcement requirements in the threat model.
 - [ ] Test production device re-registration, cloned metadata, registry concurrency, replay-state atomicity, and stale challenges against host providers.
 - [ ] Integrate the activation receipt flow in publisher applications without moving provider-defined recovery-material delivery into the core SDK.
-- [ ] Document the authenticated one-time recovery-phrase reveal process; email must only send a notification/claim link.
+- [ ] Document the authenticated one-time provider-defined recovery-material reveal process; email must only send a notification/claim link.
 
 **Exit:** reference app integration works without making unsupported tamper-proof claims.
 
