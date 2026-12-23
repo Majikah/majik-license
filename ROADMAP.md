@@ -181,19 +181,22 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 
 ## Phase 5 — Device binding and app integration
 
-**Current boundary:** subject session proof-of-possession is implemented in Phase 4. The [V1 device-proof design](docs/superpowers/specs/2026-12-23-device-proof-v1-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-device-proof-v1.md) are proposed for review. Phase 5 remains focused on the separate registered device-key proof, trusted device registry, platform storage, attestation, and publisher application integration; no device-proof implementation is claimed.
+**Current boundary:** subject session proof-of-possession is implemented in Phase 4. The approved [V1 device-proof design](docs/superpowers/specs/2026-12-23-device-proof-v1-design.md) now has an SDK implementation in this batch: typed registry/state/signing contracts, deterministic device statement and detached signing helper, registered-key verifier enforcement, one-purpose and combined challenge preparation, and per-operation runtime evidence refresh. Phase 5 remains open for authenticated device enrollment/registration, production durable registry and replay providers, platform secure storage, attestation, and publisher application integration.
 
 **Goal:** support optional device possession checks and practical publisher integration.
 
-- [ ] Define device key provider and challenge-response contracts.
+- [x] Verify registered-device session proofs against the independently resolved subject-scoped public key, exact registry algorithm set, signed allowlist, dedicated purpose domain, five-minute challenge ceiling, and post-signature atomic state-provider contract; combine challenge preparation with subject-session policy when both apply.
+- [x] Refresh contextual verification/proof evidence on each runtime verification call so `protect()` and entitlement checks do not reuse a cached `usable` result.
+
+- [x] Define device key signing, trusted registry, challenge issue/consume, and registered-device challenge-response contracts; add the V1 device-session verifier and canonical detached proof helper.
 - [ ] Add platform secure-storage integration examples/adapters where supportable.
 - [ ] Define attestation adapter semantics and trust requirements.
 - [ ] Decide whether any publisher requires an optional Majik Envelope challenge for ML-KEM/X25519 decryption-key possession; this is not a default V1 dependency.
 - [x] Implement `MajikLicenseRuntime.create()`.
 - [x] Expose `verify()`, `verifyDetailed()`, and `verifyOrThrow()` through the runtime, delegating to `MajikLicenseVerifier`.
 - [x] Implement typed entitlement checks and `protect()` wrapper; runtime checks reverify through the verifier and remain defense in depth.
-- [ ] Document wrapper limitations and backend enforcement requirements.
-- [ ] Test device re-registration, cloned metadata, replay, and stale challenges.
+- [x] Document wrapper limitations and backend enforcement requirements in the threat model.
+- [ ] Test production device re-registration, cloned metadata, registry concurrency, replay-state atomicity, and stale challenges against host providers.
 - [ ] Integrate the activation receipt flow in publisher applications without moving mnemonic delivery into the core SDK.
 - [ ] Document the authenticated one-time recovery-phrase reveal process; email must only send a notification/claim link.
 
