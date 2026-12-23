@@ -1,7 +1,7 @@
 {
   "name": "@majikah/majik-license",
   "type": "module",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "A provider-neutral TypeScript SDK and CLI for issuing, accepting, finalizing, and verifying cryptographically authenticated software licenses in the .mjklic format.",
   "license": "Apache-2.0",
   "author": "Zelijah",
