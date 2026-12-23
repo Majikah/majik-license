@@ -389,6 +389,13 @@ describe("V1 activation receipt integration", () => {
       );
       const license = await issuer.issue(draft, { subjectEnrollmentProofs });
       expect(license.isFinalized).toBe(true);
+      const firstEnrolledBinding = license.payload.subjects
+        .find((subject) => subject.subjectId === "subject-001")?.keyBindings?.[0];
+      const secondEnrolledBinding = license.payload.subjects
+        .find((subject) => subject.subjectId === "subject-002")?.keyBindings?.[0];
+      if (!firstEnrolledBinding || !secondEnrolledBinding) {
+        throw new Error("Expected issuer-enrolled bindings for both subjects");
+      }
 
       const digest = MajikHash.digest(license.toBytes()).toJSON();
       const finalizedLicenseDigest = {
@@ -416,8 +423,8 @@ describe("V1 activation receipt integration", () => {
         return result.challenge;
       };
 
-      const firstChallenge = await issueChallenge("subject-001", recipientBinding);
-      const secondChallenge = await issueChallenge("subject-002", secondRecipientBinding);
+      const firstChallenge = await issueChallenge("subject-001", firstEnrolledBinding);
+      const secondChallenge = await issueChallenge("subject-002", secondEnrolledBinding);
       const activatedAt = new Date().toISOString();
       const receiptExpiresAt = new Date(Date.now() + 60 * 60 * 1_000).toISOString();
       const firstReceipt = await signActivationReceipt(
@@ -429,7 +436,7 @@ describe("V1 activation receipt integration", () => {
         firstChallenge,
         "activation-subject-001",
         "subject-001",
-        recipientBinding,
+        firstEnrolledBinding,
       );
       const secondReceipt = await signActivationReceipt(
         payload.licenseId,
@@ -440,7 +447,7 @@ describe("V1 activation receipt integration", () => {
         secondChallenge,
         "activation-subject-002",
         "subject-002",
-        secondRecipientBinding,
+        secondEnrolledBinding,
       );
       const activationVerifier = new MajikLicenseActivationReceiptVerifierV1({
         cbor,
@@ -577,6 +584,9 @@ describe("V1 activation receipt integration", () => {
     );
     const license = await issuer.issue(draft, { subjectEnrollmentProofs });
     expect(license.isFinalized).toBe(true);
+    const enrolledBinding = license.payload.subjects
+      .find((subject) => subject.subjectId === "subject-001")?.keyBindings?.[0];
+    if (!enrolledBinding) throw new Error("Expected issuer-enrolled subject binding");
 
     const digest = MajikHash.digest(license.toBytes()).toJSON();
     const finalizedLicenseDigest = {
@@ -605,6 +615,9 @@ describe("V1 activation receipt integration", () => {
       activatedAt,
       receiptExpiresAt,
       challengeResult.challenge,
+      "activation-" + payload.licenseId,
+      "subject-001",
+      enrolledBinding,
     );
     const activationVerifier = new MajikLicenseActivationReceiptVerifierV1({
       cbor,
