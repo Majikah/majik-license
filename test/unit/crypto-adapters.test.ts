@@ -6,7 +6,7 @@ import {
   MajikSignatureRecordV2,
   getSignatureAlgorithm,
 } from "@majikah/majik-signature";
-import { CborXDeterministicCodec, MJKLIC_V1_CBOR_OPTIONS } from "../../src/core/cbor/index.js";
+import { CborXDeterministicCodec, MJKLIC_V1_CBOR_OPTIONS, toCborValue } from "../../src/core/cbor/index.js";
 import {
   MJKLIC_V1_ACCEPTANCE_DOMAIN,
   MJKLIC_V1_ACTIVATION_RECEIPT_DOMAIN,
@@ -15,6 +15,7 @@ import {
 } from "../../src/protocol/v1/canonical.js";
 import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-provider-adapter.js";
 import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
+import { toMajikSignatureEnvelopeV2Data, toMajikSignatureRecordJsonObject } from "../../src/adapters/majik-signature/sdk-data.js";
 import type { SignerDescriptor } from "../../src/core/types/key.js";
 import type { MajikLicenseFinalizationStatementV1, MajikSignatureEnvelopeV2Data } from "../../src/core/types/proofs.js";
 import type { JsonObject, JsonValue } from "../../src/core/types/common.js";
@@ -85,6 +86,63 @@ function stripOneSignatureComponent(
   if (!found) throw new Error("Expected the requested signer record");
   return { ...envelope, signatures };
 }
+
+describe("cryptographic SDK conversion boundaries", () => {
+  it("validates, detaches, and freezes Majik Signature JSON values", () => {
+    const source = {
+      version: 2,
+      signatures: [{ signerId: "publisher-key", signatures: [{ alg: "classic:ed25519" }] }],
+    };
+    const envelope = toMajikSignatureEnvelopeV2Data(source);
+    const record = toMajikSignatureRecordJsonObject(source.signatures[0]);
+
+    expect(envelope).not.toBe(source);
+    expect(Object.isFrozen(envelope)).toBe(true);
+    const signatures = envelope.signatures;
+    expect(Array.isArray(signatures)).toBe(true);
+    if (!Array.isArray(signatures)) throw new Error("Expected signature array");
+    expect(Object.isFrozen(signatures)).toBe(true);
+    expect(Object.isFrozen(signatures[0])).toBe(true);
+    expect(record).not.toBe(source.signatures[0]);
+    expect(Object.isFrozen(record)).toBe(true);
+    expect(() => toMajikSignatureEnvelopeV2Data({ version: 1 })).toThrow(/version 2/i);
+    expect(() => toMajikSignatureRecordJsonObject(Object.defineProperty({}, "signerId", {
+      enumerable: true,
+      get: () => "not-data",
+    }))).toThrow(/accessors|data properties/i);
+  });
+
+  it("converts external SDK data to bounded CBOR values without retaining mutable byte arrays", () => {
+    const originalBytes = new Uint8Array([1, 2, 3]);
+    const source = {
+      publicKey: originalBytes,
+      metadata: new Map<string, unknown>([["label", "publisher"]]),
+    };
+    const converted = toCborValue(source);
+    if (converted === null || typeof converted !== "object" || Array.isArray(converted) ||
+        !("publicKey" in converted) || !("metadata" in converted)) {
+      throw new Error("Expected a CBOR object value");
+    }
+
+    const publicKey = converted.publicKey;
+    expect(publicKey).toBeInstanceOf(Uint8Array);
+    if (!(publicKey instanceof Uint8Array)) throw new Error("Expected a CBOR byte string");
+    expect(publicKey).not.toBe(originalBytes);
+    expect(publicKey).toEqual(originalBytes);
+
+    const metadata = converted.metadata;
+    expect(metadata).toBeInstanceOf(Map);
+    if (!(metadata instanceof Map)) throw new Error("Expected a CBOR map");
+    expect(metadata.get("label")).toBe("publisher");
+
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    expect(() => toCborValue(circular)).toThrow(/circular/i);
+    expect(() => toCborValue({ value: Number.NaN })).toThrow(/safe integer/i);
+    expect(() => toCborValue(new Map<unknown, unknown>([[1, "not-a-text-key"]])))
+      .toThrow(/map keys must be strings/i);
+  });
+});
 
 describe("concrete Majik crypto adapters", () => {
   beforeAll(async () => {

@@ -15,6 +15,8 @@ import type {
   JsonObject,
 } from "../../core/types/index.js";
 import type { CborValue } from "../../core/cbor/types.js";
+import { toCborValue } from "../../core/cbor/value.js";
+import { toMajikSignatureEnvelopeV2Data, toMajikSignatureRecordJsonObject } from "./sdk-data.js";
 
 const LICENSE_DIGEST_TO_HASH_ALGORITHM: Readonly<Record<string, string>> = Object.freeze({
   "sha-256": "hash:sha-256",
@@ -59,7 +61,7 @@ export class MajikSignatureV2CborWireCodec {
   envelopeToWire(input: MajikSignatureEnvelopeV2Data): CborValue {
     try {
       const envelope = MajikSignatureEnvelopeV2.fromJSON(input);
-      return decodeMajikSignatureCBOR(envelope.toCBOR()) as CborValue;
+      return toCborValue(decodeMajikSignatureCBOR(envelope.toCBOR()), "Majik Signature V2 envelope CBOR");
     } catch (error) {
       if (error instanceof MajikLicenseInputError) throw error;
       throw new MajikLicenseInputError("Invalid Majik Signature V2 envelope in MJKLIC document", { cause: error });
@@ -72,7 +74,7 @@ export class MajikSignatureV2CborWireCodec {
     // record representation it expects after MJKLIC has validated the raw map.
     try {
       const bytes = encodeMajikSignatureCBOR(input);
-      return MajikSignatureEnvelopeV2.fromCBOR(bytes).toJSON() as unknown as MajikSignatureEnvelopeV2Data;
+      return toMajikSignatureEnvelopeV2Data(MajikSignatureEnvelopeV2.fromCBOR(bytes).toJSON());
     } catch (error) {
       throw new MajikLicenseParseError("Invalid Majik Signature V2 envelope in MJKLIC CBOR data", { cause: error });
     }
@@ -81,7 +83,7 @@ export class MajikSignatureV2CborWireCodec {
   signatureRecordToWire(input: JsonObject): CborValue {
     try {
       const signature = MajikSignatureRecordV2.fromJSON(input);
-      return decodeMajikSignatureCBOR(signature.toCBOR()) as CborValue;
+      return toCborValue(decodeMajikSignatureCBOR(signature.toCBOR()), "Majik Signature V2 record CBOR");
     } catch (error) {
       throw new MajikLicenseInputError("Invalid Majik Signature V2 record in MJKLIC document", { cause: error });
     }
@@ -90,7 +92,7 @@ export class MajikSignatureV2CborWireCodec {
   signatureRecordFromWire(input: unknown): JsonObject {
     try {
       const bytes = encodeMajikSignatureCBOR(input);
-      return MajikSignatureRecordV2.fromCBOR(bytes).toJSON() as unknown as JsonObject;
+      return toMajikSignatureRecordJsonObject(MajikSignatureRecordV2.fromCBOR(bytes).toJSON());
     } catch (error) {
       throw new MajikLicenseParseError("Invalid Majik Signature V2 record in MJKLIC CBOR data", { cause: error });
     }
@@ -103,7 +105,7 @@ export class MajikSignatureV2CborWireCodec {
         alg: toMajikHashAlgorithm(input.algorithm),
         hash: input.value,
       });
-      return hash.toCBOR() as unknown as CborValue;
+      return toCborValue(hash.toCBOR(), "MajikHash CBOR");
     } catch (error) {
       if (error instanceof MajikLicenseInputError) throw error;
       throw new MajikLicenseInputError("Invalid MJKLIC finalization digest", { cause: error });
