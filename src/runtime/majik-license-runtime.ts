@@ -16,11 +16,22 @@ export class MajikLicenseRuntime {
     if (!options?.license || !options.verifier) {
       throw new MajikLicenseInputError("Runtime requires a license and verifier");
     }
+    if (options.verificationOptionsProvider !== undefined &&
+        typeof options.verificationOptionsProvider !== "function") {
+      throw new MajikLicenseInputError("verificationOptionsProvider must be a function");
+    }
     return new MajikLicenseRuntime(options);
   }
 
-  verifyDetailed(): Promise<VerificationResult> {
-    return this.#options.verifier.verifyDetailed(this.#options.license, this.#options.verification);
+  async verifyDetailed(): Promise<VerificationResult> {
+    const dynamicOptions = this.#options.verificationOptionsProvider
+      ? await this.#options.verificationOptionsProvider()
+      : undefined;
+    const verification = Object.freeze({
+      ...(this.#options.verification ?? {}),
+      ...(dynamicOptions ?? {}),
+    });
+    return this.#options.verifier.verifyDetailed(this.#options.license, verification);
   }
 
   async verify(): Promise<boolean> {
