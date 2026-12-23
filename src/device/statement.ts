@@ -1,9 +1,9 @@
 import { MajikHash } from "@majikah/majik-signature";
-import { MajikLicenseInputError, MajikLicensePolicyError } from "../core/errors/index.js";
+import { MajikLicenseInputError, MajikLicensePolicyError, MajikLicenseConfigurationError } from "../core/errors/index.js";
 import type { DeterministicCborCodec } from "../core/cbor/types.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../core/cbor/types.js";
 import { toCborValue } from "../core/cbor/value.js";
-import { assertCanonicalTimestamp } from "../core/validation/guards.js";
+import { assertCanonicalTimestamp, cloneAndFreezeJsonObject } from "../core/validation/guards.js";
 import type { MajikLicense } from "../core/model/majik-license.js";
 import type {
   DeviceProofChallengeV1,
@@ -11,7 +11,8 @@ import type {
   RegisteredDeviceKeyV1,
 } from "../core/types/device.js";
 import { toLicenseDigest } from "../core/utils/digests.js";
-import { DeterministicCborV1PayloadCanonicalizer } from "../protocol/v1/canonical.js";
+import { DeterministicCborV1PayloadCanonicalizer, MJKLIC_V1_DEVICE_SESSION_DOMAIN } from "../protocol/v1/canonical.js";
+import type { DeviceProofSigningProvider } from "./types.js";
 
 export interface BuildDeviceProofStatementV1Options {
   readonly license: MajikLicense;
@@ -145,4 +146,48 @@ export function encodeDeviceProofStatementV1(
     throw new MajikLicenseInputError("Device statement did not encode to deterministic CBOR bytes");
   }
   return bytes.slice();
+}
+
+
+export interface CreateDeviceProofV1Options extends BuildDeviceProofStatementV1Options {
+  readonly signingProvider: DeviceProofSigningProvider;
+}
+
+/**
+ * Build and sign a detached device-session proof through a platform/local-key
+ * provider. The provider receives the SDK-selected domain and exact registry
+ * algorithm set; private key material never enters this helper.
+ */
+export async function createDeviceProofV1(
+  options: CreateDeviceProofV1Options,
+): Promise<import("../core/types/device.js").DeviceProofV1> {
+  if (!options.signingProvider || typeof options.signingProvider.signDetached !== "function") {
+    throw new MajikLicenseConfigurationError(
+      "Device proof creation requires a DeviceProofSigningProvider",
+    );
+  }
+  const statement = buildDeviceProofStatementV1(options);
+  const payload = encodeDeviceProofStatementV1(statement, options.cbor);
+  const signature = await options.signingProvider.signDetached({
+    payload,
+    domain: MJKLIC_V1_DEVICE_SESSION_DOMAIN,
+    requiredAlgorithms: statement.requiredAlgorithms,
+    timestamp: options.provedAt,
+    validUntil: options.challenge.expiresAt,
+  });
+  const normalizedSignature = cloneAndFreezeJsonObject(
+    signature,
+    16,
+    "deviceProof.signature",
+  );
+  return Object.freeze({
+    challenge: Object.freeze({
+      challengeId: options.challenge.challengeId,
+      nonce: Uint8Array.from(options.challenge.nonce),
+      issuedAt: options.challenge.issuedAt,
+      expiresAt: options.challenge.expiresAt,
+    }),
+    provedAt: options.provedAt,
+    signature: normalizedSignature,
+  });
 }
