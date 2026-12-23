@@ -133,6 +133,14 @@ describe("LicenseMetadata V1", () => {
     })).toThrow(/reserved or secret-bearing/);
     expect(() => validateLicenseMetadata({
       ...metadata,
+      "com.example.refreshToken": "never allowed",
+    })).toThrow(/reserved or secret-bearing/);
+    expect(() => validateLicenseMetadata({
+      ...metadata,
+      api_secret: "never allowed",
+    })).toThrow(/reserved or secret-bearing/);
+    expect(() => validateLicenseMetadata({
+      ...metadata,
       description: "\ud800",
     })).toThrow(/malformed Unicode/);
     const cyclic: Record<string, unknown> = {};
