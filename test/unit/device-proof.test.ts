@@ -454,6 +454,30 @@ describe("MJKLIC V1 registered-device proof-of-possession", () => {
     })).rejects.toThrow(/invalid challenge/i);
   });
 
+  it("rejects stale device proofs before challenge consumption", async () => {
+    const state = createDeviceStateProvider();
+    const verifier = createVerifier({ deviceState: state.provider });
+    const now = new Date().toISOString();
+    const challenge = await verifier.createDeviceProofChallenge(deviceOnlyLicense, {
+      subjectId: SUBJECT_ID,
+      audience: AUDIENCE,
+      deviceKeyFingerprint: deviceKey.fingerprint,
+      now,
+    });
+    const proof = await createDeviceProof(deviceOnlyLicense, challenge, now);
+    const staleNow = new Date(Date.parse(now) + 301_000).toISOString();
+    const result = await verifier.verifyDetailed(deviceOnlyLicense, {
+      subjectId: SUBJECT_ID,
+      audience: AUDIENCE,
+      deviceKeyFingerprint: deviceKey.fingerprint,
+      now: staleNow,
+      deviceProof: proof,
+    });
+    expect(result.valid).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("DEVICE_CHALLENGE_INVALID");
+    expect(state.consumeCalls).toBe(0);
+  });
+
   it("rejects malformed nonces before consulting replay state", async () => {
     const state = createDeviceStateProvider();
     const verifier = createVerifier({ deviceState: state.provider });
