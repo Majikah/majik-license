@@ -8,7 +8,6 @@ import { MajikLicenseIssuerV1Service } from "../../src/issuer/majik-license-issu
 import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
 import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-provider-adapter.js";
 import { createSubjectEnrollmentProofV1 } from "../../src/subject-enrollment/statement.js";
-import { MJKLIC_V1_SUBJECT_ENROLLMENT_DOMAIN } from "../../src/protocol/v1/canonical.js";
 import type { SubjectEnrollmentChallengeV1, SubjectEnrollmentStateProvider } from "../../src/core/types/subject-enrollment.js";
 import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
 import type { MajikLicenseDraft } from "../../src/core/model/majik-license-draft.js";
