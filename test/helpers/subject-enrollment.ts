@@ -17,7 +17,7 @@ import { createSubjectEnrollmentProofV1 } from "../../src/subject-enrollment/sta
 interface StoredChallenge {
   readonly request: SubjectEnrollmentChallengeIssueRequest;
   readonly challenge: SubjectEnrollmentChallengeV1;
-  proofDigest?: string;
+  proofDigest?: { readonly algorithm: string; readonly value: string };
 }
 
 /** Test-only in-memory provider; it is not production replay protection. */
@@ -79,11 +79,17 @@ export function createSubjectEnrollmentTestStateProvider(): SubjectEnrollmentSta
       ) {
         return { status: "challenge-expired" };
       }
-      if (stored.proofDigest === request.proofDigest.value) {
+      if (
+        stored.proofDigest?.algorithm === request.proofDigest.algorithm &&
+        stored.proofDigest.value === request.proofDigest.value
+      ) {
         return { status: "already-consumed" };
       }
       if (stored.proofDigest !== undefined) return { status: "replay-detected" };
-      stored.proofDigest = request.proofDigest.value;
+      stored.proofDigest = Object.freeze({
+        algorithm: request.proofDigest.algorithm,
+        value: request.proofDigest.value,
+      });
       return { status: "consumed" };
     },
   };
