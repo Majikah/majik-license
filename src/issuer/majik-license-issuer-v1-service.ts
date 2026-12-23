@@ -590,7 +590,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     }
     if (expected.length === 0) {
       if (suppliedProofs !== undefined) {
-        assertDenseArray<unknown>(suppliedProofs, "subjectEnrollmentProofs", 256, 0);
+        assertDenseArray<SubjectEnrollmentProofInputV1>(suppliedProofs, "subjectEnrollmentProofs", 256, 0);
         if (suppliedProofs.length !== 0) {
           throw new MajikLicensePolicyError(
             "Subject enrollment proofs were supplied for a draft without subject key bindings",
@@ -615,7 +615,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         "Every subject key binding requires a verified enrollment proof before issuance",
       );
     }
-    assertDenseArray<unknown>(suppliedProofs, "subjectEnrollmentProofs", 256, expected.length);
+    assertDenseArray<SubjectEnrollmentProofInputV1>(suppliedProofs, "subjectEnrollmentProofs", 256, expected.length);
     if (suppliedProofs.length !== expected.length) {
       throw new MajikLicensePolicyError(
         "Exactly one subject enrollment proof is required for every subject key binding",
