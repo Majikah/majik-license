@@ -34,7 +34,8 @@ function assertNormalizedJsonUnicode(value: JsonValue, field = "value"): void {
   }
   if (value === null || typeof value !== "object") return;
   if (Array.isArray(value)) {
-    value.forEach((item: unknown, index: number) => assertNormalizedJsonUnicode(item, `${field}[${index}]`));
+    const items: readonly JsonValue[] = value;
+    items.forEach((item, index) => assertNormalizedJsonUnicode(item, `${field}[${index}]`));
     return;
   }
   if (!isJsonObjectValue(value)) return;
