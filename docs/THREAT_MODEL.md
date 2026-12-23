@@ -157,3 +157,21 @@ Publishers should:
 ## 10. Security review gates
 
 Before stable release, review canonicalization, parser behavior, signer-role policy, trust provisioning, key rotation, device proof, offline validity, revocation freshness, and app integration. Run adversarial tests and independent review of cryptographic integration. Repository tests are necessary but are not a substitute for a cryptographic audit or application penetration test.
+
+
+## 11. Release assurance and residual risk
+
+The repository's regression suite covers concrete parser, serialization, cryptographic, issuer/recipient, activation, session/device-proof, runtime, and CLI scenarios. The deterministic parser mutation tests are bounded, reproducible regression tests; they are not a sustained coverage-guided fuzzing campaign.
+
+A passing SDK test suite does not establish production database atomicity, authenticated account mapping, secure recovery-material delivery, platform key protection, trusted time, or server-side authorization. Those properties require testing in the publisher's actual deployment.
+
+The following assurance activities remain external release gates until independently evidenced and recorded for a release candidate:
+
+- Independent cryptographic and protocol review.
+- Sustained coverage-guided fuzzing and differential CBOR interoperability testing.
+- Running the versioned conformance vectors against an independently implemented MJKLIC parser/verifier.
+- Production multi-process activation, seat, enrollment, session, device, and revocation state tests.
+- End-to-end recovery-material delivery, secret-handling, logging, telemetry, and support-tool review.
+- A documented trusted-time, clock-rollback, and offline-use policy.
+
+Use [RELEASE_READINESS.md](../RELEASE_READINESS.md) as the maintained release checklist. Do not describe the protocol as a finalized external standard or independently certified implementation while these gates remain outstanding.
