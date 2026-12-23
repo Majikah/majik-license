@@ -341,6 +341,67 @@ The activation receipt is a separate signed artifact. It binds the exact finaliz
 
 For multi-subject licenses, activation is evaluated independently for each subject. One subject's receipt cannot activate another subject. Offline activation limitations and receipt details are specified in [ACTIVATION_AND_KEY_PROVISIONING.md](ACTIVATION_AND_KEY_PROVISIONING.md).
 
+### 6.8 Registered-device proof-of-possession
+
+A license whose signed payload sets `deviceBindingPolicy: { mode: "registered-key", required: true }` requires a fresh device-session proof on each verification operation that grants usability. This is distinct from subject-session proof, recipient acceptance, and activation. The device key must be registered to the authenticated subject in the publisher's trusted device registry. The fingerprint in `VerificationOptions.deviceKeyFingerprint` is only a lookup selector; it does not prove possession.
+
+Configure the verifier with the host's independent registry and durable shared challenge-state providers:
+
+~~~typescript
+const verifierService = new MajikLicenseVerifierV1Service({
+  factory,
+  cbor,
+  signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+  issuerTrustProvider,
+  deviceKeyRegistryProvider,
+  deviceProofStateProvider,
+});
+const verifier = new MajikLicenseVerifier(verifierService);
+~~~
+
+Prepare a challenge after the verifier has checked the finalized license and every non-device gate. The local application obtains the matching public registration record from its authenticated device-registration flow and asks its platform key handle to sign the SDK-built canonical statement:
+
+~~~typescript
+const challenge = await verifier.createDeviceProofChallenge(finalizedLicense, {
+  subjectId: authenticatedSubjectId,
+  audience: "com.publisher.desktop",
+  deviceKeyFingerprint: currentRegisteredDevice.fingerprint,
+});
+
+const deviceProof = await createDeviceProofV1({
+  license: finalizedLicense,
+  challenge,
+  device: currentRegisteredDevice,
+  subjectId: authenticatedSubjectId,
+  audience: "com.publisher.desktop",
+  provedAt: new Date().toISOString(),
+  cbor,
+  signingProvider: deviceProofSigningProvider,
+});
+
+const result = await verifier.verifyDetailed(finalizedLicense, {
+  subjectId: authenticatedSubjectId,
+  audience: "com.publisher.desktop",
+  deviceKeyFingerprint: currentRegisteredDevice.fingerprint,
+  deviceProof,
+});
+~~~
+
+The client-side `currentRegisteredDevice` is public descriptor/registration data; the verifier independently re-resolves it through `DeviceKeyRegistryProvider` and reconstructs the statement from that trusted result. The helper uses the fixed `MJKLIC:DEVICE-SESSION:V1` domain, the exact registered-device algorithm set, a 32-byte nonce, and a challenge expiry no more than five minutes after issuance. The verifier checks the detached signature and exact algorithm set before asking `DeviceProofStateProvider` to atomically consume the challenge. Exact-proof idempotency is allowed only when the provider confirms the complete original context and same proof digest while still fresh. A changed proof on the same challenge fails as replay.
+
+When both subject-session and device-session proofs are required, prepare them together to avoid either challenge helper waiting for the other proof:
+
+~~~typescript
+const challenges = await verifier.createRequiredProofChallenges(finalizedLicense, {
+  subjectId: authenticatedSubjectId,
+  audience: "com.publisher.desktop",
+  deviceKeyFingerprint: currentRegisteredDevice.fingerprint,
+});
+// Sign challenges.subjectSessionChallenge and challenges.deviceChallenge independently.
+~~~
+
+The publisher owns authenticated device registration, device replacement/revocation, durable shared registry/replay storage, concurrent device-slot policy, platform key storage, and optional attestation. The SDK does not ship a production registry/database or claim that a device key/attestation makes a compromised operating system trustworthy. For runtime authorization, configure `MajikLicenseRuntime.verificationOptionsProvider` to obtain current subject/device context and fresh proof evidence for each entitlement/protected-call verification. Server-side authorization remains mandatory for high-value operations.
+
 ## 7. Mandatory issuer-side revalidation
 
 Every document returned by a recipient is untrusted, regardless of whether the SDK originally created the pending license. The issuer must not trust client-side validation results, a serialized lifecycle flag, a signature count, or an in-memory "already checked" marker.
