@@ -82,6 +82,7 @@ export interface SubjectEnrollmentChallengeConsumptionRequest
 
 export type SubjectEnrollmentChallengeConsumptionResult =
   | { readonly status: "consumed" }
+  /** Only for the exact same proof digest and full challenge context while still fresh. */
   | { readonly status: "already-consumed" }
   | { readonly status: "challenge-not-found" }
   | { readonly status: "challenge-expired" }
@@ -91,7 +92,9 @@ export type SubjectEnrollmentChallengeConsumptionResult =
 /**
  * Host-owned durable challenge state for issuance-time subject enrollment.
  * Production implementations must share state across workers and atomically
- * compare the complete context before consuming a verified proof.
+ * compare the complete context before consuming a verified proof. Use the
+ * authoritative storage clock as well as consumedAt; do not rely solely on
+ * the caller timestamp to decide whether the challenge is still fresh.
  */
 export interface SubjectEnrollmentStateProvider {
   issueChallenge(
