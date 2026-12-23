@@ -1284,8 +1284,45 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       }
     }
 
-    if (payload.deviceBindingPolicy?.mode === "registered-key") {
-      addIssue("device", "DEVICE_PROOF_REQUIRED", "This license requires registered-device proof; a device proof verifier is not configured in this verification flow.");
+    if (options.deviceProof !== undefined && payload.deviceBindingPolicy?.mode !== "registered-key") {
+      addIssue(
+        "device",
+        "UNEXPECTED_DEVICE_PROOF",
+        "A device proof was supplied but the signed license does not require registered-device proof.",
+      );
+    } else if (payload.deviceBindingPolicy?.mode === "registered-key") {
+      if (allowMissingDeviceProof && options.deviceProof === undefined) {
+        // Private challenge-preparation path only. This is never returned as an
+        // authorization result; public verification still requires the proof.
+        checks.device = true;
+      } else {
+        const deviceIssue = await this.#verifyDeviceProof(license, options, now, nowMs);
+        if (deviceIssue) {
+          const messages: Readonly<Record<string, string>> = Object.freeze({
+            DEVICE_SUBJECT_REQUIRED: "Device proof verification requires an authenticated subject ID.",
+            DEVICE_AUDIENCE_REQUIRED: "Device proof verification requires one requested audience.",
+            DEVICE_FINGERPRINT_REQUIRED: "Device proof verification requires a trusted current device fingerprint.",
+            DEVICE_PROOF_REQUIRED: "This license requires a fresh registered-device proof.",
+            DEVICE_REGISTRY_UNAVAILABLE: "The trusted device registry is unavailable; device verification fails closed.",
+            DEVICE_REGISTRATION_NOT_FOUND: "No active device registration matches this subject and fingerprint.",
+            DEVICE_REGISTRATION_INVALID: "The trusted device registry returned an invalid or mismatched registration.",
+            DEVICE_KEY_RETIRED: "The registered device key has been retired.",
+            DEVICE_KEY_REVOKED: "The registered device key has been revoked.",
+            DEVICE_FINGERPRINT_NOT_ALLOWED: "The registered device fingerprint is not allowed by the signed license policy.",
+            DEVICE_ALGORITHM_SET_INVALID: "The registered device algorithm set is unsupported, duplicated, or incomplete.",
+            DEVICE_CHALLENGE_INVALID: "Device challenge or proof timestamps are malformed or outside policy.",
+            DEVICE_PROOF_INVALID: "Device detached signature is invalid for the trusted registered key and algorithm set.",
+            DEVICE_STATE_UNAVAILABLE: "Device replay state is unavailable; verification fails closed.",
+            DEVICE_CHALLENGE_NOT_FOUND: "Device challenge is unknown to the configured state provider.",
+            DEVICE_CHALLENGE_EXPIRED: "Device challenge has expired.",
+            DEVICE_CHALLENGE_BINDING_MISMATCH: "Device challenge does not match the verified license, subject, and registered device.",
+            DEVICE_PROOF_REPLAY: "Device challenge has already been consumed by a different proof.",
+          });
+          addIssue("device", deviceIssue, messages[deviceIssue] ?? "Registered-device proof verification failed.");
+        } else {
+          checks.device = true;
+        }
+      }
     }
 
     let activationStatus: VerificationResult["activationStatus"] = "not-required";
@@ -1423,6 +1460,195 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     }
 
     return finish(true, activationStatus);
+  }
+
+  async #verifyDeviceProof(
+    license: MajikLicense,
+    options: VerificationOptions,
+    now: string,
+    nowMs: number,
+  ): Promise<string | undefined> {
+    if (!options.subjectId) return "DEVICE_SUBJECT_REQUIRED";
+    if (!options.audience) return "DEVICE_AUDIENCE_REQUIRED";
+    if (!options.deviceKeyFingerprint) return "DEVICE_FINGERPRINT_REQUIRED";
+    const proof: DeviceProofV1 | undefined = options.deviceProof;
+    if (!proof) return "DEVICE_PROOF_REQUIRED";
+    if (!this.#deviceProofState) return "DEVICE_STATE_UNAVAILABLE";
+
+    try {
+      const proofRecord = assertPlainRecord(proof, "deviceProof");
+      assertExactKeys(proofRecord, ["challenge", "provedAt", "signature"], "deviceProof");
+      assertNoUndefinedFields(proofRecord, "deviceProof");
+      const challengeRecord = assertPlainRecord(proof.challenge, "deviceProof.challenge");
+      assertExactKeys(
+        challengeRecord,
+        ["challengeId", "nonce", "issuedAt", "expiresAt"],
+        "deviceProof.challenge",
+      );
+      assertNoUndefinedFields(challengeRecord, "deviceProof.challenge");
+    } catch {
+      return "DEVICE_CHALLENGE_INVALID";
+    }
+
+    const challenge = proof.challenge;
+    if (
+      !challenge ||
+      typeof challenge.challengeId !== "string" ||
+      challenge.challengeId.trim().length === 0 ||
+      challenge.challengeId.length > 256 ||
+      !(challenge.nonce instanceof Uint8Array) ||
+      challenge.nonce.byteLength !== 32 ||
+      !isJsonObjectValue(proof.signature)
+    ) {
+      return "DEVICE_CHALLENGE_INVALID";
+    }
+
+    let issuedAtMs: number;
+    let expiresAtMs: number;
+    let provedAtMs: number;
+    try {
+      assertCanonicalTimestamp(challenge.issuedAt, "deviceProof.challenge.issuedAt");
+      assertCanonicalTimestamp(challenge.expiresAt, "deviceProof.challenge.expiresAt");
+      assertCanonicalTimestamp(proof.provedAt, "deviceProof.provedAt");
+      issuedAtMs = Date.parse(challenge.issuedAt);
+      expiresAtMs = Date.parse(challenge.expiresAt);
+      provedAtMs = Date.parse(proof.provedAt);
+    } catch {
+      return "DEVICE_CHALLENGE_INVALID";
+    }
+
+    const licenseIssuedAtMs = Date.parse(license.payload.validity.issuedAt);
+    const notBeforeMs = Date.parse(
+      license.payload.validity.notBefore ?? license.payload.validity.issuedAt,
+    );
+    const licenseExpiresAtMs = license.payload.validity.expiresAt === undefined
+      ? undefined
+      : Date.parse(license.payload.validity.expiresAt);
+    const maximumAgeMs = MAX_DEVICE_PROOF_CHALLENGE_AGE_SECONDS * 1_000;
+    if (
+      issuedAtMs < licenseIssuedAtMs ||
+      issuedAtMs < notBeforeMs ||
+      issuedAtMs > nowMs ||
+      expiresAtMs <= issuedAtMs ||
+      expiresAtMs <= nowMs ||
+      expiresAtMs - issuedAtMs > maximumAgeMs ||
+      (licenseExpiresAtMs !== undefined && expiresAtMs > licenseExpiresAtMs) ||
+      provedAtMs < issuedAtMs ||
+      provedAtMs > nowMs ||
+      provedAtMs >= expiresAtMs ||
+      nowMs - provedAtMs > maximumAgeMs ||
+      nowMs - issuedAtMs > maximumAgeMs
+    ) {
+      return "DEVICE_CHALLENGE_INVALID";
+    }
+
+    const resolution = await this.#resolveRegisteredDevice(
+      license,
+      options.subjectId,
+      options.audience,
+      options.deviceKeyFingerprint,
+      now,
+    );
+    if (!resolution.success) return resolution.code;
+    const device = resolution.device;
+
+    let statementBytes: Uint8Array;
+    try {
+      const statement = buildDeviceProofStatementV1({
+        license,
+        challenge,
+        device,
+        subjectId: options.subjectId,
+        audience: options.audience,
+        provedAt: proof.provedAt,
+        cbor: this.#cbor,
+      });
+      statementBytes = encodeDeviceProofStatementV1(statement, this.#cbor);
+    } catch {
+      return "DEVICE_CHALLENGE_INVALID";
+    }
+
+    let signatureValid = false;
+    try {
+      if (typeof this.#signature.verifyDetached !== "function") {
+        return "DEVICE_PROOF_INVALID";
+      }
+      signatureValid = await this.#signature.verifyDetached({
+        record: proof.signature,
+        payload: statementBytes,
+        domain: MJKLIC_V1_DEVICE_SESSION_DOMAIN,
+        requiredAlgorithms: device.requiredAlgorithms,
+        expectedSigner: resolution.signer,
+        allowExperimental: this.#allowExperimental,
+        expectedTimestamp: proof.provedAt,
+        expectedValidUntil: challenge.expiresAt,
+        now,
+      });
+    } catch {
+      signatureValid = false;
+    }
+    if (!signatureValid) return "DEVICE_PROOF_INVALID";
+
+    let proofDigest: LicenseDigest;
+    try {
+      const signatureBytes = this.#cbor.encode(
+        toCborValue(proof.signature, "deviceProof.signature"),
+        MJKLIC_V1_CBOR_OPTIONS,
+      );
+      if (!(signatureBytes instanceof Uint8Array) || signatureBytes.byteLength === 0) {
+        return "DEVICE_PROOF_INVALID";
+      }
+      proofDigest = digestBytes(signatureBytes);
+    } catch {
+      return "DEVICE_PROOF_INVALID";
+    }
+
+    const consumptionRequest = {
+      licenseId: license.payload.licenseId,
+      finalizedLicenseDigest: digestBytes(license.toBytes()),
+      payloadDigest: digestBytes(this.#canonicalizer.encode(license.payload)),
+      issuerId: license.payload.issuer.issuerId,
+      issuerKeyId: license.payload.issuer.keyId,
+      subjectId: options.subjectId,
+      audience: options.audience,
+      deviceId: device.deviceId,
+      deviceKeyFingerprint: device.fingerprint,
+      requiredAlgorithms: Object.freeze(Array.from(device.requiredAlgorithms)),
+      now,
+      challenge: Object.freeze({
+        challengeId: challenge.challengeId,
+        nonce: Uint8Array.from(challenge.nonce),
+        issuedAt: challenge.issuedAt,
+        expiresAt: challenge.expiresAt,
+      }),
+      provedAt: proof.provedAt,
+      proofDigest,
+    } as const;
+
+    let consumption: DeviceProofChallengeConsumptionResult;
+    try {
+      consumption = await this.#deviceProofState.consumeChallenge(consumptionRequest);
+    } catch {
+      return "DEVICE_STATE_UNAVAILABLE";
+    }
+    if (!consumption || typeof consumption !== "object") {
+      return "DEVICE_STATE_UNAVAILABLE";
+    }
+    switch (consumption.status) {
+      case "consumed":
+      case "already-consumed":
+        return undefined;
+      case "challenge-not-found":
+        return "DEVICE_CHALLENGE_NOT_FOUND";
+      case "challenge-expired":
+        return "DEVICE_CHALLENGE_EXPIRED";
+      case "challenge-binding-mismatch":
+        return "DEVICE_CHALLENGE_BINDING_MISMATCH";
+      case "replay-detected":
+        return "DEVICE_PROOF_REPLAY";
+      default:
+        return "DEVICE_STATE_UNAVAILABLE";
+    }
   }
 
   async #verifySubjectSessionProof(
