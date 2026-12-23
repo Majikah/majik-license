@@ -282,6 +282,19 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         "Generated-recipient-key issuance requires one matching subject, acceptance mode none, and subjectProofPolicy omitted or none",
       );
     }
+    if (options.subjectEnrollmentProofs !== undefined) {
+      assertDenseArray<unknown>(
+        options.subjectEnrollmentProofs,
+        "options.subjectEnrollmentProofs",
+        1,
+        0,
+      );
+      if (options.subjectEnrollmentProofs.length !== 0) {
+        throw new MajikLicensePolicyError(
+          "Generated-recipient-key issuance does not accept caller-supplied enrollment proofs",
+        );
+      }
+    }
 
     const algorithmIds = this.#resolveAlgorithms(options);
     const generated = await options.recipientKeyProvisioner.generateRecipientKey({
@@ -333,12 +346,6 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         signingProvider: generated.signingProvider,
         allowExperimental: options.signaturePolicy?.allowExperimental === true,
       });
-      if (options.subjectEnrollmentProofs !== undefined &&
-          options.subjectEnrollmentProofs.length > 0) {
-        throw new MajikLicensePolicyError(
-          "Generated-recipient-key issuance does not accept caller-supplied enrollment proofs",
-        );
-      }
       const license = await this.issue(updatedDraft, {
         ...(options.signaturePolicy ? { signaturePolicy: options.signaturePolicy } : {}),
         subjectEnrollmentProofs: [{
