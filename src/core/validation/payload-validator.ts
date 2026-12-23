@@ -346,7 +346,6 @@ function validateValidity(value: unknown): LicenseValidity {
 function validateRelationships(value: unknown, licenseId: string): readonly LicenseRelationship[] | undefined {
   if (value === undefined) return undefined;
   assertDenseArray<unknown>(value, "relationships", 32, 1);
-  const relatedIds: string[] = [];
   const relationships = value.map((item, index): LicenseRelationship => {
     const field = `relationships[${index}]`;
     const relationship = assertPlainRecord(item, field);
@@ -368,7 +367,7 @@ function validateRelationships(value: unknown, licenseId: string): readonly Lice
       ...(reason !== undefined ? { reason } : {}),
     });
   });
-  uniqueStrings(relatedIds.length > 0 ? relatedIds : relationships.map((item) => item.licenseId), "relationships.licenseId");
+  uniqueStrings(relationships.map((item) => item.licenseId), "relationships.licenseId");
   return Object.freeze(relationships);
 }
 
