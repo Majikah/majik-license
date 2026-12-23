@@ -666,17 +666,18 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       if (!input) throw new MajikLicensePolicyError("Subject enrollment proof is missing");
       const proof = input.proof;
       assertExactKeys(proof, ["challenge", "provedAt", "signature"], "subjectEnrollmentProof");
-      assertCanonicalTimestamp(proof.provedAt, "subjectEnrollmentProof.provedAt");
+      const provedAt = proof.provedAt;
+      assertCanonicalTimestamp(provedAt, "subjectEnrollmentProof.provedAt");
       const challengeRecord = assertPlainRecord(
         proof.challenge,
         "subjectEnrollmentProof.challenge",
       );
+      const issuedAt = challengeRecord.issuedAt;
       assertString(
-        challengeRecord.issuedAt,
+        issuedAt,
         "subjectEnrollmentProof.challenge.issuedAt",
         64,
       );
-      const issuedAt = challengeRecord.issuedAt;
       if (typeof issuedAt !== "string") {
         throw new MajikLicenseInputError("Subject enrollment challenge issuedAt is malformed");
       }
@@ -709,7 +710,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         subjectId,
         keyFingerprint: binding.fingerprint,
         requiredAlgorithms: algorithmIds,
-        provedAt: proof.provedAt,
+        provedAt,
         cbor: this.#cbor,
       });
       const statementBytes = encodeSubjectEnrollmentStatementV1(statement, this.#cbor);
@@ -725,7 +726,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         requiredAlgorithms: [...algorithmIds].sort(),
         expectedSigner,
         allowExperimental,
-        expectedTimestamp: proof.provedAt,
+        expectedTimestamp: provedAt,
         expectedValidUntil: challenge.expiresAt,
         now,
       });
@@ -748,7 +749,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         consumed = await stateProvider.consumeChallenge({
           ...request,
           challenge,
-          provedAt: proof.provedAt,
+          provedAt,
           proofDigest,
         });
       } catch (error) {
