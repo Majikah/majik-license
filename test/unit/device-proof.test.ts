@@ -9,7 +9,6 @@ import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-
 import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
 import { MajikLicenseVerifierV1Service } from "../../src/verifier/majik-license-verifier-v1-service.js";
 import { createDeviceProofV1 } from "../../src/device/statement.js";
-import { MJKLIC_V1_DEVICE_SESSION_DOMAIN } from "../../src/protocol/v1/canonical.js";
 import {
   buildSubjectSessionProofStatement,
   encodeSubjectSessionProofStatement,
