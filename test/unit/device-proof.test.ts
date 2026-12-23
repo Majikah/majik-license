@@ -21,6 +21,7 @@ import { MJKLIC_V1_SUBJECT_SESSION_DOMAIN } from "../../src/protocol/v1/canonica
 import type {
   DeviceKeyRegistryProvider,
   DeviceProofChallengeV1,
+  DeviceProofChallengeIssueRequest,
   DeviceProofStateProvider,
   RegisteredDeviceKeyV1,
 } from "../../src/core/types/device.js";
@@ -55,10 +56,12 @@ async function createKey(label: string): Promise<MajikKey> {
 
 function createDeviceStateProvider() {
   let challenge: DeviceProofChallengeV1 | undefined;
+  let issuedContext: DeviceProofChallengeIssueRequest | undefined;
   let consumedProofDigest: string | undefined;
   let consumeCalls = 0;
   const provider: DeviceProofStateProvider = {
     issueChallenge: async (request) => {
+      issuedContext = request;
       challenge = Object.freeze({
         challengeId: "device-challenge-" + request.deviceId,
         nonce: new Uint8Array(32).fill(0x6b),
@@ -74,9 +77,24 @@ function createDeviceStateProvider() {
         return { status: "challenge-not-found" };
       }
       if (
-        request.deviceId !== deviceRegistration.deviceId ||
-        request.deviceKeyFingerprint !== deviceRegistration.fingerprint ||
-        request.challenge.nonce.byteLength !== 32
+        !issuedContext ||
+        request.licenseId !== issuedContext.licenseId ||
+        request.finalizedLicenseDigest.value !== issuedContext.finalizedLicenseDigest.value ||
+        request.payloadDigest.value !== issuedContext.payloadDigest.value ||
+        request.issuerId !== issuedContext.issuerId ||
+        request.issuerKeyId !== issuedContext.issuerKeyId ||
+        request.subjectId !== issuedContext.subjectId ||
+        request.audience !== issuedContext.audience ||
+        request.deviceId !== issuedContext.deviceId ||
+        request.deviceSignerId !== issuedContext.deviceSignerId ||
+        request.deviceKeySetDigest.value !== issuedContext.deviceKeySetDigest.value ||
+        request.deviceKeyFingerprint !== issuedContext.deviceKeyFingerprint ||
+        request.requiredAlgorithms.join("|") !== issuedContext.requiredAlgorithms.join("|") ||
+        request.challenge.challengeId !== challenge.challengeId ||
+        request.challenge.issuedAt !== challenge.issuedAt ||
+        request.challenge.expiresAt !== challenge.expiresAt ||
+        request.challenge.nonce.byteLength !== 32 ||
+        request.challenge.nonce.some((byte, index) => byte !== challenge?.nonce[index])
       ) {
         return { status: "challenge-binding-mismatch" };
       }
@@ -547,8 +565,42 @@ describe("MJKLIC V1 registered-device proof-of-possession", () => {
     })).rejects.toThrow(/createRequiredProofChallenges/i);
   });
 
-  it("continues to fail closed when the registry or state provider is unavailable", async () => {
-    const verifier = new MajikLicenseVerifierV1Service({
+  it("fails closed when durable device challenge state is unavailable", async () => {
+    const challengeState = createDeviceStateProvider();
+    const challengeVerifier = createVerifier({ deviceState: challengeState.provider });
+    const now = new Date().toISOString();
+    const challenge = await challengeVerifier.createDeviceProofChallenge(deviceOnlyLicense, {
+      subjectId: SUBJECT_ID,
+      audience: AUDIENCE,
+      deviceKeyFingerprint: deviceKey.fingerprint,
+      now,
+    });
+    const proof = await createDeviceProof(deviceOnlyLicense, challenge, now);
+    const noStateVerifier = createVerifier();
+    const result = await noStateVerifier.verifyDetailed(deviceOnlyLicense, {
+      subjectId: SUBJECT_ID,
+      audience: AUDIENCE,
+      deviceKeyFingerprint: deviceKey.fingerprint,
+      now,
+      deviceProof: proof,
+    });
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("DEVICE_STATE_UNAVAILABLE");
+  });
+
+  it("fails closed when the trusted device registry is unavailable", async () => {
+    const challengeState = createDeviceStateProvider();
+    const challengeVerifier = createVerifier({ deviceState: challengeState.provider });
+    const now = new Date().toISOString();
+    const challenge = await challengeVerifier.createDeviceProofChallenge(deviceOnlyLicense, {
+      subjectId: SUBJECT_ID,
+      audience: AUDIENCE,
+      deviceKeyFingerprint: deviceKey.fingerprint,
+      now,
+    });
+    const proof = await createDeviceProof(deviceOnlyLicense, challenge, now);
+    const noRegistryVerifier = new MajikLicenseVerifierV1Service({
       factory,
       cbor,
       signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
@@ -558,13 +610,17 @@ describe("MJKLIC V1 registered-device proof-of-possession", () => {
             ? trustedIssuer
             : undefined,
       },
+      deviceProofStateProvider: challengeState.provider,
     });
-    const result = await verifier.verifyDetailed(deviceOnlyLicense, {
+    const result = await noRegistryVerifier.verifyDetailed(deviceOnlyLicense, {
       subjectId: SUBJECT_ID,
       audience: AUDIENCE,
       deviceKeyFingerprint: deviceKey.fingerprint,
+      now,
+      deviceProof: proof,
     });
     expect(result.valid).toBe(false);
-    expect(result.issues.map((issue) => issue.code)).toContain("DEVICE_PROOF_REQUIRED");
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("DEVICE_REGISTRY_UNAVAILABLE");
   });
 });
