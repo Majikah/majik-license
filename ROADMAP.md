@@ -181,6 +181,8 @@ The pre-issuance subject-key enrollment protocol is implemented in the SDK: chal
 - [ ] Support issuer-delegated activation-authority trust chains.
 - [x] Integrate the `ActivationReceiptVerifier` port with the concrete verifier implementation; derive `activationStatus` and `usable` from receipt-verification results and signed policy, never a local status flag.
 - [ ] Support authenticated first-time recipient key enrollment during activation when the license was issued without a subject key binding; have the signed receipt bind the resulting key fingerprint to the subject/license.
+
+  Design and implementation plan: [activation-time first-key enrollment design](docs/superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-activation-time-first-key-enrollment.md). Runtime implementation remains pending.
 - [x] Distinguish finalized, cryptographically verified, activated, and usable states in detailed verification/runtime results.
 - [ ] Implement account-key binding checks.
 - [x] Implement concrete V1 detached activation-receipt signature verification and integrate it with `activationPolicy` for directly trusted authorities.
