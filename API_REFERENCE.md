@@ -1,17 +1,17 @@
 # API reference
 
-This page describes the public API exported from the `majik-license` package root and its supported subpath exports. The installed TypeScript declarations are the definitive source for exact signatures and generic types.
+This page describes the public API exported from the `@majikah/majik-license` package root and its supported subpath exports. The installed TypeScript declarations are the definitive source for exact signatures and generic types.
 
 ## Package entry points
 
 | Import | Purpose |
 |---|---|
-| `majik-license` | Main SDK, types, factory, issuer, recipient, verifier, runtime, codecs, adapters, and protocol exports. |
-| `majik-license/cli` | CLI entry point, provider contract, program helpers, and CLI handler factories. |
-| `majik-license/protocol` | Protocol dispatcher and handler contracts. |
-| `majik-license/protocol/v1` | MJKLIC V1 protocol-specific utilities and types. |
-| `majik-license/utils` | Validated document helpers, encoding, digests, inspection, serialization, and version helpers. |
-| `majik-license/cbor` | Deterministic-CBOR codec contracts and implementation. |
+| `@majikah/majik-license` | Main SDK, types, factory, issuer, recipient, verifier, runtime, codecs, adapters, and protocol exports. |
+| `@majikah/majik-license/cli` | CLI entry point, provider contract, program helpers, and CLI handler factories. |
+| `@majikah/majik-license/protocol` | Protocol dispatcher and handler contracts. |
+| `@majikah/majik-license/protocol/v1` | MJKLIC V1 protocol-specific utilities and types. |
+| `@majikah/majik-license/utils` | Validated document helpers, encoding, digests, inspection, serialization, and version helpers. |
+| `@majikah/majik-license/cbor` | Deterministic-CBOR codec contracts and implementation. |
 
 ## Typical publisher setup
 
@@ -24,7 +24,7 @@ import {
   MajikLicenseIssuer,
   MajikLicenseIssuerV1Service,
   MajikSignatureV2Adapter,
-} from "majik-license";
+} from "@majikah/majik-license";
 
 const cbor = new CborXDeterministicCodec();
 const json = new StrictJsonCodecV1();
@@ -177,7 +177,7 @@ The SDK also exports typed contracts for subject enrollment, subject-session pro
 
 ## CLI API
 
-Import from `majik-license/cli`:
+Import from `@majikah/majik-license/cli`:
 
 - `createProgram(options?)` — create an injectable Commander program.
 - `runProgram(program, argv)` — execute a Commander program with consistent exit handling.

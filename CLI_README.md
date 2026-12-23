@@ -8,7 +8,7 @@ The CLI manages `.mjklic` files using the same SDK services as the TypeScript AP
 - Install the package:
 
 ```bash
-npm install majik-license
+npm install @majikah/majik-license
 ```
 
 Or use it without a global install:
@@ -107,7 +107,7 @@ export MJKLIC_CLI_PROVIDER_MODULE=/opt/publisher/license-cli-provider.mjs
 npx mjklic --help
 ```
 
-The module must export `createMajikLicenseCliHandlers()` or a `handlers` object implementing all `MajikLicenseCliHandlers` methods. The recommended helper is `createLifecycleCliHandlers()` from `majik-license/cli`.
+The module must export `createMajikLicenseCliHandlers()` or a `handlers` object implementing all `MajikLicenseCliHandlers` methods. The recommended helper is `createLifecycleCliHandlers()` from `@majikah/majik-license/cli`.
 
 ### Provider module outline
 
@@ -125,8 +125,8 @@ import {
   MajikLicenseVerifierV1Service,
   MajikKeyProviderAdapter,
   MajikSignatureV2Adapter,
-} from "majik-license";
-import { createLifecycleCliHandlers } from "majik-license/cli";
+} from "@majikah/majik-license";
+import { createLifecycleCliHandlers } from "@majikah/majik-license/cli";
 
 // These functions belong to your host application. They must resolve
 // authenticated local identities and keys from secure storage.

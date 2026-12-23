@@ -9,7 +9,7 @@ The snippets use TypeScript and Node.js. Replace the example publisher IDs, prod
 Use Node.js 22.12.0 or newer.
 
 ```bash
-npm install majik-license
+npm install @majikah/majik-license
 ```
 
 The package includes the `mjklic` and `majik-license` command-line aliases. MajikLicense uses `@majikah/majik-key` for key identity and key operations, and `@majikah/majik-signature` for digital signatures. Those packages are installed as dependencies.
@@ -44,7 +44,7 @@ import {
   MajikLicenseIssuer,
   MajikLicenseIssuerV1Service,
   MajikSignatureV2Adapter,
-} from "majik-license";
+} from "@majikah/majik-license";
 import { loadPublisherMajikKey } from "./publisher-keys.js";
 
 export const cbor = new CborXDeterministicCodec();
@@ -89,7 +89,7 @@ import {
   MajikLicenseVerifier,
   MajikLicenseVerifierV1Service,
   MajikSignatureV2Adapter,
-} from "majik-license";
+} from "@majikah/majik-license";
 import { publisherIssuerTrust } from "./issuer-trust.js";
 
 export const verificationSignatureAdapter = new MajikSignatureV2Adapter({
@@ -299,7 +299,7 @@ Do not authorize features from `valid` alone. Require `usable` and then check th
 `MajikLicenseRuntime` is an optional helper that verifies a license before returning feature rights or running a protected callback.
 
 ```ts
-import { MajikLicenseRuntime } from "majik-license";
+import { MajikLicenseRuntime } from "@majikah/majik-license";
 
 const runtime = MajikLicenseRuntime.create({
   license,
@@ -369,7 +369,7 @@ import {
   MajikLicenseRecipient,
   MajikLicenseRecipientV1Service,
   MajikSignatureV2Adapter,
-} from "majik-license";
+} from "@majikah/majik-license";
 
 const allDraft = sdk.createDraft({
   licenseId: crypto.randomUUID(),
@@ -528,7 +528,7 @@ import {
   MajikLicenseVerifier,
   MajikLicenseVerifierV1Service,
   MajikSignatureV2Adapter,
-} from "majik-license";
+} from "@majikah/majik-license";
 
 // Both providers are host implementations backed by trusted configuration
 // and durable shared storage. The state provider is shared with the
@@ -708,7 +708,7 @@ const imageEditorLicense = await sdk.issueSingleUserLicense({
 });
 
 // In the image editor, gate the premium export action:
-import { MajikLicenseRuntime } from "majik-license";
+import { MajikLicenseRuntime } from "@majikah/majik-license";
 
 const imageRuntime = MajikLicenseRuntime.create({
   license: imageEditorLicense,
@@ -755,7 +755,7 @@ const audioEditorLicense = await sdk.issueSingleUserLicense({
   activationPolicy: { mode: "none" },
 });
 
-import { MajikLicenseRuntime } from "majik-license";
+import { MajikLicenseRuntime } from "@majikah/majik-license";
 
 const audioRuntime = MajikLicenseRuntime.create({
   license: audioEditorLicense,
@@ -802,7 +802,7 @@ const documentEditorLicense = await sdk.issueSingleUserLicense({
   activationPolicy: { mode: "none" },
 });
 
-import { MajikLicenseRuntime } from "majik-license";
+import { MajikLicenseRuntime } from "@majikah/majik-license";
 
 const documentRuntime = MajikLicenseRuntime.create({
   license: documentEditorLicense,

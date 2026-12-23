@@ -48,12 +48,19 @@ npm run typecheck:test
 npm run test:unit
 npm run test:cli
 npm run test:e2e
+npm run test:phase6
+npm run test:fuzz
+npm run test:coverage
 npm test
 npm run build
+npm run package:smoke
+npm run release:check
 ```
 
 For documentation-only changes, review every modified link and code example against the current source. For source changes, review exported declarations, TypeScript contracts, runtime compatibility, error behavior, and relevant Vitest coverage.
 
 ## Release hygiene
+
+The published package name is `@majikah/majik-license`; the CLI aliases remain `mjklic` and `majik-license`. Before publication, follow [RELEASE_READINESS.md](RELEASE_READINESS.md), run `npm run release:check` on the exact release commit, inspect `npm pack --dry-run`, and record the results. Do not claim IANA registration until the proposed media type appears in the official registry.
 
 Keep repository documentation focused on users and contributors. Do not add temporary implementation plans, generated audit reports, or phase checklists to the public documentation set. Put stable protocol and security guidance in the relevant maintained reference document.
