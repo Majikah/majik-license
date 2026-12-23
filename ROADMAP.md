@@ -4,29 +4,22 @@ This roadmap is intentionally phase-gated. The project begins with design and sp
 
 ## Cross-cutting engineering workstreams
 
-### Repository-wide TypeScript type-safety audit — active
+### Repository-wide TypeScript type-safety audit — complete
 
-Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issues/23). This audit spans the complete SDK source tree and public contracts rather than being folded into a single feature phase.
+Tracked by [Issue #23](https://github.com/Majikah/majik-license/issues/23), closed through merged PR #36. Issue #20's lifecycle-coverage close-out was also completed by PR #36. PR #50 added a further inferred-`any` correction in metadata-array traversal and refreshed the compiler-backed report.
 
-- [x] Enumerate the 103 current TypeScript source files under `src/` and record the initial lexical baseline in [docs/TYPE_SAFETY_AUDIT.md](docs/TYPE_SAFETY_AUDIT.md). This first pass is not AST-backed and does not close the audit.
-- [x] Capture and review the maintainer-supplied pre-remediation AST inventory (106 source files, 0 compiler diagnostics, 293 review signals; no explicit `any`).
-- [ ] Regenerate and review the post-remediation AST inventory with `npm run audit:types -- --write`, then commit `docs/TYPE_SAFETY_AUDIT_AST.md`.
-- [x] Batch 1 — validated domain construction: rewrite payload/document/activation-receipt validation to build immutable typed domain values and add focused regression tests. Merged in PR #31 after maintainer validation.
-- [x] Batch 2 — serialization and protocol wire mappings: checked V1 CBOR payload/document conversion and strict JSON traversal. Merged in PR #32.
-- [x] Batch 3 — cryptographic adapter boundaries: checked SDK JSON/CBOR conversion, explicit V2 envelope/version validation, and typed signer algorithm mapping. Merged in PR #33.
-- [x] Batch 4 — issuer, recipient, activation, and verifier lifecycle service contracts. Merged in PR #34.
-- [x] Batch 5 — CLI/provider and public API contracts, detached receipt input validation, and Issue #20 CLI coverage gaps (merged in PR #35).
-- [x] Batch 6 — remediate the supplied inferred-`any`, non-null, and double-assertion findings; add a manual audit check and preserve runtime validation (this consolidated PR).
-- [ ] Batch 6 close-out — regenerate/review the AST report, justify remaining assertions and dynamic-boundary types, and record maintainer-run typecheck/test/build results before closing Issues #20 and #23.
-- Strengthen exported API inputs, options, provider/adapter contracts, callbacks, and return types with named interfaces, generics, and discriminated unions.
-- Keep runtime validation at untrusted JSON, CBOR, CLI, filesystem, and provider boundaries. Use `unknown` only where appropriate for data that must be narrowed before entering domain logic.
-- Remove avoidable `any`, double assertions, and unchecked casts; isolate and document unavoidable third-party boundary assertions.
-- Add compile-time type-contract regression tests and record justified exceptions in a type-safety report.
-- Deliver the audit in small, manually validated PRs. This workstream does not add CI or GitHub Actions.
+**Latest report:** [docs/TYPE_SAFETY_AUDIT_AST.md](docs/TYPE_SAFETY_AUDIT_AST.md) scans **129** source files and reports **0 compiler diagnostics**, **0 explicit `any`**, **0 inferred `any`**, **0 double assertions**, and **0 non-null assertions**. The remaining 296 findings are review signals (including intentional `unknown` boundaries and locally justified assertions), not 296 automatic defects.
+
+- [x] Complete batches 1–6 across validation/domain construction, serialization/wire mapping, cryptographic adapters, lifecycle services, CLI/provider contracts, and compiler-backed type remediation (PRs #31–#36).
+- [x] Regenerate and commit the post-remediation AST report (PR #36); refresh it after the recovery-profile changes in PR #50.
+- [x] Run the manual type-audit gate and retain runtime validation at all untrusted-data boundaries.
+- [x] Record maintainer-run typecheck, test, audit, and build validation for the completed batches.
+- Keep `unknown` at genuine untrusted-data boundaries; review remaining assertions, index signatures, and broad records contextually rather than replacing them with `any`.
+- Continue to run validation manually for each implementation PR. This workstream does not add CI or GitHub Actions.
 
 ### Display-only LicenseMetadata V1
 
-**Status:** Implementation is in draft PR [#46](https://github.com/Majikah/majik-license/pull/46); maintainer-run validation is pending.
+**Status:** Complete. The design PR #45 and implementation PR #46 are merged; the unsigned, display-only metadata contract is part of the current implementation.
 
 Add optional `metadata` to the outer `MjklicDocumentV1`, following MajikTicket's unsigned, replaceable `TicketMetadata` pattern. The property carries presentational software, issuer-display, application, and optional platform information plus publisher-defined required/optional TypeScript fields. It is not part of `LicensePayloadV1`, the issuer signature, envelope seal, finalization attestation, or any authenticated digest scope.
 
@@ -36,7 +29,7 @@ Add optional `metadata` to the outer `MjklicDocumentV1`, following MajikTicket's
 - [x] Preserve metadata through draft, issuance, recipient acceptance, collection, generated-key issuance, finalization, and JSON/CBOR serialization.
 - [x] Prove metadata changes/removal do not alter payload signatures/digests, envelope seals, finalization attestations, or authorization outcomes.
 - [x] Document that metadata is untrusted display data and MUST NOT drive issuer trust, audience matching, entitlement, or authorization decisions.
-- [ ] Complete maintainer-run typecheck, type-safety audit, test suite, and build validation before marking the PR ready to merge.
+- [x] Complete maintainer-run typecheck, type-safety audit, test suite, and build validation before merging PR #46.
 
 See [LicenseMetadata V1 design proposal](docs/superpowers/specs/2026-12-23-license-metadata-v1-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-license-metadata-v1.md). The field is optional on the outer document; existing MJKLIC V1 documents without metadata remain valid. Strict older readers may reject a document containing the new outer field.
 
@@ -104,7 +97,7 @@ See [LicenseMetadata V1 design proposal](docs/superpowers/specs/2026-12-23-licen
 **Goal:** implement the normative CBOR data model and interoperable, bounded `.mjklic` files. JSON remains secondary.
 
 - [x] Implement the concrete RFC 8949 core-deterministic CBOR encoder and decoder (`CborXDeterministicCodec`), wrapped by a strict preflight scanner.
-- [x] Implement enforcement and focused tests for preferred serialization, definite lengths, bytewise lexicographic map-key ordering, text-only map keys, no tags, and rejection of indefinite-length items (test execution still pending).
+- [x] Implement and execute focused tests for preferred serialization, definite lengths, bytewise lexicographic map-key ordering, text-only map keys, no tags, and rejection of indefinite-length items.
 - [x] Reject duplicate map keys, trailing bytes, malformed encodings, unsupported CBOR values, and invalid document/version tuples before cryptographic work.
 - [x] Implement V1 `.mjklic` as exactly one top-level CBOR document item; do not add ZIP, JSON wrapping, an external magic prefix, or unapproved framing.
 - [x] Implement the duplicate-aware strict JSON parser/serializer as a secondary interchange form, including prototype-key rejection, safe-integer-only numbers, and canonical Unicode handling.
@@ -115,7 +108,7 @@ See [LicenseMetadata V1 design proposal](docs/superpowers/specs/2026-12-23-licen
 - [x] Add independent RFC 8949 core-deterministic examples for preferred integer, byte/text string, array, and map encodings.
 - [x] Implement CLI `inspect` using the same factory and CBOR parser as the library; identify the output as structurally parsed and unverified.
 
-**Implementation status:** The Phase 2 serialization and public-document integration items are implemented, with focused tests for wire round trips, canonical-payload equivalence, secret-bearing input rejection, and independent RFC 8949 examples. The full local typecheck, test suite, and build remain required before merge; passing results have not yet been recorded for this batch.
+**Implementation status:** Phase 2 serialization and public-document integration are implemented. The maintainer has run the repository's tests, typechecks, type-safety audit, and build during the subsequent merged implementation batches. Validation remains manual (not CI-backed) and must be rerun against the release candidate.
 
 ## Phase 3 — Issuer signing and license creation
 
@@ -147,6 +140,8 @@ The pre-issuance subject-key enrollment protocol is implemented in the SDK: chal
 - [x] Define the versioned Majik Key recovery-profile identifier and secure recipient key-generation contract (design PR #49). The proposed V1 profile identifier is `urn:majikah:majik-key:recovery:1`; Majik Key registration and the MajikLicense provider implementation remain separate follow-up work. See [the recovery-profile design](docs/superpowers/specs/2026-12-23-majik-key-recovery-profile-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-majik-key-recovery-profile.md).
 - [x] Implement generic recovery-profile request/descriptor metadata on the dedicated provisioning contract (PR #50): forward the opaque profile selection, validate language/entropy/word-count consistency, and reject request/output mismatches. This does not register or certify a Majik Key profile.
 - [ ] Register and export the canonical V1 recovery profile identifier/descriptor in Majik Key; reconcile `urn:majikah:majik-key:recovery:1` with the upstream implementation before claiming conformance.
+
+**Current dependency gate (2026-12-23):** the inspected public Majik Key main/package baseline is version 1.4.0 and does not yet export a recovery-profile registry/descriptor contract. The next concrete implementation PR therefore belongs in [Majik Key](https://github.com/Majikah/majik-key): register and export the canonical semantics plus compatibility vectors there first. Only after that upstream API is available should MajikLicense add a named binding and concrete provider adapter. PR #50 intentionally validates opaque metadata only; it does not establish profile registration or conformance.
 - [ ] Implement a concrete Majik Key provisioning provider with exact-algorithm key generation and recovery round-trip tests. Authenticated recovery delivery, durable secret custody, and account authentication remain host/application responsibilities.
 - [x] Bind only proof-verified public-key descriptors/fingerprints into the issuer-signed payload; never export subject private keys.
 - [ ] Define issuer key rotation/delegation baseline.
