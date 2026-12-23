@@ -1,5 +1,6 @@
 import type { ActivationStatus } from "./activation.js";
 
+/** Names one structural, cryptographic, contextual, or runtime check reported by the verifier. */
 export type VerificationCheck =
   | "structure"
   | "version"
@@ -18,6 +19,7 @@ export type VerificationCheck =
   | "device"
   | "extensions";
 
+/** Safe, structured reason that a verification check did not pass. */
 export interface VerificationIssue {
   readonly code: string;
   readonly message: string;
@@ -25,6 +27,7 @@ export interface VerificationIssue {
   readonly context?: Readonly<Record<string, string | number | boolean>>;
 }
 
+/** Detailed outcome separating cryptographic validity, finalization, activation status, and current usability. */
 export interface VerificationResult {
   readonly valid: boolean;
   readonly finalized: boolean;
@@ -36,6 +39,7 @@ export interface VerificationResult {
   readonly issues: readonly VerificationIssue[];
 }
 
+/** Discriminated success or failure result carrying either a value or an error. */
 export type Result<T, E = Error> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: E };

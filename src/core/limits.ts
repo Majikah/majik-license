@@ -1,5 +1,6 @@
 import { MajikLicenseInputError, MajikLicenseLimitError } from "./errors/index.js";
 
+/** Configurable parsing and validation bounds for license documents, payloads, and nested values. */
 export interface LicenseLimits {
   readonly maxDocumentBytes: number;
   readonly maxPayloadBytes: number;
@@ -12,6 +13,7 @@ export interface LicenseLimits {
   readonly maxNodes: number;
 }
 
+/** Protocol hard ceilings that configured license limits can never exceed. */
 export const HARD_LICENSE_LIMITS: LicenseLimits = Object.freeze({
   maxDocumentBytes: 16 * 1024 * 1024,
   maxPayloadBytes: 8 * 1024 * 1024,
@@ -24,11 +26,13 @@ export const HARD_LICENSE_LIMITS: LicenseLimits = Object.freeze({
   maxNodes: 100_000,
 });
 
+/** Default bounds applied when no per-SDK or per-factory limit overrides are supplied. */
 export const DEFAULT_LICENSE_LIMITS: LicenseLimits = HARD_LICENSE_LIMITS;
 
 /** Maximum signed subject-session proof age permitted by MJKLIC V1. */
 export const MAX_SUBJECT_SESSION_PROOF_AGE_SECONDS = 24 * 60 * 60;
 
+/** Validate and freeze requested limit overrides against the protocol hard ceilings. */
 export function resolveLicenseLimits(
   overrides: Partial<LicenseLimits> = {},
 ): LicenseLimits {

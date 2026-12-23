@@ -1,10 +1,12 @@
 import { open, readFile, unlink } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
+  /** Read a UTF-8 text file for draft or receipt input. */
 export async function readUtf8File(path: string): Promise<string> {
   return readFile(path, "utf8");
 }
 
+  /** Read a binary license document from disk. */
 export async function readBinaryFile(path: string): Promise<Uint8Array> {
   return readFile(path);
 }
@@ -35,6 +37,7 @@ export async function writeBinaryFileExclusive(path: string, bytes: Uint8Array):
   }
 }
 
+  /** Read the installed package version for CLI help output. */
 export async function getPackageVersion(): Promise<string> {
   try {
     // dist/cli-core/io.js is two levels below the package root.

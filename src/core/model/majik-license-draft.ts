@@ -21,6 +21,7 @@ export class MajikLicenseDraft {
     Object.freeze(this);
   }
 
+  /** Immutable validated unsigned draft used as the input to issuer signing operations. */
   static create(input: unknown, overrides?: Partial<LicenseLimits>): MajikLicenseDraft {
     const limits = resolveLicenseLimits(overrides);
     return new MajikLicenseDraft(validateLicensePayloadV1(input, limits), limits);
@@ -44,6 +45,7 @@ export class MajikLicenseDraft {
     );
   }
 
+  /** Return the normalized validated payload for serialization or further processing. */
   toJSON(): LicensePayloadV1 {
     return this.payload;
   }

@@ -107,6 +107,7 @@ export async function main(
   options: MajikLicenseCliMainOptions = {},
 ): Promise<void> {
   const version = await getPackageVersion();
+  /** Load the trusted host ESM provider module and return a complete set of CLI handlers. */
   const handlers = options.handlers ?? await loadCliHandlers(options.providerModulePath);
   await runProgram(createProgram({ version, handlers }), argv);
 }
@@ -122,6 +123,7 @@ function isDirectExecution(): boolean {
 }
 
 if (isDirectExecution()) {
+  /** Production CLI entry point; load the configured provider and execute the Commander program. */
   main().catch((error: unknown) => {
     printCliFailure(error);
     process.exitCode = 2;

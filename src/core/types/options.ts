@@ -5,16 +5,19 @@ import type { SubjectSessionProofV1 } from "./subject-proof.js";
 import type { DeviceProofV1 } from "./device.js";
 import type { SubjectEnrollmentProofInputV1 } from "./subject-enrollment.js";
 
+/** Options that affect issuance, including the selected signature algorithm policy and subject enrollment proofs. */
 export interface IssueOptions {
   readonly signaturePolicy?: SignatureAlgorithmPolicy;
   /** One transient proof for each subject public-key binding in the draft. */
   readonly subjectEnrollmentProofs?: readonly SubjectEnrollmentProofInputV1[];
 }
 
+/** Configuration for validated document construction, including parser and model size limits. */
 export interface FactoryOptions {
   readonly limits?: Partial<LicenseLimits>;
 }
 
+/** Trusted request context and detached evidence supplied to a verifier for audience, subject, time, activation, revocation, and proof checks. */
 export interface VerificationOptions {
   readonly audience?: string;
   readonly subjectId?: string;
@@ -38,6 +41,7 @@ export interface VerificationOptions {
   readonly deviceProof?: DeviceProofV1;
 }
 
+/** Selects the supported binary representation when parsing serialized license bytes. */
 export interface SerializationOptions {
   readonly format: "cbor" | "mjklic";
 }

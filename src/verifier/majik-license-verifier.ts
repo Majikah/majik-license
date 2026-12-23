@@ -41,11 +41,13 @@ const PENDING_LICENSE_RESULT: VerificationResult = Object.freeze({
 export class MajikLicenseVerifier {
   readonly #port: MajikLicenseVerifierPort;
 
+  /** Create a verifier facade around a service with independent issuer trust and required host providers. */
   constructor(port: MajikLicenseVerifierPort) {
     this.#port = port;
     Object.freeze(this);
   }
 
+  /** Verify a license and return individual checks, issues, finalization, activation, and usability state. */
   verifyDetailed(input: LicenseVerificationInput, options?: VerificationOptions): Promise<VerificationResult> {
     // Structural pending state is an unconditional no-go. The cryptographic
     // verifier remains responsible for authenticating finalized attestations.
@@ -61,6 +63,7 @@ export class MajikLicenseVerifier {
     return this.#port.verifyDetailed(input, options);
   }
 
+  /** Create a fresh challenge for a subject-session proof when the configured verifier supports it. */
   createSubjectSessionChallenge(
     input: LicenseVerificationInput,
     options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
@@ -70,9 +73,11 @@ export class MajikLicenseVerifier {
         "Configured verifier does not support subject session challenge issuance",
       );
     }
+  /** Create a fresh challenge for a subject-session proof when the configured verifier supports it. */
     return this.#port.createSubjectSessionChallenge(input, options);
   }
 
+  /** Create a fresh challenge for a registered-device proof when supported. */
   createDeviceProofChallenge(
     input: LicenseVerificationInput,
     options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
@@ -82,9 +87,11 @@ export class MajikLicenseVerifier {
         "Configured verifier does not support registered-device challenge issuance",
       );
     }
+  /** Create a fresh challenge for a registered-device proof when supported. */
     return this.#port.createDeviceProofChallenge(input, options);
   }
 
+  /** Prepare the subject-session and device challenges required by the current license policy. */
   createRequiredProofChallenges(
     input: LicenseVerificationInput,
     options: Omit<VerificationOptions, "subjectSessionProof" | "deviceProof">,
@@ -94,14 +101,17 @@ export class MajikLicenseVerifier {
         "Configured verifier does not support combined proof challenge issuance",
       );
     }
+  /** Prepare the subject-session and device challenges required by the current license policy. */
     return this.#port.createRequiredProofChallenges(input, options);
   }
 
+  /** Return whether detailed verification passed. */
   async verify(input: LicenseVerificationInput, options?: VerificationOptions): Promise<boolean> {
     const result = await this.verifyDetailed(input, options);
     return result.valid;
   }
 
+  /** Verify a license and throw a structured verification error when it is invalid. */
   async verifyOrThrow(input: LicenseVerificationInput, options?: VerificationOptions): Promise<void> {
     const result = await this.verifyDetailed(input, options);
     if (!result.valid) throw new MajikLicenseVerificationError(result);

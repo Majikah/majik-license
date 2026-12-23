@@ -17,6 +17,7 @@ import { toLicenseDigest } from "../core/utils/digests.js";
 import { DeterministicCborV1PayloadCanonicalizer, MJKLIC_V1_DEVICE_SESSION_DOMAIN } from "../protocol/v1/canonical.js";
 import type { DeviceProofSigningProvider } from "./types.js";
 
+/** Inputs used to bind a device-session proof to the finalized license and registered device-key record. */
 export interface BuildDeviceProofStatementV1Options {
   readonly license: MajikLicense;
   readonly challenge: DeviceProofChallengeV1;
@@ -177,6 +178,7 @@ export function encodeDeviceProofStatementV1(
 }
 
 
+/** Signing inputs and local device capability used to create a detached proof for a registered-device challenge. */
 export interface CreateDeviceProofV1Options extends BuildDeviceProofStatementV1Options {
   readonly signingProvider: DeviceProofSigningProvider;
   readonly allowExperimental?: boolean;

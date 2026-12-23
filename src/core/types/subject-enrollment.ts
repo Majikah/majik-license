@@ -97,9 +97,11 @@ export type SubjectEnrollmentChallengeConsumptionResult =
  * the caller timestamp to decide whether the challenge is still fresh.
  */
 export interface SubjectEnrollmentStateProvider {
+  /** Create and persist a short-lived challenge bound to the issuer, license, audience set, subject, public key set, and required algorithms. */
   issueChallenge(
     request: SubjectEnrollmentChallengeIssueRequest,
   ): Promise<SubjectEnrollmentChallengeV1>;
+  /** Atomically consume the previously issued challenge after proof verification; prevent reuse with different proof or context. */
   consumeChallenge(
     request: SubjectEnrollmentChallengeConsumptionRequest,
   ): Promise<SubjectEnrollmentChallengeConsumptionResult>;

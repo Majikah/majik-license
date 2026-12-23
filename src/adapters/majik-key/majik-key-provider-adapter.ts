@@ -20,6 +20,7 @@ import type {
   MajikKeyAdapter,
 } from "./types.js";
 
+  /** Configuration for mapping an authenticated subject ID to a local Majik Key handle and its advertised algorithms. */
 export interface MajikKeyProviderAdapterOptions {
   /** Resolve a locally held MajikKey for the authenticated application subject. */
   readonly resolveKey: (
@@ -65,10 +66,12 @@ function resolveHandlers(
  * key handle or appear in an adapter result.
  */
 export class MajikKeyProviderAdapter implements MajikKeyAdapter {
+  /** Configuration for mapping an authenticated subject ID to a local Majik Key handle and its advertised algorithms. */
   readonly #resolveKey: MajikKeyProviderAdapterOptions["resolveKey"];
   readonly #algorithmIds: readonly KeyId[];
   readonly #allowExperimental: boolean;
 
+  /** Configuration for mapping an authenticated subject ID to a local Majik Key handle and its advertised algorithms. */
   constructor(options: MajikKeyProviderAdapterOptions) {
     if (!options || typeof options.resolveKey !== "function") {
       throw new MajikLicenseConfigurationError(
@@ -87,6 +90,7 @@ export class MajikKeyProviderAdapter implements MajikKeyAdapter {
     Object.freeze(this);
   }
 
+  /** Return the configured subject key's public descriptors without inventing enrollment provenance. */
   async getSubjectKeyBindings(
     subjectId: SubjectId,
   ): Promise<readonly SubjectKeyBinding[]> {
@@ -114,6 +118,7 @@ export class MajikKeyProviderAdapter implements MajikKeyAdapter {
     return Object.freeze([binding]);
   }
 
+  /** Create the requested detached signature components through the resolved local Majik Key handle. */
   async sign(
     request: LocalSignatureRequest,
   ): Promise<readonly LocalSignatureComponent[]> {

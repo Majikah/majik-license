@@ -1,10 +1,12 @@
 import type { IsoDateTime, JsonObject, KeyFingerprint } from "./common.js";
 
+/** Algorithm and encoded digest value used to bind protocol statements to exact bytes or structures. */
 export interface LicenseDigest {
   readonly algorithm: string;
   readonly value: string;
 }
 
+/** Purpose-specific statement a subject signs to accept the exact issuer-signed grant. */
 export interface RecipientAcceptanceStatementV1 {
   readonly protocolVersion: 1;
   readonly payloadSchemaVersion: 1;
@@ -26,6 +28,7 @@ export interface MajikSignatureEnvelopeV2Data extends JsonObject {
   readonly version: 2;
 }
 
+/** Issuer-signed statement binding finalization to the exact payload and sealed signature envelope. */
 export interface MajikLicenseFinalizationStatementV1 {
   readonly protocolVersion: 1;
   readonly payloadSchemaVersion: 1;
@@ -41,11 +44,13 @@ export interface MajikLicenseFinalizationStatementV1 {
   readonly finalizedAt: IsoDateTime;
 }
 
+/** Detached issuer signature proving that the exact license envelope was finalized. */
 export interface FinalizationAttestationV1 {
   readonly statement: MajikLicenseFinalizationStatementV1;
   readonly issuerSignature: JsonObject;
 }
 
+/** Cryptographic envelope and optional finalization attestation carried alongside the signed payload. */
 export interface LicenseProofBundleV1 {
   readonly signatureEnvelope: MajikSignatureEnvelopeV2Data;
   readonly finalizationAttestation?: FinalizationAttestationV1;

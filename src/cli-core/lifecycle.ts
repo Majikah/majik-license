@@ -29,12 +29,14 @@ import type {
   MajikLicenseCliHandlers,
 } from "./types.js";
 
+  /** Issuer key reference and issuer identity from the draft that the host resolver must independently enforce. */
 export interface CliIssuerResolverRequest {
   readonly issuerKeyPath: string;
   /** Identity claimed by the input draft/document; the resolved service must enforce it. */
   readonly issuer: IssuerDescriptor;
 }
 
+  /** Recipient key/trust references and requested subject/audience that the host must bind to an authenticated local identity. */
 export interface CliRecipientResolverRequest {
   readonly keyPath: string;
   /** Independent trust-store location; never a key source from the license document. */
@@ -45,11 +47,13 @@ export interface CliRecipientResolverRequest {
   readonly audience: string;
 }
 
+  /** Recipient facade and local key provider returned by the host recipient resolver. */
 export interface CliRecipientContext {
   readonly recipient: MajikLicenseRecipient;
   readonly keyProvider: MajikKeyProvider;
 }
 
+  /** Independent trust-store reference used to configure a verifier. */
 export interface CliVerifierResolverRequest {
   /** Independent issuer trust-store location; never sourced from the license. */
   readonly trustStorePath: string;
@@ -65,7 +69,9 @@ export interface CliVerifierResolverRequest {
  */
 export interface LifecycleCliDependencies {
   readonly factory: MajikLicenseFactory;
+  /** Issuer key reference and issuer identity from the draft that the host resolver must independently enforce. */
   readonly resolveIssuer: (request: CliIssuerResolverRequest) => Promise<MajikLicenseIssuer>;
+  /** Recipient key/trust references and requested subject/audience that the host must bind to an authenticated local identity. */
   readonly resolveRecipient: (request: CliRecipientResolverRequest) => Promise<CliRecipientContext>;
   /** Optional until the host wires its independent issuer trust and signature verification providers. */
   readonly resolveVerifier?: (request: CliVerifierResolverRequest) => Promise<MajikLicenseVerifier>;
@@ -287,6 +293,7 @@ function assertIssuerContext(value: unknown): asserts value is MajikLicenseIssue
   }
 }
 
+  /** Recipient facade and local key provider returned by the host recipient resolver. */
 function assertRecipientContext(value: unknown): asserts value is CliRecipientContext {
   if (
     value === null ||

@@ -12,6 +12,7 @@ export class MajikLicenseRuntime {
     Object.freeze(this);
   }
 
+  /** Optional application helper that verifies a license before evaluating entitlements or running protected callbacks. */
   static create(options: MajikLicenseRuntimeOptions): MajikLicenseRuntime {
     if (!options?.license || !options.verifier) {
       throw new MajikLicenseInputError("Runtime requires a license and verifier");
@@ -23,6 +24,7 @@ export class MajikLicenseRuntime {
     return new MajikLicenseRuntime(options);
   }
 
+  /** Run verification using the configured static context and any fresh per-call context. */
   async verifyDetailed(): Promise<VerificationResult> {
     const dynamicOptions = this.#options.verificationOptionsProvider
       ? await this.#options.verificationOptionsProvider()
@@ -38,24 +40,32 @@ export class MajikLicenseRuntime {
     return this.#options.verifier.verifyDetailed(this.#options.license, verification);
   }
 
+  /** Return whether the current license passes verification. */
   async verify(): Promise<boolean> {
+  /** Run verification using the configured static context and any fresh per-call context. */
     return (await this.verifyDetailed()).valid;
   }
 
+  /** Throw a structured verification error when the current license does not pass. */
   async verifyOrThrow(): Promise<void> {
+  /** Run verification using the configured static context and any fresh per-call context. */
     const result = await this.verifyDetailed();
     if (!result.valid) throw new MajikLicenseVerificationError(result);
   }
 
+  /** Return true only when the license is verified, finalized, usable, and grants the requested entitlement. */
   async hasEntitlement(requirement: EntitlementRequirement): Promise<boolean> {
     this.assertRequirement(requirement);
+  /** Run verification using the configured static context and any fresh per-call context. */
     const result = await this.verifyDetailed();
     if (!result.valid || !result.finalized || !result.usable) return false;
     return this.hasEntitlementAfterVerification(requirement);
   }
 
+  /** Require a usable license and the requested entitlement, throwing when either check fails. */
   async assertEntitlement(requirement: EntitlementRequirement): Promise<void> {
     this.assertRequirement(requirement);
+  /** Run verification using the configured static context and any fresh per-call context. */
     const result = await this.verifyDetailed();
     if (!result.valid || !result.finalized) throw new MajikLicenseVerificationError(result);
     if (!result.usable) {
@@ -73,6 +83,7 @@ export class MajikLicenseRuntime {
     }
   }
 
+  /** Wrap an operation so the required entitlement is checked before the callback runs. */
   protect<TArgs extends readonly unknown[], TResult>(
     callback: (...args: TArgs) => TResult | Promise<TResult>,
     requirement: EntitlementRequirement,

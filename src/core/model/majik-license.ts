@@ -39,6 +39,7 @@ export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1,
     Object.freeze(this);
   }
 
+  /** Validate and construct an immutable license model from a decoded document and configured codecs. */
   static fromDocument(
     input: unknown,
     codecs: LicenseDocumentCodecs,
@@ -56,14 +57,17 @@ export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1,
     return new MajikLicense(document, codecs, limits, wireCodec);
   }
 
+  /** Return this document model's protocol version. */
   get protocolVersion(): 1 {
     return this.#document.protocolVersion;
   }
 
+  /** Return the immutable outer license document. */
   get document(): MjklicDocumentV1 {
     return this.#document;
   }
 
+  /** Return the issuer-authenticated license claims. */
   get payload(): LicensePayloadV1 {
     return this.#document.payload;
   }
@@ -90,18 +94,22 @@ export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1,
     return this.#document.proofs.finalizationAttestation ? "finalized" : "pending";
   }
 
+  /** Return whether the required finalization seal and attestation are present in the document model. */
   get isFinalized(): boolean {
     return this.lifecycleState === "finalized";
   }
 
+  /** Return whether the document remains pending finalization. */
   get isPending(): boolean {
     return this.lifecycleState === "pending";
   }
 
+  /** Return the normalized JSON representation of the document. */
   toJSON(): MjklicDocumentV1 {
     return this.#document;
   }
 
+  /** Serialize the document to strict JSON text for inspection or interchange. */
   stringifyJSON(): string {
     const text = this.#codecs.json.encode(this.#document);
     if (new TextEncoder().encode(text).byteLength > this.#limits.maxDocumentBytes) {
@@ -112,12 +120,14 @@ export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1,
     return text;
   }
 
+  /** Serialize the document to deterministic-CBOR bytes. */
   toCBOR(): Uint8Array {
     return this.#wireCodec.encode(this.#document);
   }
 
   /** A V1 .mjklic file is exactly one deterministic CBOR document item. */
   toBytes(): Uint8Array {
+  /** Serialize the document to deterministic-CBOR bytes. */
     return this.toCBOR();
   }
 
@@ -130,6 +140,7 @@ export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1,
     return subject?.entitlements?.some((grant) => grant.name === name) ?? false;
   }
 
+  /** Return the license-wide and selected subject's effective entitlement grants. */
   getEntitlements(subjectId?: string): readonly EntitlementGrant[] {
     const licenseGrants = this.#document.payload.entitlements;
     if (!subjectId) return licenseGrants;

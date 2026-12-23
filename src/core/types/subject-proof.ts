@@ -75,6 +75,8 @@ export type SubjectSessionChallengeConsumptionResult =
  * idempotency only for the exact same proof digest and complete context.
  */
 export interface SubjectSessionProofStateProvider {
+  /** Create and persist a fresh challenge bound to the finalized license, subject, audience, and enrolled key. */
   issueChallenge(request: SubjectSessionChallengeIssueRequest): Promise<SubjectSessionChallengeV1>;
+  /** Atomically consume the session challenge and reject expiry, context mismatch, or replay. */
   consumeChallenge(request: SubjectSessionChallengeConsumptionRequest): Promise<SubjectSessionChallengeConsumptionResult>;
 }

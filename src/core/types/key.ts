@@ -8,6 +8,7 @@ export interface PublicKeyDescriptor {
   readonly publicKey: Base64Url;
 }
 
+/** Issuer-authenticated public-key set linked to a license subject, optionally carrying enrollment provenance. */
 export interface SubjectKeyBinding {
   readonly fingerprint: KeyFingerprint;
   readonly keys: readonly PublicKeyDescriptor[];
@@ -15,6 +16,7 @@ export interface SubjectKeyBinding {
   readonly enrollmentProofId?: string;
 }
 
+/** Signer identity and the complete public-key descriptor set expected for signature verification. */
 export interface SignerDescriptor {
   readonly signerId: string;
   readonly keys: readonly PublicKeyDescriptor[];

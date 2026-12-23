@@ -38,6 +38,7 @@ export class MajikLicenseFactory {
   readonly #limits: LicenseLimits;
   readonly #wireCodec: MajikLicenseV1CborWireCodec;
 
+  /** Create a factory with strict JSON and deterministic-CBOR codecs and optional limits. */
   constructor(codecs: LicenseDocumentCodecs, options: FactoryOptions = {}) {
     if (!codecs || typeof codecs.cbor?.encode !== "function" ||
         typeof codecs.cbor?.decode !== "function" ||
@@ -50,10 +51,12 @@ export class MajikLicenseFactory {
     this.#wireCodec = new MajikLicenseV1CborWireCodec(codecs.cbor, { limits: this.#limits });
   }
 
+  /** Validate untrusted V1 payload claims and create an unsigned draft. */
   static createDraft(input: unknown, options: FactoryOptions = {}): MajikLicenseDraft {
     return MajikLicenseDraft.create(input, options.limits);
   }
 
+  /** Create a draft addressed to exactly one end user. */
   createSingleUserLicenseDraft(input: SingleUserLicenseDraftOptions): MajikLicenseDraft {
     const claims = copyProfileRecord(input, "singleUserLicense");
     const subject = claims.subject;
@@ -66,6 +69,7 @@ export class MajikLicenseFactory {
     }, { limits: this.#limits });
   }
 
+  /** Create a draft addressed to at least two end users. */
   createMultiUserLicenseDraft(input: MultiUserLicenseDraftOptions): MajikLicenseDraft {
     const claims = copyProfileRecord(input, "multiUserLicense");
     const subjects = claims.subjects;
@@ -81,6 +85,7 @@ export class MajikLicenseFactory {
     }, { limits: this.#limits });
   }
 
+  /** Create a draft without an expiry timestamp; other validity rules still apply. */
   createPerpetualLicenseDraft(input: PerpetualLicenseDraftOptions): MajikLicenseDraft {
     const claims = copyProfileRecord(input, "perpetualLicense");
     const validity = copyProfileRecord(claims.validity, "perpetualLicense.validity");
@@ -96,10 +101,12 @@ export class MajikLicenseFactory {
     }, { limits: this.#limits });
   }
 
+  /** Validate a decoded document object and return an immutable license model. */
   fromJSON(input: unknown): MajikLicense {
     return MajikLicense.fromDocument(input, this.#codecs, this.#limits);
   }
 
+  /** Strictly parse JSON text and validate the resulting document. */
   parseJSON(text: string): MajikLicense {
     if (typeof text !== "string") throw new MajikLicenseParseError("JSON input must be text");
     if (new TextEncoder().encode(text).byteLength > this.#limits.maxDocumentBytes) {
@@ -114,6 +121,7 @@ export class MajikLicenseFactory {
     }
   }
 
+  /** Decode and validate a deterministic-CBOR MJKLIC document. */
   parseCBOR(bytes: Uint8Array): MajikLicense {
     if (!(bytes instanceof Uint8Array)) throw new MajikLicenseParseError("CBOR input must be Uint8Array");
     if (bytes.byteLength === 0) {
@@ -131,6 +139,7 @@ export class MajikLicenseFactory {
     }
   }
 
+  /** Parse bytes using an explicitly selected supported binary format. */
   parse(bytes: Uint8Array, options: SerializationOptions): MajikLicense {
     if (!options || (options.format !== "cbor" && options.format !== "mjklic")) {
       throw new MajikLicenseInputError("An explicit supported binary format is required");
@@ -139,6 +148,7 @@ export class MajikLicenseFactory {
     throw new MajikLicenseParseError("An explicit supported binary format is required");
   }
 
+  /** Validate and materialize a typed MJKLIC V1 document. */
   toDocument(input: MjklicDocumentV1): MajikLicense {
     return this.fromJSON(input);
   }

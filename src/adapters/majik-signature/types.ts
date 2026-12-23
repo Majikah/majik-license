@@ -69,8 +69,11 @@ export interface MajikSignatureDetachedVerifyRequest {
 }
 
 export interface MajikSignatureAdapter {
+  /** Resolve a requested algorithm set and report the normalized supported profile. */
   resolveAlgorithms(request: ResolveSignatureAlgorithmsRequest): ResolvedSignatureAlgorithms;
+  /** Create the initial issuer signature envelope over the canonical domain-separated payload. */
   sign(request: MajikSignatureSignRequest): Promise<MajikSignatureEnvelopeV2Data>;
+  /** Append one policy-authorized signature to an existing unsealed envelope. */
   appendSignature(envelope: MajikSignatureEnvelopeV2Data, request: MajikSignatureSignRequest): Promise<MajikSignatureEnvelopeV2Data>;
   /** Verify one role-specific record; finalized-envelope seals must be checked separately with verifySeal(). */
   verify(request: MajikSignatureVerifyRequest): Promise<boolean>;
@@ -78,8 +81,11 @@ export interface MajikSignatureAdapter {
   signDetached?(request: MajikSignatureDetachedSignRequest): Promise<JsonObject>;
   /** Verify a separate signed record that is not embedded in the envelope. */
   verifyDetached?(request: MajikSignatureDetachedVerifyRequest): Promise<boolean>;
+  /** Seal a completed signature envelope under the issuer identity. */
   seal(envelope: MajikSignatureEnvelopeV2Data, signerId: string): Promise<MajikSignatureSealResult>;
+  /** Verify the integrity seal independently of the signature records. */
   verifySeal(envelope: MajikSignatureEnvelopeV2Data): Promise<boolean>;
+  /** Sign the detached finalization statement that commits to the exact sealed envelope. */
   signFinalization(
     statement: MajikLicenseFinalizationStatementV1,
     requiredAlgorithms: readonly string[],

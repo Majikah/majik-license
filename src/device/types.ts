@@ -12,6 +12,7 @@ export interface DeviceProofVerificationRequest {
 
 /** @deprecated The registered-key verifier now verifies detached V2 records directly. */
 export interface DeviceProofVerifier {
+  /** Legacy verification contract for opaque device proof bytes; use the V1 detached-signature flow instead. */
   verify(request: DeviceProofVerificationRequest): Promise<boolean>;
 }
 
@@ -32,5 +33,6 @@ export interface DeviceProofSigningRequest {
  * detached signature record without exposing private key material.
  */
 export interface DeviceProofSigningProvider {
+  /** Sign the canonical device-session statement through a local or non-exportable device key. */
   signDetached(request: DeviceProofSigningRequest): Promise<JsonObject>;
 }

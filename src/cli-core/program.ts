@@ -167,6 +167,7 @@ trust-store resolution. Passphrases and secret key bytes are never CLI arguments
   return program;
 }
 
+  /** Parse CLI arguments through Commander and normalize its exit behavior. */
 export async function runProgram(program: Command, argv: readonly string[]): Promise<void> {
   try {
     await program.parseAsync([...argv]);

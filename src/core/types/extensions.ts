@@ -26,10 +26,13 @@ export interface CriticalExtensionEvaluationResult {
  * Trusted host policy boundary for critical extension semantics.
  *
  * supports() is capability discovery only; successful verification also
+  /** Evaluate the exact signed extension against authenticated context and return a safe, explicit validity result. */
  * requires evaluate() to process the exact signed extension and return valid.
  */
 export interface CriticalExtensionEvaluator {
+  /** Report whether this trusted evaluator implements the specified critical extension namespace. */
   supports(namespace: string): boolean;
+  /** Evaluate the exact signed extension against authenticated context and return a safe, explicit validity result. */
   evaluate(
     extension: LicenseExtension,
     context: CriticalExtensionEvaluationContext,

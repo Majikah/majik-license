@@ -19,6 +19,7 @@ export class MajikLicenseV1Handler implements ProtocolHandler<LicensePayloadV1, 
   readonly #limits: Partial<LicenseLimits>;
   readonly #wireCodec?: MajikLicenseV1CborWireCodec;
 
+  /** Create the V1 handler with a canonicalizer, parser limits, and optional wire codec. */
   constructor(
     canonicalizer: V1PayloadCanonicalizer,
     limits: Partial<LicenseLimits> = {},
@@ -32,18 +33,22 @@ export class MajikLicenseV1Handler implements ProtocolHandler<LicensePayloadV1, 
     this.#wireCodec = wireCodec;
   }
 
+  /** Validate and normalize one V1 signed payload. */
   validatePayload(input: unknown): LicensePayloadV1 {
     return validateLicensePayloadV1(input, this.#limits);
   }
 
+  /** Validate and normalize one complete MJKLIC V1 document. */
   validateDocument(input: unknown): MjklicDocumentV1 {
     return validateLicenseDocumentV1(input, this.#limits);
   }
 
+  /** Return the deterministic canonical bytes authenticated by V1 signatures. */
   canonicalizePayload(payload: LicensePayloadV1): Uint8Array {
     return this.#canonicalizer.encode(this.validatePayload(payload));
   }
 
+  /** Convert decoded CBOR byte strings into the normalized V1 document shape. */
   decodeWireDocument(input: unknown): unknown {
     if (!this.#wireCodec) {
       throw new MajikLicenseConfigurationError("V1 wire decoding requires a configured CBOR wire codec");
@@ -51,6 +56,7 @@ export class MajikLicenseV1Handler implements ProtocolHandler<LicensePayloadV1, 
     return this.#wireCodec.decodeWireValue(input);
   }
 
+  /** Validate and create the immutable V1 document model. */
   createModel(document: unknown, context: ProtocolModelContext): MajikLicenseDocumentModel {
     // fromDocument owns the one authoritative V1 structural-validation pass.
     return MajikLicenseDocumentV1.fromDocument(document, context.codecs, context.limits);

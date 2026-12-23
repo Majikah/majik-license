@@ -55,16 +55,19 @@ function removeProvisionedKeyBinding(
 export class MajikLicenseIssuer {
   readonly #port: MajikLicenseIssuerPort;
 
+  /** Create the issuer facade around a concrete lifecycle implementation. */
   constructor(port: MajikLicenseIssuerPort) {
     this.#port = port;
     Object.freeze(this);
   }
 
+  /** Issue a validated draft using the configured issuer service. */
   issue(draft: MajikLicenseDraft, options?: IssueOptions): Promise<MajikLicense> {
     if (!(draft instanceof MajikLicenseDraft)) throw new MajikLicenseInputError("issue requires a MajikLicenseDraft created by the factory");
     return this.#port.issue(draft, options);
   }
 
+  /** Create a short-lived challenge for enrolling a subject key before issuance. */
   createSubjectEnrollmentChallenge(
     draft: MajikLicenseDraft,
     options: CreateSubjectEnrollmentChallengeOptions,
@@ -79,9 +82,11 @@ export class MajikLicenseIssuer {
         "Configured issuer does not support subject enrollment challenge issuance",
       );
     }
+  /** Create a short-lived challenge for enrolling a subject key before issuance. */
     return this.#port.createSubjectEnrollmentChallenge(draft, options);
   }
 
+  /** Generate and enroll a recipient key through an explicit host provider, then issue its license. Recovery material is returned separately. */
   async issueWithGeneratedRecipientKey(
     draft: MajikLicenseDraft,
     options: IssueWithGeneratedRecipientKeyOptions,
@@ -110,6 +115,7 @@ export class MajikLicenseIssuer {
     if (typeof options.recipientKeyProvisioner?.generateRecipientKey !== "function") {
       throw new MajikLicenseConfigurationError("A dedicated RecipientKeyProvisioningProvider is required");
     }
+  /** Generate and enroll a recipient key through an explicit host provider, then issue its license. Recovery material is returned separately. */
     const result = await this.#port.issueWithGeneratedRecipientKey(draft, options);
     const material = result?.recipientProvisioning;
     const discardMaterial = (): void => {
@@ -264,6 +270,7 @@ export class MajikLicenseIssuer {
     }
   }
 
+  /** Verify and merge one new recipient acceptance response into the current pending document. */
   collectAcceptance(currentPending: MajikLicense, recipientResponse: MajikLicense): Promise<MajikLicense> {
     if (currentPending.isFinalized) throw new MajikLicenseAuthorizationError("Cannot collect acceptance into a finalized license");
     if (recipientResponse.isFinalized) throw new MajikLicenseAuthorizationError("Recipient response must be an unsealed pending license");
@@ -273,6 +280,7 @@ export class MajikLicenseIssuer {
     return this.#port.collectAcceptance(currentPending, recipientResponse);
   }
 
+  /** Finalize a pending document after rechecking its acceptance policy. */
   finalize(pending: MajikLicense): Promise<MajikLicense> {
     if (pending.isFinalized) throw new MajikLicenseAuthorizationError("License is already finalized");
     return this.#port.finalize(pending);

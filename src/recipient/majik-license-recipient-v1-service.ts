@@ -46,6 +46,7 @@ const toExpectedSigner = (descriptor: SignerDescriptor): ExpectedSignerV2 =>
 const digestToLicenseValue = (bytes: Uint8Array) =>
   toLicenseDigest(MajikHash.digest(bytes).toJSON());
 
+  /** Dependencies for recipient acceptance, including document codecs, signature operations, and independent issuer trust. */
 export interface MajikLicenseRecipientV1ServiceOptions {
   readonly factory: MajikLicenseFactory;
   readonly cbor: DeterministicCborCodec;
@@ -78,6 +79,7 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
   readonly #canonicalizer: DeterministicCborV1PayloadCanonicalizer;
   readonly #allowExperimental: boolean;
 
+  /** Dependencies for recipient acceptance, including document codecs, signature operations, and independent issuer trust. */
   constructor(options: MajikLicenseRecipientV1ServiceOptions) {
     if (!options?.factory || typeof options.factory.fromJSON !== "function") {
       throw new MajikLicenseConfigurationError(
@@ -113,6 +115,7 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
     Object.freeze(this);
   }
 
+  /** Verify issuer trust and prior acceptance records, then append the authenticated subject's purpose-specific acceptance signature. */
   async accept(pending: MajikLicense, options: RecipientAcceptOptions): Promise<MajikLicense> {
     if (!(pending instanceof MajikLicense)) {
       throw new MajikLicenseInputError("accept requires a parsed MajikLicense pending document");

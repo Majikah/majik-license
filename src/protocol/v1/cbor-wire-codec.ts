@@ -18,6 +18,7 @@ export class MajikLicenseV1CborWireCodec implements MjklicV1WireCodec {
   readonly #limits: LicenseLimits;
   readonly #mapper: MajikLicenseV1WireMapper;
 
+  /** Create the V1 wire mapper with the deterministic-CBOR codec and optional size limits. */
   constructor(
     cbor: DeterministicCborCodec,
     options: {
@@ -36,9 +37,11 @@ export class MajikLicenseV1CborWireCodec implements MjklicV1WireCodec {
     Object.freeze(this);
   }
 
+  /** Encode a normalized V1 document using the protocol's binary field mapping. */
   encode(document: MjklicDocumentV1): Uint8Array {
     const validated = validateLicenseDocumentV1(document, this.#limits);
     const wire = this.#mapper.documentToWire(validated);
+  /** Encode a normalized V1 document using the protocol's binary field mapping. */
     const bytes = this.#cbor.encode(wire, MJKLIC_V1_CBOR_OPTIONS);
     if (!(bytes instanceof Uint8Array)) {
       throw new MajikLicenseConfigurationError("Deterministic CBOR codec must return Uint8Array");
@@ -51,6 +54,7 @@ export class MajikLicenseV1CborWireCodec implements MjklicV1WireCodec {
     return bytes.slice();
   }
 
+  /** Decode V1 wire bytes and map protocol-defined binary fields to normalized document values. */
   decode(bytes: Uint8Array): MjklicDocumentV1 {
     if (!(bytes instanceof Uint8Array)) {
       throw new MajikLicenseInputError("MJKLIC binary input must be Uint8Array");
@@ -63,6 +67,7 @@ export class MajikLicenseV1CborWireCodec implements MjklicV1WireCodec {
         context: { byteLength: bytes.byteLength, maximum: this.#limits.maxDocumentBytes },
       });
     }
+  /** Decode V1 wire bytes and map protocol-defined binary fields to normalized document values. */
     const decoded = this.#cbor.decode(bytes, {
       limits: this.#limits,
       profile: "rfc8949-core-deterministic",

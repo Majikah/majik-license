@@ -20,6 +20,7 @@ export class MajikLicenseError extends Error {
   readonly category: MajikLicenseErrorCategory;
   readonly context?: SafeErrorContext;
 
+  /** Create a structured error with a stable code/category and optional safe context and cause. */
   constructor(message: string, options: MajikLicenseErrorOptions) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = new.target.name;

@@ -31,6 +31,7 @@ export interface TrustedActivationAuthority {
 
 /** Resolves activation signing keys from an independent trust source. */
 export interface ActivationAuthorityTrustProvider {
+  /** Resolve the activation authority key from an independent trust source; never read it from the receipt. */
   resolve(
     authorityId: string,
     keyId: string,
@@ -225,6 +226,7 @@ export interface ActivationReceiptVerificationResult {
  * validity, and durable challenge/seat state.
  */
 export interface ActivationReceiptVerifier {
+  /** Verify the detached receipt signature and exact license, subject, key, validity, and activation-state bindings. */
   verify(
     receipt: ActivationReceiptV1,
     context: ActivationReceiptVerificationContext,
