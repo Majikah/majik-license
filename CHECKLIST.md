@@ -17,6 +17,19 @@ Tracked in [Issue #23](https://github.com/Majikah/majik-license/issues/23). This
 
 **Baseline boundary:** the initial inventory is not a remediation pass or a claim that the entire SDK is already fully type-safe. Do not add CI or GitHub Actions as part of this workstream.
 
+## Cross-cutting — Positive and negative lifecycle test coverage
+
+Tracked in [Issue #20](https://github.com/Majikah/majik-license/issues/20). See [test/SCENARIO_MATRIX.md](test/SCENARIO_MATRIX.md) for the scenario IDs, test files, and phase/checklist mapping.
+
+- [x] Maintain a readable matrix covering draft/document validation, issuance, recipient acceptance, collection, finalization, wire formats, verification/validity/revocation, activation state, runtime entitlements, and CLI/filesystem behavior.
+- [x] Maintain end-to-end lifecycle scenarios using real SDK serialization and cryptographic adapters where feasible.
+- [x] Keep host-owned production storage, enrollment, device/session proof, and external interoperability limitations explicit rather than treating mocks as production evidence.
+- [x] Add negative CLI/provider tests for malformed provider exports, incomplete lifecycle resolver facades, and detached activation receipt input.
+- [ ] Record maintainer-run typecheck, test, and build results for the final coverage batch.
+- [ ] Obtain the separately tracked independent interoperability, sustained fuzzing, and independent security-review evidence before stable release.
+
+**Validation policy:** tests are run manually by the maintainer. Do not add CI/GitHub Actions as part of Issues #20 or #23.
+
 ## Phase 0 — Repository and design foundation
 
 - [x] Confirm provider-neutral scope and public terminology.
