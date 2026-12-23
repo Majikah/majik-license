@@ -18,6 +18,7 @@ import type { MajikLicenseVerifier } from "../src/verifier/majik-license-verifie
 import type { RecipientAcceptancePolicy, SubjectProofPolicy } from "../src/core/types/acceptance.js";
 import type { ActivationReceiptV1, ActivationStatus, LicenseActivationPolicyV1 } from "../src/core/types/activation.js";
 import type { ActivationReceiptVerificationContext, ActivationReceiptVerifier } from "../src/activation/types.js";
+import { parseActivationReceiptV1 } from "../src/activation/activation-receipt-verifier-v1.js";
 import type { GeneratedRecipientKeyIssueResult, RecipientKeyProvisioningProvider } from "../src/provisioning/types.js";
 import type { SubjectKeyBinding } from "../src/core/types/key.js";
 import type { VerificationResult } from "../src/core/types/result.js";
@@ -104,6 +105,13 @@ describe("public API type contracts", () => {
       }>>();
     expectTypeOf<VerificationResult["activationStatus"]>().toEqualTypeOf<ActivationStatus>();
     expectTypeOf<VerificationResult["usable"]>().toEqualTypeOf<boolean>();
+  });
+
+  it("exposes a parser that narrows untrusted activation receipt input", () => {
+    expectTypeOf<typeof parseActivationReceiptV1>()
+      .parameter(0).toEqualTypeOf<unknown>();
+    expectTypeOf<ReturnType<typeof parseActivationReceiptV1>>()
+      .toEqualTypeOf<ActivationReceiptV1>();
   });
 
   it("publishes deliberate CLI handler, provider-module, and result contracts", () => {
