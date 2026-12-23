@@ -1,6 +1,6 @@
 # MajikLicense API Surface
 
-**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and issuer/recipient V1 lifecycle services are implemented; Phase 4 now includes the concrete V1 verifier, provider-backed `verify` / `entitlements` CLI handlers, and a concrete detached activation-receipt verifier that requires an `ActivationStateProvider` for challenge consumption and seat-state enforcement. Local validation is pending. Issuer and activation-authority trust are resolved independently from license and receipt contents. The host supplies the durable transactional store and authoritative seat configuration. Revocation responses are bound to the signed reference and checked for freshness (five-minute default, configurable up to 24 hours); the host still owns the authenticated revocation source and any offline policy. Issuer delegation, authenticated first-time enrollment, production durable state storage, and online device proofs remain open. V1 subject-session proof statement generation, detached signing, verifier enforcement, and replay-state provider contracts are implemented. The Phase 5 device-proof design is proposed; the existing device interfaces remain scaffolding and registered-key verification continues to fail closed.
+**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and issuer/recipient V1 lifecycle services are implemented; Phase 4 now includes the concrete V1 verifier, provider-backed `verify` / `entitlements` CLI handlers, and a concrete detached activation-receipt verifier that requires an `ActivationStateProvider` for challenge consumption and seat-state enforcement. Local validation is pending. Issuer and activation-authority trust are resolved independently from license and receipt contents. The host supplies the durable transactional store and authoritative seat configuration. Revocation responses are bound to the signed reference and checked for freshness (five-minute default, configurable up to 24 hours); the host still owns the authenticated revocation source and any offline policy. Issuer delegation, authenticated first-time enrollment, production durable state storage, and authenticated device registration/platform adapters remain open. V1 subject-session proof statement generation, detached signing, verifier enforcement, and replay-state provider contracts are implemented. Phase 5 now adds registered-device session proof statement/signing helpers, independent subject-scoped registry and durable challenge-state contracts, detached verifier enforcement, combined challenge preparation, and per-operation runtime evidence refresh. Production registry/replay storage, platform secure-storage, and attestation adapters remain host/platform work.
 
 ## Package entrypoints
 
@@ -44,7 +44,7 @@ The same entry point exports pure helpers for canonical Base64url encoding/decod
 | `MajikLicenseRecipient` | `accept` facade for recipient-side acceptance | Requires the authenticated subject, exact application audience, and local key capability |
 | `MajikLicenseRecipientV1Service` | Concrete V1 recipient lifecycle port | Resolves independent issuer trust, verifies issuer and prior recipient records, matches the local acceptance binding, and appends one purpose-specific acceptance signature |
 | `MajikLicenseVerifier` | Detailed, boolean and throwing verification facade | Pending `MajikLicenseDocumentV1` instances are rejected unconditionally |
-| `MajikLicenseVerifierV1Service` | Concrete V1 verification port | Resolves issuer trust independently; verifies issuer/recipient/session signatures, exact algorithms, finalization, validity/context, stateful activation and subject-session challenges, revocation freshness, and critical extensions; unsupported device policies fail closed |
+| `MajikLicenseVerifierV1Service` | Concrete V1 verification port | Resolves issuer trust and registered-device keys independently; verifies issuer/recipient/session/device signatures, exact algorithms, finalization, validity/context, stateful activation and subject/device challenges, revocation freshness, and critical extensions. Device registry and challenge persistence are injected host providers. |
 | `MajikLicenseActivationReceiptVerifierV1` | Concrete detached activation receipt verifier | Resolves authority keys independently, verifies the canonical statement and exact bindings/signature, then requires atomic challenge consumption and seat activation through `ActivationStateProvider`; fails closed on replay or state-provider failure |
 | `SubjectSessionProofStateProvider` | Subject-session challenge state port | Issues context-bound 32-byte nonce challenges and atomically consumes verified proof digests; production durable/shared persistence is host-owned |
 | `MajikLicenseRuntime` | Verifier-backed entitlement checks and protected callback wrapper | Defense in depth only; not a DRM guarantee |
@@ -171,7 +171,9 @@ The SDK separates domain operations from concrete cryptographic and external ser
 | `MajikLicenseRecipientV1Service` | `recipient` | Concrete V1 implementation of the recipient acceptance port; application supplies the trust provider and recipient-bound signing adapter |
 | `MajikLicenseVerifierPort` | `verifier` | Evaluate issuer trust, signatures, acceptance, validity, finalization, detached activation evidence/status, and policy |
 | `VerificationResult` | `core/types/result` | Distinguish cryptographic `valid`, structural `finalized`, `activationStatus`, and entitlement `usable` state |
-| Device proof scaffolding | `core/types/device` and `device` | Current `DeviceProofProvider` and `DeviceProofVerifier` are preliminary placeholders; they do not yet define registered-device trust, canonical signed statements, or durable replay enforcement. The V1 verifier fails closed for `registered-key`. See the proposed [device-proof design](superpowers/specs/2026-12-23-device-proof-v1-design.md). |
+| `DeviceKeyRegistryProvider` | `core/types/device` | Resolve an active, subject-scoped registered device to its full public-key descriptors, signer ID, fingerprint, and exact required algorithms. The registry is host-owned and independently trusted. |
+| `DeviceProofSigningProvider` | `device` | Sign canonical statement bytes under the fixed device-session domain through a local/platform key handle; private-key material is not exported. |
+| `DeviceProofStateProvider` | `core/types/device` | Issue context-bound 32-byte nonce challenges and atomically consume verified proof digests; production durable/shared persistence remains host-owned. |
 | Revocation ports | `revocation` | Authenticated revocation status checks |
 
 These interfaces are security boundaries. Implementations must independently verify the issuer-signed payload, exact signer/algorithm policy, subject binding, acceptance statement, expiry, and finalization evidence. A caller-supplied port is trusted infrastructure; the facade does not claim to prove that an arbitrary injected implementation is correct.
@@ -180,19 +182,22 @@ No adapter API may export private key bytes, seeds, mnemonics, passphrases, or r
 
 See [first-party cryptographic adapters](CRYPTO_ADAPTERS.md) for adapter construction, public-key-only verification, and security boundaries. The issuer implementation is `MajikLicenseIssuerV1Service`; its configured identity is not a replacement for an external trust provider on the recipient/verifier side.
 
-## Device proof boundary — proposed Phase 5 design
+## Device proof boundary — Phase 5 SDK implementation
 
-The current `DeviceProofRequest` / `DeviceProofProvider` / `DeviceProofVerifier` types are not a complete implementation. They currently carry only a small challenge request and opaque proof bytes. A registered-key policy still fails closed in `MajikLicenseVerifierV1Service`.
+The legacy opaque-byte `DeviceProofRequest` / `DeviceProofProvider` / `DeviceProofVerifier` types remain deprecated compatibility scaffolding. The V1 verifier now enforces `deviceBindingPolicy.mode === "registered-key"` using detached Majik Signature V2 proof records.
 
-The proposed Phase 5 contract separates three host/SDK boundaries:
+The SDK exports:
 
-| Proposed contract | Responsibility |
-|---|---|
-| `DeviceKeyRegistryProvider` | Resolve an active, subject-scoped device registration to complete public-key descriptors, signer ID, fingerprint, and exact required algorithm set. |
-| `DeviceProofProvider` | Ask a local/platform-protected device key to sign the SDK-built canonical device statement without exporting private key material. |
-| `DeviceProofStateProvider` | Issue and atomically consume short-lived, context-bound device challenges; production storage is durable and shared across workers. |
+- `DeviceKeyRegistryProvider` — independently resolve an active subject-scoped device registration, including complete public-key descriptors, signer ID, fingerprint, and exact required algorithms.
+- `DeviceProofSigningProvider` — sign canonical statement bytes through a local/platform key handle without exporting private-key material.
+- `DeviceProofStateProvider` — issue and atomically consume context-bound device challenges. Production durable/shared persistence is host-owned.
+- `buildDeviceProofStatementV1()`, `encodeDeviceProofStatementV1()`, and `createDeviceProofV1()` — construct the deterministic statement and obtain a detached V2 signature under `MJKLIC:DEVICE-SESSION:V1`.
+- `MajikLicenseVerifier.createDeviceProofChallenge()` — prepare a device-only challenge after non-device verification gates pass.
+- `MajikLicenseVerifier.createRequiredProofChallenges()` — prepare purpose-labelled subject-session and device challenges together when both are required.
 
-The proposed `MJKLIC:DEVICE-SESSION:V1` proof uses its own canonical statement and domain, a 32-byte nonce, a maximum five-minute challenge, exact registered-key algorithms, and post-signature challenge consumption. The fingerprint supplied in `VerificationOptions` is only a lookup selector and cannot replace a verified signature. Device proof remains distinct from subject-session proof and activation. See [device-proof design](superpowers/specs/2026-12-23-device-proof-v1-design.md) and [implementation plan](superpowers/plans/2026-12-23-device-proof-v1.md).
+The statement binds exact finalized-license and canonical-payload digests, issuer/key, subject, one audience, device ID, registered signer ID, digest of the complete sorted key descriptor set, fingerprint, exact registry algorithms, challenge, 32-byte nonce, and timestamps. The maximum challenge lifetime is five minutes. The verifier checks the detached signature and exact algorithm set before challenge consumption. A fingerprint supplied in `VerificationOptions.deviceKeyFingerprint` remains a lookup selector only and cannot replace proof. Device proof remains distinct from subject-session proof and activation.
+
+Production registration/enrollment, durable registry/replay storage, platform secure-storage adapters, and independently rooted attestation remain host/platform responsibilities. See [device-proof design](superpowers/specs/2026-12-23-device-proof-v1-design.md) and [implementation plan](superpowers/plans/2026-12-23-device-proof-v1.md).
 
 ## Actual `src/` layout
 
