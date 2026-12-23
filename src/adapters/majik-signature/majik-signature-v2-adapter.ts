@@ -43,11 +43,6 @@ import type {
   ResolvedSignatureAlgorithms,
 } from "./types.js";
 
-interface NormalizedSigner {
-  readonly signerId: string;
-  readonly keys: readonly { readonly id: KeyId; readonly publicKey: string }[];
-}
-
 const FINALIZATION_STATEMENT_KEYS = Object.freeze([
   "protocolVersion",
   "payloadSchemaVersion",
@@ -639,10 +634,14 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
       const sealed = current.withSeal(signerId);
       const envelopeData = toMajikSignatureEnvelopeV2Data(sealed.toJSON());
       const seal = envelopeData.seal;
-      if (!isJsonObjectValue(seal) || !isJsonObjectValue(seal.hash)) {
+      if (seal === undefined || !isJsonObjectValue(seal)) {
         throw new MajikLicenseCryptoError("Majik Signature V2 did not return a complete envelope seal");
       }
-      const sealHash = seal.hash.hash;
+      const hash = seal.hash;
+      if (hash === undefined || !isJsonObjectValue(hash)) {
+        throw new MajikLicenseCryptoError("Majik Signature V2 did not return a complete envelope seal");
+      }
+      const sealHash = hash.hash;
       const sealTimestamp = seal.timestamp;
       const sealedBy = seal.sealedBy;
       if (
