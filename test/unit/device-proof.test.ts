@@ -8,10 +8,7 @@ import { MajikLicenseIssuerV1Service } from "../../src/issuer/majik-license-issu
 import { MajikKeyProviderAdapter } from "../../src/adapters/majik-key/majik-key-provider-adapter.js";
 import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/majik-signature-v2-adapter.js";
 import { MajikLicenseVerifierV1Service } from "../../src/verifier/majik-license-verifier-v1-service.js";
-import {
-  buildDeviceProofStatementV1,
-  encodeDeviceProofStatementV1,
-} from "../../src/device/statement.js";
+import { createDeviceProofV1 } from "../../src/device/statement.js";
 import { MJKLIC_V1_DEVICE_SESSION_DOMAIN } from "../../src/protocol/v1/canonical.js";
 import {
   buildSubjectSessionProofStatement,
@@ -196,7 +193,8 @@ async function createDeviceProof(
   signingKey: MajikKey = deviceKey,
   algorithms?: readonly string[],
 ) {
-  const statement = buildDeviceProofStatementV1({
+  const signer = new MajikSignatureV2Adapter({ signingKey, cbor });
+  const statement = await createDeviceProofV1({
     license,
     challenge,
     device: deviceRegistration,
@@ -204,17 +202,14 @@ async function createDeviceProof(
     audience: AUDIENCE,
     provedAt,
     cbor,
+    signingProvider: {
+      signDetached: (request) => signer.signDetached({
+        ...request,
+        ...(algorithms ? { requiredAlgorithms: algorithms } : {}),
+      }),
+    },
   });
-  const payload = encodeDeviceProofStatementV1(statement, cbor);
-  const signer = new MajikSignatureV2Adapter({ signingKey, cbor });
-  const signature = await signer.signDetached({
-    payload,
-    domain: MJKLIC_V1_DEVICE_SESSION_DOMAIN,
-    requiredAlgorithms: algorithms ?? statement.requiredAlgorithms,
-    timestamp: provedAt,
-    validUntil: challenge.expiresAt,
-  });
-  return { challenge, provedAt, signature };
+  return statement;
 }
 
 async function createSessionProof(
