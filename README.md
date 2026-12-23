@@ -6,7 +6,7 @@
 
 ![npm](https://img.shields.io/npm/v/@majikah/majik-license) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-license) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-license)](https://badge.socket.dev/npm/package/@majikah/majik-license) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
 
-[![IANA media type proposal](https://img.shields.io/badge/IANA-media%20type%20proposal-orange?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjklic)
+[![IANA MJKLIC](https://img.shields.io/badge/IANA-vnd.majikah.mjklic-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjklic)
 
 MajikLicense is a provider-neutral TypeScript SDK and command-line tool for creating, issuing, accepting, finalizing, serializing, inspecting, and verifying cryptographically authenticated software licenses. It supports single- and multi-subject grants, configurable entitlements, recipient acceptance policies, activation requirements, and runtime authorization checks.
 
