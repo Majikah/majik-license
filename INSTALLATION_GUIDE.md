@@ -568,8 +568,11 @@ if (!preflight.valid || !preflight.finalized) {
 }
 
 if (preflight.activationStatus === "not-required") {
-  // This grant does not need an activation receipt. Continue to evaluate
-  // any other policy gates; do not manufacture a receipt.
+  // This grant does not need an activation receipt, but other gates may
+  // still deny use (for example, device or revocation policy).
+  if (!preflight.usable) {
+    throw new Error("The license does not require activation but is not currently usable.");
+  }
   return { status: "not-required" as const };
 }
 
