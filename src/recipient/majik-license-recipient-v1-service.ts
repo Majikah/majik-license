@@ -610,7 +610,7 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
         MJKLIC_V1_CBOR_OPTIONS,
       );
       const valid = await this.#signature.verify({
-        envelope: envelope.toJSON() as unknown as MajikSignatureEnvelopeV2Data,
+        envelope: toMajikSignatureEnvelopeV2Data(envelope.toJSON()),
         payload: statementBytes,
         domain: MJKLIC_V1_ACCEPTANCE_DOMAIN,
         requiredAlgorithms,
