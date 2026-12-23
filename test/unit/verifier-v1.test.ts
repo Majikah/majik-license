@@ -480,7 +480,10 @@ describe("MajikLicenseVerifierV1Service", () => {
       licenseId: "license-verifier-subject-proof-policy-tampering",
       binding,
     });
-    const proofLicense = await createIssuer().issue(MajikLicenseFactory.createDraft(proofPayload));
+    const proofLicense = await issueWithEnrollment(
+      createIssuer(),
+      MajikLicenseFactory.createDraft(proofPayload),
+    );
     const changedProofPolicy = withPayload(proofLicense, {
       ...proofPayload,
       subjectProofPolicy: { mode: "session", maxAgeSeconds: 300 },
