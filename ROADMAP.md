@@ -11,8 +11,8 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 - [x] Enumerate the 103 current TypeScript source files under `src/` and record the initial lexical baseline in [docs/TYPE_SAFETY_AUDIT.md](docs/TYPE_SAFETY_AUDIT.md). This first pass is not AST-backed and does not close the audit.
 - [ ] Complete the AST/compiler-backed inventory of explicit/inferred `any`, unnecessary `unknown`, broad index signatures, unsafe assertions, and weakly typed inputs across `src/`.
 - [x] Batch 1 — validated domain construction: rewrite payload/document/activation-receipt validation to build immutable typed domain values and add focused regression tests. Merged in PR #31 after maintainer validation.
-- [ ] Batch 2 — serialization and protocol wire mappings (in progress: checked V1 CBOR payload/document conversion and strict JSON traversal; maintainer validation pending).
-- [ ] Batch 3 — cryptographic adapter boundaries.
+- [x] Batch 2 — serialization and protocol wire mappings: checked V1 CBOR payload/document conversion and strict JSON traversal. Merged in PR #32.
+- [ ] Batch 3 — cryptographic adapter boundaries (in progress: checked SDK JSON/CBOR conversion, explicit V2 envelope/version validation, and typed signer algorithm mapping; maintainer validation pending).
 - [ ] Batch 4 — issuer, recipient, activation, and verifier lifecycle service contracts.
 - [ ] Batch 5 — CLI/provider and public API contracts.
 - [ ] Batch 6 — final compiler/AST-backed audit, residual exception review, and maintainer-run validation record.
