@@ -17,6 +17,10 @@ import type { JsonObject, JsonValue } from "../../src/core/types/common.js";
 import type { MajikLicenseFinalizationStatementV1, MajikSignatureEnvelopeV2Data } from "../../src/core/types/proofs.js";
 import type { SignerDescriptor } from "../../src/core/types/key.js";
 import type { IssuerTrustProvider, TrustedIssuerKey } from "../../src/core/types/issuer.js";
+import {
+  createSubjectEnrollmentProofInputs,
+  createSubjectEnrollmentTestStateProvider,
+} from "../helpers/subject-enrollment.js";
 
 const PASSPHRASE = "majik-license-verifier-v1-test";
 const ALGORITHMS = [...DEFAULT_SIGNATURE_ALGORITHMS];
@@ -147,12 +151,31 @@ function createIssuerFor(
     factory,
     cbor,
     signatureAdapter: new MajikSignatureV2Adapter({ signingKey, cbor }),
+    subjectEnrollmentStateProvider: createSubjectEnrollmentTestStateProvider(),
   });
   return new MajikLicenseIssuer(service);
 }
 
 function createIssuer(): MajikLicenseIssuer {
   return createIssuerFor(ISSUER_ID, ISSUER_KEY_ID, issuerKey);
+}
+
+async function issueWithEnrollment(
+  issuer: MajikLicenseIssuer,
+  draft: ReturnType<typeof MajikLicenseFactory.createDraft>,
+): Promise<MajikLicense> {
+  const subjectEnrollmentProofs = await createSubjectEnrollmentProofInputs(
+    issuer,
+    draft,
+    cbor,
+    {
+      resolveSubjectKey: (subjectId, fingerprint) =>
+        subjectId === "subject-001" && fingerprint === recipientKey.fingerprint
+          ? recipientKey
+          : undefined,
+    },
+  );
+  return issuer.issue(draft, { subjectEnrollmentProofs });
 }
 
 async function issue(
@@ -167,7 +190,10 @@ async function issue(
     ...(revocation ? { revocation } : {}),
     ...(extensions ? { extensions } : {}),
   });
-  return createIssuer().issue(MajikLicenseFactory.createDraft(payload));
+  return issueWithEnrollment(
+    createIssuer(),
+    MajikLicenseFactory.createDraft(payload),
+  );
 }
 
 
@@ -179,7 +205,7 @@ async function issueAcceptedLicense(licenseId: string): Promise<MajikLicense> {
   if (!binding) throw new Error("Expected a recipient acceptance key binding");
   const payload = createPayload({ licenseId, acceptance: "all", binding });
   const issuer = createIssuer();
-  const pending = await issuer.issue(MajikLicenseFactory.createDraft(payload));
+  const pending = await issueWithEnrollment(issuer, MajikLicenseFactory.createDraft(payload));
   const { provider } = trustProvider();
   const recipient = new MajikLicenseRecipient(new MajikLicenseRecipientV1Service({
     factory,
