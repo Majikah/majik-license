@@ -73,6 +73,9 @@ function detachBinding(input: SubjectKeyBinding): SubjectKeyBinding {
     "activationEnrollment.recipientKeyBinding.fingerprint",
     256,
   );
+  if (!Array.isArray(binding.keys) || binding.keys.length < 1 || binding.keys.length > 32) {
+    throw new MajikLicenseInputError("Activation recipient key binding must contain 1 to 32 public keys");
+  }
   assertDenseArray<unknown>(binding.keys, "activationEnrollment.recipientKeyBinding.keys", 32, 1);
   const keys = binding.keys.map((value, index) => {
     const field = "activationEnrollment.recipientKeyBinding.keys[" + index + "]";
