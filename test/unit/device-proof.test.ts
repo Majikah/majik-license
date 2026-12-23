@@ -431,6 +431,35 @@ describe("MJKLIC V1 registered-device proof-of-possession", () => {
     expect(state.consumeCalls).toBe(0);
   });
 
+  it("rejects state-provider challenges longer than the five-minute V1 ceiling", async () => {
+    const verifier = new MajikLicenseVerifierV1Service({
+      factory,
+      cbor,
+      signatureAdapter: new MajikSignatureV2Adapter({ cbor }),
+      issuerTrustProvider: {
+        resolve: async (issuerId, keyId) =>
+          issuerId === trustedIssuer.issuerId && keyId === trustedIssuer.keyId
+            ? trustedIssuer
+            : undefined,
+      },
+      deviceKeyRegistryProvider: createRegistryProvider(),
+      deviceProofStateProvider: {
+        issueChallenge: async (request) => ({
+          challengeId: "overlong-device-challenge",
+          nonce: new Uint8Array(32).fill(0x6b),
+          issuedAt: request.now,
+          expiresAt: new Date(Date.parse(request.now) + 301_000).toISOString(),
+        }),
+        consumeChallenge: async () => ({ status: "consumed" }),
+      },
+    });
+    await expect(verifier.createDeviceProofChallenge(deviceOnlyLicense, {
+      subjectId: SUBJECT_ID,
+      audience: AUDIENCE,
+      deviceKeyFingerprint: deviceKey.fingerprint,
+    })).rejects.toThrow(/invalid challenge/i);
+  });
+
   it("rejects malformed nonces before consulting replay state", async () => {
     const state = createDeviceStateProvider();
     const verifier = createVerifier({ deviceState: state.provider });
