@@ -1,6 +1,6 @@
 import { MajikLicenseConfigurationError, MajikLicenseInputError, MajikLicenseLimitError, MajikLicenseParseError } from "../../core/errors/index.js";
 import { resolveLicenseLimits, type LicenseLimits } from "../../core/limits.js";
-import { cloneAndFreezeJson } from "../../core/validation/guards.js";
+import { cloneAndFreezeJson, isJsonObjectValue } from "../../core/validation/guards.js";
 import type { JsonValue } from "../../core/types/common.js";
 import type { StrictJsonCodec, StrictJsonDecodeOptions } from "./types.js";
 
@@ -37,10 +37,10 @@ function assertNormalizedJsonUnicode(value: JsonValue, field = "value"): void {
     value.forEach((item, index) => assertNormalizedJsonUnicode(item, `${field}[${index}]`));
     return;
   }
-  const objectValue = value as { readonly [key: string]: JsonValue };
-  for (const key of Object.keys(objectValue)) {
+  if (!isJsonObjectValue(value)) return;
+  for (const key of Object.keys(value)) {
     assertWellFormedUnicode(key, `${field} key`);
-    assertNormalizedJsonUnicode(objectValue[key]!, `${field}.${key}`);
+    assertNormalizedJsonUnicode(value[key], `${field}.${key}`);
   }
 }
 
@@ -210,7 +210,7 @@ class StrictJsonParser {
   #readObject(depth: number): Record<string, unknown> {
     this.#offset += 1; // {
     this.#skipWhitespace();
-    const result: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+    const result: Record<string, unknown> = Object.create(null);
     const seen = new Set<string>();
     if (this.#text[this.#offset] === "}") {
       this.#offset += 1;

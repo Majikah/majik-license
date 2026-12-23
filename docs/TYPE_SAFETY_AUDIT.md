@@ -1,6 +1,6 @@
 # MajikLicense TypeScript Type-Safety Audit — Baseline
 
-**Status:** Baseline inventory complete; Batch 1 (validated domain construction) is implemented on `refactor/type-safety-validation-domain-construction`. Maintainer-run typecheck, tests, and build are pending.  
+**Status:** Baseline inventory complete. Batch 1 (validated domain construction) was merged in PR #31. Batch 2 (serialization and protocol wire mappings) is in progress on `refactor/type-safety-protocol-wire-mapping`; maintainer-run validation is pending for that batch.  
 **Tracking:** [Issue #23](https://github.com/Majikah/majik-license/issues/23).  
 **Baseline:** `main` at `9eab77b898a65331996f0476fbfebed63929ba5a132183c5c54e1dd8e3c97388` (after Phase 6 PR #29 was merged).
 
@@ -79,11 +79,25 @@ The exact line references may move as the audit proceeds. A double assertion is 
 - `src/activation/activation-receipt-verifier-v1.ts`: construct the activation statement, authority descriptor, digest, and recipient binding from narrowed fields; clone/freeze the signature object before calling the signature adapter.
 - `src/core/validation/guards.ts`: add reusable immutable JSON-object cloning and explicit JSON-object narrowing helpers.
 
-The public domain shape and protocol semantics are intended to remain unchanged. Runtime validation is retained, with explicit rejection of undefined record fields and detached immutable snapshots at the validation boundary. The wire conversion in `src/protocol/v1/activation-receipt.ts` and the other JSON/CBOR wire mappers remain deliberately deferred to Batch 2.
+The public domain shape and protocol semantics are intended to remain unchanged. Runtime validation is retained, with explicit rejection of undefined record fields and detached immutable snapshots at the validation boundary. The V1 payload/document CBOR wire mapping is being remediated in Batch 2. Activation-receipt wire conversion and remaining JSON/CBOR codec hotspots are still under review.
 
 **Regression coverage added:** payload nested-value detachment/freezing, document signature-envelope detachment/freezing, and rejection of inherited properties on activation-receipt signature data.
 
-**Validation status:** Tests and typechecks have not been run by the assistant. The maintainer must run the repository's manual validation commands before merge and report actual results; test additions are not evidence of execution.
+**Validation status:** PR #31 was merged by the maintainer after their manual validation. Batch 2 changes have not been executed by the assistant; the maintainer must run the repository manual validation commands before merge and report actual results.
+
+
+### Batch 2 — Serialization and protocol wire mappings
+
+**Implementation in progress:** proposed on `refactor/type-safety-protocol-wire-mapping`.
+
+- `src/protocol/v1/payload-wire.ts`: introduce a recursive, runtime-checked conversion from validated JSON-shaped/domain values to `CborValue`; explicitly clone byte strings and preserve string-keyed CBOR maps. Remove the payload wire mapper's domain-to-CBOR double assertions.
+- `src/protocol/v1/wire.ts`: route finalization/document wire objects through the checked CBOR-value builder. Decoded payload/document values remain `unknown` until `validateLicenseDocumentV1` constructs the domain object; remove the wire mapper's payload/document/finalization double assertions.
+- `src/serialization/json/strict-json-codec.ts`: traverse narrowed JSON objects with `Object.entries`, removing an unnecessary object assertion and non-null assertion while retaining parser validation.
+- `test/unit/v1-wire.test.ts`: add focused coverage for detached byte strings, string-keyed map preservation, unsafe numeric values, and accessor rejection.
+
+This batch is intentionally limited to local serialization and protocol mapping. Majik Signature SDK conversion assertions remain for Batch 3, where the external cryptographic adapter boundary can be modeled and reviewed separately. No wire-format or protocol-byte changes are intended.
+
+**Validation status:** Maintainer-run typecheck, tests, and build are pending. Do not treat the new tests as executed evidence.
 
 ## 4. Priority map for remediation PRs
 

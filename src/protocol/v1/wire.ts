@@ -5,6 +5,7 @@ import type { MjklicDocumentV1 } from "../../core/types/document.js";
 import type { FinalizationAttestationV1 } from "../../core/types/proofs.js";
 import { MajikSignatureV2CborWireCodec } from "../../adapters/majik-signature/v2-cbor-wire-codec.js";
 import {
+  toV1CborValue,
   v1PayloadFromCborWire,
   v1PayloadToCborWire,
 } from "./payload-wire.js";
@@ -24,7 +25,7 @@ function finalizationToWire(
   signatures: MajikSignatureV2CborWireCodec,
 ): CborValue {
   const statement = input.statement;
-  return {
+  return toV1CborValue({
     statement: {
       ...statement,
       payloadDigest: signatures.licenseDigestToWire(statement.payloadDigest),
@@ -32,13 +33,13 @@ function finalizationToWire(
       sealHash: signatures.licenseDigestToWire(statement.sealHash),
     },
     issuerSignature: signatures.signatureRecordToWire(input.issuerSignature),
-  } as unknown as CborValue;
+  }, "proofs.finalizationAttestation");
 }
 
 function finalizationFromWire(
   input: unknown,
   signatures: MajikSignatureV2CborWireCodec,
-): FinalizationAttestationV1 {
+): unknown {
   const attestation = assertPlainRecord(input, "proofs.finalizationAttestation");
   const statement = assertPlainRecord(attestation.statement, "finalization.statement");
   return {
@@ -47,7 +48,7 @@ function finalizationFromWire(
       payloadDigest: signatures.licenseDigestFromWire(statement.payloadDigest),
       sealedEnvelopeDigest: signatures.licenseDigestFromWire(statement.sealedEnvelopeDigest),
       sealHash: signatures.licenseDigestFromWire(statement.sealHash),
-    } as unknown as FinalizationAttestationV1["statement"],
+    },
     issuerSignature: signatures.signatureRecordFromWire(attestation.issuerSignature),
   };
 }
@@ -68,13 +69,13 @@ export class MajikLicenseV1WireMapper {
     return v1PayloadToCborWire(payload);
   }
 
-  payloadFromWire(input: unknown): LicensePayloadV1 {
+  payloadFromWire(input: unknown): unknown {
     return v1PayloadFromCborWire(input);
   }
 
   documentToWire(document: MjklicDocumentV1): CborValue {
     const signatureEnvelope = this.#signatures.envelopeToWire(document.proofs.signatureEnvelope);
-    return {
+    return toV1CborValue({
       format: document.format,
       protocolVersion: document.protocolVersion,
       containerVersion: document.containerVersion,
@@ -85,10 +86,11 @@ export class MajikLicenseV1WireMapper {
           ? { finalizationAttestation: finalizationToWire(document.proofs.finalizationAttestation, this.#signatures) }
           : {}),
       },
-    } as unknown as CborValue;
+    }, "document");
   }
 
-  documentFromWire(input: unknown): MjklicDocumentV1 {
+  /** Wire parsing stays unknown until the document validator constructs the domain value. */
+  documentFromWire(input: unknown): unknown {
     const document = assertPlainRecord(input, "document");
     const proofs = assertPlainRecord(document.proofs, "proofs");
     const normalizedProofs = {
@@ -102,6 +104,6 @@ export class MajikLicenseV1WireMapper {
       ...document,
       payload: this.payloadFromWire(document.payload),
       proofs: normalizedProofs,
-    } as unknown as MjklicDocumentV1;
+    };
   }
 }

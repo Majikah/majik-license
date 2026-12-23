@@ -9,8 +9,10 @@ import { validateLicenseDocumentV1 } from "../../src/core/validation/document-va
 import { MajikSignatureV2CborWireCodec } from "../../src/adapters/majik-signature/v2-cbor-wire-codec.js";
 import {
   MajikLicenseV1WireMapper,
+  v1PayloadFromCborWire,
   v1PayloadToCborWire,
 } from "../../src/protocol/v1/wire.js";
+import { toV1CborValue } from "../../src/protocol/v1/payload-wire.js";
 import { DeterministicCborV1PayloadCanonicalizer } from "../../src/protocol/v1/canonical.js";
 import { MajikLicenseV1CborWireCodec } from "../../src/protocol/v1/cbor-wire-codec.js";
 import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
@@ -129,6 +131,27 @@ function createDocumentWithFinalization() {
 }
 
 describe("MJKLIC V1 CBOR wire mapping", () => {
+  it("constructs detached CBOR values without trusting broad domain assertions", () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const nested = new Map<string, unknown>([["bytes", bytes], ["label", "metadata"]]);
+    const converted = toV1CborValue({ nested });
+    if (converted === null || typeof converted !== "object" || !("nested" in converted)) {
+      throw new Error("Expected a converted CBOR object");
+    }
+    const nestedValue = converted.nested;
+    expect(nestedValue).toBeInstanceOf(Map);
+    if (!(nestedValue instanceof Map)) throw new Error("Expected a converted CBOR map");
+
+    expect(nestedValue.get("bytes")).toEqual(bytes);
+    expect(nestedValue.get("bytes")).not.toBe(bytes);
+    expect(nestedValue.get("label")).toBe("metadata");
+    expect(() => toV1CborValue({ value: Number.NaN })).toThrow(/safe integer/i);
+    expect(() => toV1CborValue(Object.defineProperty({}, "value", {
+      enumerable: true,
+      get: () => "not-data",
+    }))).toThrow(/data properties/i);
+  });
+
   it("maps only subject public-key fields to byte strings and leaves metadata text intact", () => {
     const pending = createPendingDocument("all");
     const payload = {
@@ -199,6 +222,30 @@ describe("MJKLIC V1 CBOR wire mapping", () => {
 
     expect(validatedRestored).toEqual(document);
     expect(codecRoundTrip).toEqual(document);
+  });
+
+  it("round-trips Base64url characters that require URL-safe substitutions", () => {
+    const pending = createPendingDocument("all");
+    const payload = {
+      ...pending.payload,
+      subjects: [{
+        ...pending.payload.subjects[0]!,
+        keyBindings: [{
+          ...pending.payload.subjects[0]!.keyBindings![0]!,
+          keys: [{
+            ...pending.payload.subjects[0]!.keyBindings![0]!.keys[0]!,
+            publicKey: "-_8",
+          }],
+        }],
+      }],
+    } as LicensePayloadV1;
+
+    const restored = v1PayloadFromCborWire(v1PayloadToCborWire(payload));
+    expect(restored).toMatchObject({
+      subjects: [{
+        keyBindings: [{ keys: [{ publicKey: "-_8" }] }],
+      }],
+    });
   });
 
   it("rejects non-canonical Base64url public-key values", () => {
