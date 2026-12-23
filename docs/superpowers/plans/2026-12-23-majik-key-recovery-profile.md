@@ -8,6 +8,15 @@ Implement the generated-recipient-key recovery contract without reimplementing M
 
 The public API change is limited to the dedicated sensitive provisioning path. The ordinary `MajikKeyProvider`, signing APIs, license codecs, metadata, and generic results must remain free of recovery secrets.
 
+## Status after PR #50 (2026-12-23)
+
+- Phase A items 1–3 and 5 are implemented and merged in PR #50.
+- PR #50 accepts an opaque provider-declared profile ID and validates descriptor shape, supported entropy/word-count pairs, and requested-versus-returned metadata equality. It does **not** register, resolve, or certify profile semantics.
+- The inspected public `@majikah/majik-key` main/package baseline is version 1.4.0 and does not export a recovery-profile registry/descriptor contract. The proposed `urn:majikah:majik-key:recovery:1` therefore remains a design proposal, not a registered upstream identifier.
+- **Next code PR:** implement/register the canonical profile in the Majik Key repository and add its compatibility/recovery vectors. After that upstream API is available, return here for the MajikLicense named binding, concrete provider adapter, and end-to-end recovery tests.
+- Authenticated delivery, durable secret custody, account authentication, and production telemetry/log controls remain host/application responsibilities even after the SDK provider exists.
+
+
 ## Phase A — Public profile types and validation
 
 1. [x] Add an opaque recovery-profile request type and a non-secret descriptor containing profile ID, mnemonic language, entropy bits, and word count (PR #50).
