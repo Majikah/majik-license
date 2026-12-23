@@ -80,7 +80,7 @@ npm run typecheck:test
 npm test -- test/unit/device-proof.test.ts
 npm test -- test/unit/verifier-v1.test.ts
 npm test -- test/unit/crypto-adapters.test.ts
-npm test -- test/unit/runtime.test.ts
+npm test -- test/unit/verifier-runtime.test.ts
 npm test
 npm run build
 ~~~
