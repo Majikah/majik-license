@@ -84,7 +84,7 @@ function base64UrlToBytes(value: unknown, field: string): Uint8Array {
 function bytesToBase64Url(value: Uint8Array): string {
   let binary = "";
   for (const byte of value) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).split("+").join("-").split("/").join("_").replace(/=+$/g, "");
 }
 
 function base64UrlFromBytes(value: unknown, field: string): string {
