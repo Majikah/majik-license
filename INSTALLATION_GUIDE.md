@@ -12,7 +12,7 @@ Use Node.js 22.12.0 or newer.
 npm install @majikah/majik-license
 ```
 
-The package includes the `mjklic` and `@majikah/majik-license` command-line aliases. MajikLicense uses `@majikah/majik-key` for key identity and key operations, and `@majikah/majik-signature` for digital signatures. Those packages are installed as dependencies.
+The package includes the `mjklic` and `majik-license` command-line aliases. MajikLicense uses `@majikah/majik-key` for key identity and key operations, and `@majikah/majik-signature` for digital signatures. Those packages are installed as dependencies.
 
 ## 2. Understand the parts you provide
 
