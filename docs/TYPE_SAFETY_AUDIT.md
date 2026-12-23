@@ -183,6 +183,8 @@ The CLI handler signatures and runtime lifecycle policy are intended to remain u
 The intended protocol bytes, payload schema, signature domains, signer policy, acceptance/finalization rules, and public lifecycle method signatures are unchanged. No CI or GitHub Actions workflow is added.
 
 **Validation status:** not executed in this environment. The maintainer must regenerate `docs/TYPE_SAFETY_AUDIT_AST.md` from this branch, run the manual gates listed below, and commit the generated post-remediation report before closing Issue #23. Issue #20 also remains open until the maintainer records the full test/build results.
+The latest maintainer-generated report still showed one inferred-`any` signal at `src/protocol/dispatch.ts:39`. The protocol version loop now explicitly declares its element as `number`, matching the handler contract's supported schema/container version types. This removes the inference ambiguity after the array runtime guards; the audit must be regenerated to confirm the inferred-`any` count is zero. The prior generated snapshot should not be treated as current after this patch.
+
 ### Follow-up from maintainer validation feedback
 
 The maintainer supplied an intermediate compiler-backed report from this close-out branch before the follow-up fixes below:
