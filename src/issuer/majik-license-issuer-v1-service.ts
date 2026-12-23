@@ -20,6 +20,7 @@ import type {
   SubjectEnrollmentChallengeIssueRequest,
   SubjectEnrollmentChallengeV1,
   SubjectEnrollmentStateProvider,
+  SubjectEnrollmentProofInputV1,
 } from "../core/types/subject-enrollment.js";
 import { MAX_SUBJECT_ENROLLMENT_CHALLENGE_AGE_SECONDS } from "../core/types/subject-enrollment.js";
 import type { LicensePayloadV1 } from "../core/types/payload.js";
@@ -639,11 +640,15 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         proof.challenge,
         "subjectEnrollmentProof.challenge",
       );
-      const issuedAt = assertString(
+      assertString(
         challengeRecord.issuedAt,
         "subjectEnrollmentProof.challenge.issuedAt",
         64,
       );
+      const issuedAt = challengeRecord.issuedAt;
+      if (typeof issuedAt !== "string") {
+        throw new MajikLicenseInputError("Subject enrollment challenge issuedAt is malformed");
+      }
       const request = this.#createSubjectEnrollmentChallengeRequest(
         payload,
         subjectId,
