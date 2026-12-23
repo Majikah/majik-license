@@ -22,7 +22,7 @@ export interface VerificationOptions {
   readonly region?: string;
   /** Authoritative device count from the host's device registry. */
   readonly deviceCount?: number;
-  /** Fingerprint resolved by the trusted local device-key provider, never copied from a receipt. */
+  /** Current subject-scoped device registration selector from authenticated host/device context; never proof by itself. */
   readonly deviceKeyFingerprint?: string;
   readonly requireRevocationCheck?: boolean;
   /** Maximum age of trusted revocation evidence; defaults to five minutes and is capped at 24 hours. */
