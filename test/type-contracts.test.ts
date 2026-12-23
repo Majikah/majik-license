@@ -17,9 +17,9 @@ import type { MajikLicenseRecipient } from "../src/recipient/majik-license-recip
 import type { MajikLicenseVerifier } from "../src/verifier/majik-license-verifier.js";
 import type { RecipientAcceptancePolicy, SubjectProofPolicy } from "../src/core/types/acceptance.js";
 import type { ActivationReceiptV1, ActivationStatus, LicenseActivationPolicyV1 } from "../src/core/types/activation.js";
-import type { ActivationReceiptVerificationContext, ActivationReceiptVerifier } from "../src/activation/types.js";
+import type { ActivationReceiptVerificationContext, ActivationReceiptVerifier, ActivationReceiptVerificationResult } from "../src/activation/types.js";
 import { parseActivationReceiptV1 } from "../src/activation/activation-receipt-verifier-v1.js";
-import type { GeneratedRecipientKeyIssueResult, RecipientKeyProvisioningProvider } from "../src/provisioning/types.js";
+import type { GeneratedRecipientKeyIssueResult, RecipientKeyProvisioningProvider, RecipientKeyProvisioningOutput } from "../src/provisioning/types.js";
 import type { SubjectKeyBinding } from "../src/core/types/key.js";
 import type { VerificationResult } from "../src/core/types/result.js";
 import type { ProtectedCallback } from "../src/runtime/types.js";
@@ -80,11 +80,10 @@ describe("public API type contracts", () => {
       .returns.toEqualTypeOf<Promise<GeneratedRecipientKeyIssueResult>>();
     expectTypeOf<GeneratedRecipientKeyIssueResult["publicKeyBinding"]>()
       .toEqualTypeOf<SubjectKeyBinding>();
-    expectTypeOf<RecipientKeyProvisioningProvider["generateRecipientKey"]>()
-      .returns.toEqualTypeOf<Promise<{
-        publicKeyBinding: import("../src/core/types/key.js").SubjectKeyBinding;
-        recoveryMaterial: import("../src/provisioning/types.js").OneTimeRecipientProvisioningMaterial;
-      }>>();
+    expectTypeOf<ReturnType<RecipientKeyProvisioningProvider["generateRecipientKey"]>>()
+      .toMatchTypeOf<Promise<unknown>>();
+    expectTypeOf<Awaited<ReturnType<RecipientKeyProvisioningProvider["generateRecipientKey"]>>>()
+      .toEqualTypeOf<RecipientKeyProvisioningOutput>();
   });
 
   it("includes the required activation choice in CLI draft validation summaries", () => {
@@ -97,12 +96,11 @@ describe("public API type contracts", () => {
     expectTypeOf<ActivationReceiptV1["statement"]["recipientKeyBinding"]>()
       .toEqualTypeOf<SubjectKeyBinding>();
     expectTypeOf<ActivationReceiptVerificationContext["expectedSubjectKeyBinding"]>()
-      .toEqualTypeOf<SubjectKeyBinding | undefined>();
-    expectTypeOf<ActivationReceiptVerifier["verify"]>()
-      .returns.toEqualTypeOf<Promise<{
-        valid: boolean;
-        reasonCode?: string;
-      }>>();
+      .toEqualTypeOf<SubjectKeyBinding>();
+    expectTypeOf<ReturnType<ActivationReceiptVerifier["verify"]>>()
+      .toMatchTypeOf<Promise<unknown>>();
+    expectTypeOf<Awaited<ReturnType<ActivationReceiptVerifier["verify"]>>>()
+      .toEqualTypeOf<ActivationReceiptVerificationResult>();
     expectTypeOf<VerificationResult["activationStatus"]>().toEqualTypeOf<ActivationStatus>();
     expectTypeOf<VerificationResult["usable"]>().toEqualTypeOf<boolean>();
   });

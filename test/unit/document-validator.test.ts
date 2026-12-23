@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { validateLicenseDocumentV1 } from "../../src/core/validation/document-validator.js";
 import { MajikLicenseLimitError } from "../../src/core/errors/index.js";
+import { assertDenseArray } from "../../src/core/validation/guards.js";
+import type { JsonValue } from "../../src/core/types/common.js";
 
 interface TestDocument {
   format: string;
@@ -108,7 +110,9 @@ describe("validateLicenseDocumentV1", () => {
     expect(signatures).toEqual([{ details: { role: "issuer" } }]);
     expect(Object.isFrozen(validated)).toBe(true);
     expect(Object.isFrozen(signatures)).toBe(true);
-    expect(Object.isFrozen(signatures[0])).toBe(true);
+    assertDenseArray<JsonValue>(signatures, "proofs.signatureEnvelope.signatures", 100, 1);
+    const firstSignature = signatures[0];
+    expect(Object.isFrozen(firstSignature)).toBe(true);
   });
 
 });

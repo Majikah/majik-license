@@ -5,7 +5,7 @@ export type DataRecord = Record<string, unknown>;
 
 export function isPlainRecord(value: unknown): value is DataRecord {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
+  const prototype: object | null = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) return false;
   for (const key in value) {
     if (!Object.hasOwn(value, key)) return false;

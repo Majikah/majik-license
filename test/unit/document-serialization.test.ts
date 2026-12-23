@@ -3,6 +3,7 @@ import { CborXDeterministicCodec } from "../../src/core/cbor/index.js";
 import { DEFAULT_LICENSE_LIMITS } from "../../src/core/limits.js";
 import { MajikLicenseInputError } from "../../src/core/errors/index.js";
 import { MajikLicense } from "../../src/majik-license.js";
+import { MajikLicense as MajikLicenseDocumentV1 } from "../../src/core/model/majik-license.js";
 import { MajikLicenseFactory } from "../../src/factory/majik-license-factory.js";
 import { MjklicContainerCodec } from "../../src/format/mjklic/container.js";
 import { StrictJsonCodecV1 } from "../../src/serialization/json/strict-json-codec.js";
@@ -12,6 +13,13 @@ const codecs = {
   cbor: new CborXDeterministicCodec(),
   json: new StrictJsonCodecV1(),
 };
+
+function requireV1Model(model: ReturnType<MajikLicense["fromJSON"]>): MajikLicenseDocumentV1 {
+  if (!(model instanceof MajikLicenseDocumentV1)) {
+    throw new Error("Expected the registered V1 document model");
+  }
+  return model;
+}
 
 const decodeOptions = {
   limits: DEFAULT_LICENSE_LIMITS,
@@ -30,7 +38,7 @@ describe("V1 public document serialization lifecycle", () => {
     const sdk = new MajikLicense({ codecs });
     const factory = new MajikLicenseFactory(codecs);
     const container = new MjklicContainerCodec(codecs.cbor);
-    const model = sdk.fromJSON(source);
+    const model = requireV1Model(sdk.fromJSON(source));
 
     const bytes = model.toBytes();
     expect(Array.from(model.toCBOR())).toEqual(Array.from(bytes));
@@ -73,7 +81,7 @@ describe("V1 public document serialization lifecycle", () => {
   it("keeps strict JSON interchange normalized while CBOR uses schema-defined byte strings", () => {
     const source = createPendingDocument("all");
     const sdk = new MajikLicense({ codecs });
-    const model = sdk.fromJSON(source);
+    const model = requireV1Model(sdk.fromJSON(source));
 
     const jsonText = model.stringifyJSON();
     expect(sdk.parseJSON(jsonText).toJSON()).toEqual(source);
@@ -94,7 +102,7 @@ describe("V1 public document serialization lifecycle", () => {
     const source = createPendingDocument();
     source.proofs.signatureEnvelope.alg = [];
     const sdk = new MajikLicense({ codecs });
-    const model = sdk.fromJSON(source);
+    const model = requireV1Model(sdk.fromJSON(source));
 
     expect(() => model.toCBOR()).toThrow(MajikLicenseInputError);
   });

@@ -4,6 +4,7 @@ import {
   MajikLicenseInputError,
   MajikLicenseVerificationError,
 } from "../../src/core/errors/index.js";
+import { validVerificationResult } from "../fixtures/license.js";
 
 describe("MajikLicense errors", () => {
   it("preserves stable code/category and subclass identity", () => {
@@ -23,12 +24,7 @@ describe("MajikLicense errors", () => {
   });
 
   it("verification errors retain the detailed verification result", () => {
-    const result = {
-      valid: false,
-      finalized: false,
-      checks: { structure: true, version: true, "issuer-trust": false } as never,
-      issues: [],
-    };
+    const result = validVerificationResult(false);
     const error = new MajikLicenseVerificationError(result);
     expect(error.result).toBe(result);
     expect(error.code).toBe("VERIFICATION_FAILED");

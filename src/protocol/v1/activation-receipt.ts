@@ -2,6 +2,7 @@ import { MajikLicenseInputError, MajikLicenseLimitError } from "../../core/error
 import { DEFAULT_LICENSE_LIMITS } from "../../core/limits.js";
 import { assertDenseArray, assertString } from "../../core/validation/guards.js";
 import type { CborValue, DeterministicCborCodec } from "../../core/cbor/types.js";
+import { toCborValue } from "../../core/cbor/value.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../../core/cbor/types.js";
 import type { ActivationReceiptStatementV1 } from "../../core/types/activation.js";
 
@@ -36,6 +37,25 @@ function publicKeyBase64UrlToBytes(value: string): Uint8Array {
   return bytes;
 }
 
+function freezeCborValue(value: CborValue): CborValue {
+  if (value === null || typeof value !== "object" || value instanceof Uint8Array) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const items: readonly CborValue[] = value;
+    for (const item of items) freezeCborValue(item);
+    return Object.freeze(value);
+  }
+  if (value instanceof Map) {
+    const items: readonly CborValue[] = Array.from(value.values());
+    for (const item of items) freezeCborValue(item);
+    return Object.freeze(value);
+  }
+  const entries: readonly CborValue[] = Object.values(value);
+  for (const item of entries) freezeCborValue(item);
+  return Object.freeze(value);
+}
+
 /**
  * Convert only schema-defined public-key values to CBOR byte strings. The
  * signed statement remains otherwise unchanged, including its array order.
@@ -56,16 +76,16 @@ export function activationReceiptStatementToCborWire(
   for (const [index, key] of statement.recipientKeyBinding.keys.entries()) {
     assertString(key.publicKey, "activationReceipt.recipientKeyBinding.keys[" + index + "].publicKey", 8192);
   }
-  return Object.freeze({
+  return freezeCborValue(toCborValue({
     ...statement,
-    recipientKeyBinding: Object.freeze({
+    recipientKeyBinding: {
       ...statement.recipientKeyBinding,
-      keys: Object.freeze(statement.recipientKeyBinding.keys.map((key) => Object.freeze({
+      keys: statement.recipientKeyBinding.keys.map((key) => ({
         ...key,
         publicKey: publicKeyBase64UrlToBytes(key.publicKey),
-      }))),
-    }),
-  }) as unknown as CborValue;
+      })),
+    },
+  }, "activationReceipt"));
 }
 
 /** Encode the exact detached V1 activation statement using the normative deterministic-CBOR profile. */

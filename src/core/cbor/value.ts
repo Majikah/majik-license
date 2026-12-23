@@ -91,7 +91,7 @@ export function toCborValue(input: unknown, field = "value"): CborValue {
         return result;
       }
 
-      const prototype = Object.getPrototypeOf(value);
+      const prototype: object | null = Object.getPrototypeOf(value);
       if (prototype !== Object.prototype && prototype !== null) {
         throw new MajikLicenseInputError(`${path} must be a plain object`);
       }

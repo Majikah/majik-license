@@ -139,6 +139,16 @@ if (config.error) {
       findings.filter((finding) => finding.category === category).length,
     ]));
     const diagnostics = ts.getPreEmitDiagnostics(program);
+    const checkMode = process.argv.includes("--check");
+    const blockingCategories = [
+      "explicit-any",
+      "inferred-any",
+      "double-assertion",
+      "non-null-assertion",
+    ];
+    const blockingFindings = findings.filter((finding) =>
+      blockingCategories.includes(finding.category)
+    );
     const lines = [
       "# Compiler-backed TypeScript source audit",
       "",
@@ -186,6 +196,18 @@ if (config.error) {
       process.stdout.write(`Wrote ${relative(root, outputPath)}\n`);
     } else {
       process.stdout.write(report);
+    }
+    if (checkMode) {
+      if (diagnostics.length > 0 || blockingFindings.length > 0) {
+        process.stderr.write(
+          `Type-safety audit check failed: ${diagnostics.length} compiler diagnostic(s), ${blockingFindings.length} blocking finding(s).\n`,
+        );
+        process.exitCode = 1;
+      } else {
+        process.stdout.write(
+          "Type-safety audit check passed: no explicit/inferred any, double assertions, non-null assertions, or compiler diagnostics.\n",
+        );
+      }
     }
   }
 }

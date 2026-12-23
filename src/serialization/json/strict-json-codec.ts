@@ -27,13 +27,17 @@ function effectiveLimits(configured: LicenseLimits, requested: LicenseLimits): L
   return resolveLicenseLimits(result);
 }
 
+function isJsonArrayValue(value: JsonValue): value is readonly JsonValue[] {
+  return Array.isArray(value);
+}
+
 function assertNormalizedJsonUnicode(value: JsonValue, field = "value"): void {
   if (typeof value === "string") {
     assertWellFormedUnicode(value, field);
     return;
   }
   if (value === null || typeof value !== "object") return;
-  if (Array.isArray(value)) {
+  if (isJsonArrayValue(value)) {
     value.forEach((item, index) => assertNormalizedJsonUnicode(item, `${field}[${index}]`));
     return;
   }

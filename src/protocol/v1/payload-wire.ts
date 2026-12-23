@@ -74,18 +74,18 @@ export function v1PayloadFromCborWire(input: unknown): unknown {
   if (!Array.isArray(payload.subjects)) {
     throw new MajikLicenseParseError("CBOR payload.subjects must be an array");
   }
-  const subjects = payload.subjects.map((subjectInput, subjectIndex) => {
+  const subjects = payload.subjects.map((subjectInput: unknown, subjectIndex: number) => {
     const subject = assertPlainRecord(subjectInput, `payload.subjects[${subjectIndex}]`);
     if (subject.keyBindings === undefined) return subject;
     if (!Array.isArray(subject.keyBindings)) {
       throw new MajikLicenseParseError(`payload.subjects[${subjectIndex}].keyBindings must be an array`);
     }
-    const keyBindings = subject.keyBindings.map((bindingInput, bindingIndex) => {
+    const keyBindings = subject.keyBindings.map((bindingInput: unknown, bindingIndex: number) => {
       const binding = assertPlainRecord(bindingInput, `keyBindings[${bindingIndex}]`);
       if (!Array.isArray(binding.keys)) {
         throw new MajikLicenseParseError(`keyBindings[${bindingIndex}].keys must be an array`);
       }
-      const keys = binding.keys.map((keyInput, keyIndex) => {
+      const keys = binding.keys.map((keyInput: unknown, keyIndex: number) => {
         const key = assertPlainRecord(keyInput, `keyBindings[${bindingIndex}].keys[${keyIndex}]`);
         return {
           ...key,

@@ -3,9 +3,12 @@ import type { DeterministicCborCodec } from "../../src/core/cbor/types.js";
 import type { LicenseDocumentCodecs } from "../../src/factory/types.js";
 import type { VerificationResult } from "../../src/core/types/result.js";
 import type { ActivationStatus } from "../../src/core/types/activation.js";
+import type { JsonObject } from "../../src/core/types/common.js";
+import type { LicenseSubject } from "../../src/core/types/subject.js";
 import { MajikSignatureRecordV2 } from "@majikah/majik-signature";
 import { MajikLicenseV1WireMapper } from "../../src/protocol/v1/wire.js";
 import { MajikSignatureV2CborWireCodec } from "../../src/adapters/majik-signature/v2-cbor-wire-codec.js";
+import { toMajikSignatureRecordJsonObject } from "../../src/adapters/majik-signature/sdk-data.js";
 
 export function createLicenseCodecs(): LicenseDocumentCodecs {
   const cbor: DeterministicCborCodec = {
@@ -29,6 +32,21 @@ export function createPendingDocument(
   acceptanceMode: "none" | "all" = "none",
   activationMode: "none" | "required" = "none",
 ) {
+  const subjects: LicenseSubject[] = acceptanceMode === "none"
+    ? [{ subjectId: "subject-001" }]
+    : [{
+        subjectId: "subject-001",
+        acceptanceKeyBindingFingerprint: "subject-key-fingerprint",
+        keyBindings: [{
+          fingerprint: "subject-key-fingerprint",
+          keys: [{
+            keyId: "ed25519",
+            algorithmId: "classic:ed25519",
+            encoding: "base64url",
+            publicKey: "YWJj",
+          }],
+        }],
+      }];
   return {
     format: "MJKLIC" as const,
     protocolVersion: 1 as const,
@@ -39,21 +57,7 @@ export function createPendingDocument(
       licenseId: "license-001",
       issuer: { issuerId: "publisher.example", keyId: "issuer-key", signerId: "issuer-fingerprint" },
       audience: ["com.publisher.desktop"],
-      subjects: acceptanceMode === "none"
-        ? [{ subjectId: "subject-001" }]
-        : [{
-            subjectId: "subject-001",
-            acceptanceKeyBindingFingerprint: "subject-key-fingerprint",
-            keyBindings: [{
-              fingerprint: "subject-key-fingerprint",
-              keys: [{
-                keyId: "ed25519",
-                algorithmId: "classic:ed25519",
-                encoding: "base64url" as const,
-                publicKey: "YWJj",
-              }],
-            }],
-          }],
+      subjects,
       entitlements: [{
         name: "feature.premium",
         scope: { kind: "license" as const },
@@ -90,8 +94,8 @@ function repeatedHex(byte: number, length: number): string {
   return byte.toString(16).padStart(2, "0").repeat(length);
 }
 
-function createFinalizationSignatureRecord() {
-  return MajikSignatureRecordV2.fromJSON({
+function createFinalizationSignatureRecord(): JsonObject {
+  return toMajikSignatureRecordJsonObject(MajikSignatureRecordV2.fromJSON({
     version: 2,
     payloadVersion: 2,
     signerId: bytesToBase64(new Uint8Array(32).fill(9)),
@@ -108,7 +112,7 @@ function createFinalizationSignatureRecord() {
       alg: "classic:ed25519",
       signature: bytesToBase64(new Uint8Array(64).fill(5)),
     }],
-  }).toJSON();
+  }).toJSON());
 }
 
 export function createFinalizedDocument(activationMode: "none" | "required" = "none") {

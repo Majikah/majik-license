@@ -1,6 +1,14 @@
 import { MajikLicenseInputError, MajikLicenseLimitError, MajikLicenseParseError } from "../errors/index.js";
 import { DEFAULT_LICENSE_LIMITS, type LicenseLimits } from "../limits.js";
 
+function byteAt(bytes: Uint8Array, index: number, field: string): number {
+  const value = bytes[index];
+  if (value === undefined) {
+    throw new MajikLicenseParseError(`Truncated CBOR data while reading ${field}`);
+  }
+  return value;
+}
+
 interface CborArgument {
   readonly value: bigint;
   readonly start: number;
@@ -61,7 +69,7 @@ export function assertDeterministicCbor(
     requireBytes(width, field);
     let value = 0n;
     for (let index = 0; index < width; index += 1) {
-      value = (value << 8n) | BigInt(bytes[offset++]!);
+      value = (value << 8n) | BigInt(byteAt(bytes, offset++, field));
     }
 
     const minimum = width === 1 ? 24n
@@ -86,7 +94,8 @@ export function assertDeterministicCbor(
     const rightLength = rightEnd - rightStart;
     const commonLength = Math.min(leftLength, rightLength);
     for (let index = 0; index < commonLength; index += 1) {
-      const difference = bytes[leftStart + index]! - bytes[rightStart + index]!;
+      const difference = byteAt(bytes, leftStart + index, "left encoded map key") -
+        byteAt(bytes, rightStart + index, "right encoded map key");
       if (difference !== 0) return difference;
     }
     return leftLength - rightLength;
@@ -106,7 +115,7 @@ export function assertDeterministicCbor(
     }
 
     requireBytes(1, "item header");
-    const initial = bytes[offset++]!;
+    const initial = byteAt(bytes, offset++, "item header");
     const major = initial >>> 5;
     const additional = initial & 0x1f;
 
@@ -245,7 +254,8 @@ export function compareDeterministicTextKeys(left: string, right: string): numbe
   const b = encodeDeterministicTextKey(right);
   const commonLength = Math.min(a.byteLength, b.byteLength);
   for (let index = 0; index < commonLength; index += 1) {
-    const difference = a[index]! - b[index]!;
+    const difference = byteAt(a, index, "left deterministic text key") -
+      byteAt(b, index, "right deterministic text key");
     if (difference !== 0) return difference;
   }
   return a.byteLength - b.byteLength;

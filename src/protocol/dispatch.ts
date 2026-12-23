@@ -9,8 +9,12 @@ export class MajikLicenseProtocolDispatcher {
     if (!Array.isArray(handlers)) {
       throw new MajikLicenseInputError("Protocol handlers must be provided as an array");
     }
+    // Array.isArray narrows readonly arrays to any[] in TypeScript's standard
+    // library declaration. Restore the constructor's declared contract after
+    // the runtime array check before inspecting individual handler entries.
+    const registeredHandlers: readonly ProtocolHandler[] = handlers;
     const registry = new Map<number, ProtocolHandler>();
-    for (const handler of handlers) {
+    for (const handler of registeredHandlers) {
       if (!Number.isSafeInteger(handler.protocolVersion) || handler.protocolVersion < 1) {
         throw new MajikLicenseInputError("Protocol handler version must be a positive safe integer");
       }
@@ -30,9 +34,10 @@ export class MajikLicenseProtocolDispatcher {
           (handler.decodeWireDocument !== undefined && typeof handler.decodeWireDocument !== "function")) {
         throw new MajikLicenseInputError("Protocol handlers must declare supported versions and all required operations");
       }
-      const schemaVersions = [...handler.supportedPayloadSchemaVersions];
-      const containerVersions = [...handler.supportedContainerVersions];
-      for (const version of [...schemaVersions, ...containerVersions]) {
+      const schemaVersions: number[] = [...handler.supportedPayloadSchemaVersions];
+      const containerVersions: number[] = [...handler.supportedContainerVersions];
+      const supportedVersions: number[] = [...schemaVersions, ...containerVersions];
+      for (const version of supportedVersions) {
         if (!Number.isSafeInteger(version) || version < 1) {
           throw new MajikLicenseInputError("Supported schema and container versions must be positive safe integers");
         }
