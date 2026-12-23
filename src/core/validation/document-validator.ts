@@ -13,14 +13,16 @@ import type {
   MajikSignatureEnvelopeV2Data,
 } from "../types/proofs.js";
 import {
-  assertCanonicalTimestamp,
   assertDenseArray,
   assertExactKeys,
+  assertNoUndefinedFields,
   assertPlainRecord,
-  assertString,
+  requireCanonicalTimestamp,
+  requireString,
   cloneAndFreezeJsonObject,
 } from "./guards.js";
 import { validateLicensePayloadV1 } from "./payload-validator.js";
+import { hasUniqueStrings } from "../utils/collections.js";
 
 const SECRET_FIELD_PATTERNS = [
   /private.*key/,
@@ -36,26 +38,6 @@ const SECRET_FIELD_PATTERNS = [
 interface ScanBudget {
   nodesRemaining: number;
   bytesRemaining: number;
-}
-
-function stringValue(value: unknown, field: string, maximumLength: number): string {
-  assertString(value, field, maximumLength);
-  return value;
-}
-
-function timestampValue(value: unknown, field: string): string {
-  assertCanonicalTimestamp(value, field);
-  return value;
-}
-
-function assertNoUndefinedFields(record: Record<string, unknown>, field: string): void {
-  for (const key of Object.keys(record)) {
-    if (record[key] === undefined) {
-      throw new MajikLicenseInputError(`${field}.${key} must not be undefined`, {
-        context: { field: `${field}.${key}` },
-      });
-    }
-  }
 }
 
 function consumeBytes(value: string, path: string, budget: ScanBudget): void {
@@ -137,8 +119,8 @@ function validateDigest(value: unknown, field: string): LicenseDigest {
   assertExactKeys(digest, ["algorithm", "value"], field);
   assertNoUndefinedFields(digest, field);
   return Object.freeze({
-    algorithm: stringValue(digest.algorithm, `${field}.algorithm`, 128),
-    value: stringValue(digest.value, `${field}.value`, 512),
+    algorithm: requireString(digest.algorithm, `${field}.algorithm`, 128),
+    value: requireString(digest.value, `${field}.value`, 512),
   });
 }
 
@@ -176,9 +158,9 @@ function validateFinalizationAttestation(
 
   assertDenseArray<unknown>(statementRecord.requiredAlgorithms, "finalization.statement.requiredAlgorithms", 64, 1);
   const requiredAlgorithms = statementRecord.requiredAlgorithms.map((algorithm, index) =>
-    stringValue(algorithm, `finalization.statement.requiredAlgorithms[${index}]`, 128),
+    requireString(algorithm, `finalization.statement.requiredAlgorithms[${index}]`, 128),
   );
-  if (new Set(requiredAlgorithms).size !== requiredAlgorithms.length) {
+  if (!hasUniqueStrings(requiredAlgorithms)) {
     throw new MajikLicenseInputError("Finalization requiredAlgorithms must be unique");
   }
 
@@ -186,15 +168,15 @@ function validateFinalizationAttestation(
     protocolVersion: 1,
     payloadSchemaVersion: 1,
     containerVersion: 1,
-    licenseId: stringValue(statementRecord.licenseId, "finalization.statement.licenseId", 256),
-    issuerId: stringValue(statementRecord.issuerId, "finalization.statement.issuerId", 256),
+    licenseId: requireString(statementRecord.licenseId, "finalization.statement.licenseId", 256),
+    issuerId: requireString(statementRecord.issuerId, "finalization.statement.issuerId", 256),
     payloadDigest: validateDigest(statementRecord.payloadDigest, "finalization.statement.payloadDigest"),
     sealedEnvelopeDigest: validateDigest(statementRecord.sealedEnvelopeDigest, "finalization.statement.sealedEnvelopeDigest"),
     sealHash: validateDigest(statementRecord.sealHash, "finalization.statement.sealHash"),
-    sealTimestamp: timestampValue(statementRecord.sealTimestamp, "finalization.statement.sealTimestamp"),
-    sealedBy: stringValue(statementRecord.sealedBy, "finalization.statement.sealedBy", 256),
+    sealTimestamp: requireCanonicalTimestamp(statementRecord.sealTimestamp, "finalization.statement.sealTimestamp"),
+    sealedBy: requireString(statementRecord.sealedBy, "finalization.statement.sealedBy", 256),
     requiredAlgorithms: Object.freeze(requiredAlgorithms),
-    finalizedAt: timestampValue(statementRecord.finalizedAt, "finalization.statement.finalizedAt"),
+    finalizedAt: requireCanonicalTimestamp(statementRecord.finalizedAt, "finalization.statement.finalizedAt"),
   });
 
   const issuerSignature = cloneAndFreezeJsonObject(

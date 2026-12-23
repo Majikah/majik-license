@@ -8,7 +8,21 @@ import type { LicenseDigest } from "../core/types/proofs.js";
 import type { SignerDescriptor, SubjectKeyBinding } from "../core/types/key.js";
 import type { DeterministicCborCodec } from "../core/cbor/types.js";
 import { DEFAULT_LICENSE_LIMITS } from "../core/limits.js";
-import { assertCanonicalTimestamp, assertDenseArray, assertExactKeys, assertPlainRecord, assertString, cloneAndFreezeJsonObject } from "../core/validation/guards.js";
+import {
+  assertCanonicalTimestamp as assertCanonicalTimestampGuard,
+  assertDenseArray,
+  assertExactKeys,
+  assertNoUndefinedFields as assertNoUndefinedFieldsGuard,
+  assertPlainRecord,
+  assertString,
+  cloneAndFreezeJsonObject,
+  requireCanonicalTimestamp,
+  requireString,
+} from "../core/validation/guards.js";
+import { equalLicenseDigests } from "../core/utils/digests.js";
+import { equalStringSets, hasUniqueStrings } from "../core/utils/collections.js";
+import { stableStringify } from "../core/utils/serialization.js";
+import { buildSignerDescriptorFromTrustedKey } from "../core/utils/signers.js";
 import type { MajikSignatureAdapter, ResolvedSignatureAlgorithms } from "../adapters/majik-signature/types.js";
 import {
   encodeActivationReceiptStatementV1,
@@ -51,16 +65,11 @@ const DIGEST_KEYS = Object.freeze(["algorithm", "value"]);
 const BINDING_KEYS = Object.freeze(["fingerprint", "keys", "enrolledAt", "enrollmentProofId"]);
 const PUBLIC_KEY_KEYS = Object.freeze(["keyId", "algorithmId", "encoding", "publicKey"]);
 
-function sameDigest(left: LicenseDigest, right: LicenseDigest): boolean {
-  return left.algorithm === right.algorithm && left.value === right.value;
-}
-
-function sameStrings(left: readonly string[], right: readonly string[]): boolean {
-  if (new Set(left).size !== left.length || new Set(right).size !== right.length) return false;
-  const a = [...left].sort();
-  const b = [...right].sort();
-  return a.length === b.length && a.every((value, index) => value === b[index]);
-}
+const sameDigest = equalLicenseDigests;
+const sameStrings = (
+  left: readonly string[],
+  right: readonly string[],
+): boolean => equalStringSets(left, right, { rejectDuplicates: true });
 
 function stableBinding(binding: SubjectKeyBinding): string {
   const keys = [...binding.keys]
@@ -74,7 +83,7 @@ function stableBinding(binding: SubjectKeyBinding): string {
       left.algorithmId < right.algorithmId ? -1 :
         left.algorithmId > right.algorithmId ? 1 : 0,
     );
-  return JSON.stringify({
+  return stableStringify({
     fingerprint: binding.fingerprint,
     keys,
     ...(binding.enrolledAt !== undefined ? { enrolledAt: binding.enrolledAt } : {}),
@@ -82,60 +91,27 @@ function stableBinding(binding: SubjectKeyBinding): string {
   });
 }
 
-function base64UrlToBase64(value: string): string {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") +
-    "=".repeat((4 - (value.length % 4)) % 4);
-  const binary = atob(padded);
-  return btoa(binary);
-}
-
 function trustedSignerDescriptor(
   trusted: TrustedActivationAuthority,
   algorithms: readonly string[],
 ): SignerDescriptor {
-  const selected = algorithms.map((algorithmId) => {
-    const matches = trusted.keys.filter((key) => key.algorithmId === algorithmId);
-    if (matches.length !== 1) throw new Error("Activation authority key set is incomplete or ambiguous");
-    const key = matches[0];
-    if (!key) throw new Error("Activation authority key set is incomplete or ambiguous");
-    if (key.keyId !== key.algorithmId || key.encoding !== "base64url") {
-      throw new Error("Activation authority public-key descriptor is not canonical");
-    }
-    assertString(key.publicKey, "activationAuthority.publicKey", 8192);
-    if (!/^[A-Za-z0-9_-]+$/.test(key.publicKey) || key.publicKey.length % 4 === 1) {
-      throw new Error("Activation authority public key is not canonical Base64url");
-    }
-    const base64 = base64UrlToBase64(key.publicKey);
-    const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
-    const canonical = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""))
-      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-    if (canonical !== key.publicKey) throw new Error("Activation authority public key is not canonical Base64url");
-    return Object.freeze({
-      keyId: key.keyId,
-      algorithmId: key.algorithmId,
-      encoding: "base64url" as const,
-      publicKey: key.publicKey,
-    });
+  const result = buildSignerDescriptorFromTrustedKey(trusted, algorithms, {
+    maximumPublicKeyLength: 8192,
+    publicKeyField: "activationAuthority.publicKey",
   });
-  return Object.freeze({
-    signerId: trusted.signerId,
-    keys: Object.freeze(selected),
-  });
-}
-
-function validatedString(value: unknown, field: string, maximumLength: number): string {
-  assertString(value, field, maximumLength);
-  return value;
-}
-
-function validatedTimestamp(value: unknown, field: string): string {
-  assertCanonicalTimestamp(value, field);
-  return value;
+  if (result.success) return result.descriptor;
+  if (result.reason === "invalid-public-key") throw result.cause;
+  if (result.reason === "algorithm-key-not-unique" || result.reason === "missing-key-list") {
+    throw new Error("Activation authority key set is incomplete or ambiguous");
+  }
+  throw new Error("Activation authority public-key descriptor is not canonical");
 }
 
 function assertNoUndefinedFields(record: Record<string, unknown>, field: string): void {
-  for (const key of Object.keys(record)) {
-    if (record[key] === undefined) throw new Error(`${field}.${key} must not be undefined`);
+  try {
+    assertNoUndefinedFieldsGuard(record, field);
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : `${field} contains undefined fields`);
   }
 }
 
@@ -143,16 +119,16 @@ function validateBinding(value: unknown): SubjectKeyBinding {
   const binding = assertPlainRecord(value, "activationReceipt.statement.recipientKeyBinding");
   assertExactKeys(binding, BINDING_KEYS, "activationReceipt.statement.recipientKeyBinding");
   assertNoUndefinedFields(binding, "activationReceipt.statement.recipientKeyBinding");
-  const fingerprint = validatedString(binding.fingerprint, "recipientKeyBinding.fingerprint", 256);
+  const fingerprint = requireString(binding.fingerprint, "recipientKeyBinding.fingerprint", 256);
   assertDenseArray<unknown>(binding.keys, "recipientKeyBinding.keys", 32, 1);
   const keys = binding.keys.map((value, index) => {
     const field = `recipientKeyBinding.keys[${index}]`;
     const key = assertPlainRecord(value, field);
     assertExactKeys(key, PUBLIC_KEY_KEYS, field);
     assertNoUndefinedFields(key, field);
-    const keyId = validatedString(key.keyId, `${field}.keyId`, 256);
-    const algorithmId = validatedString(key.algorithmId, `${field}.algorithmId`, 128);
-    const publicKey = validatedString(key.publicKey, `${field}.publicKey`, 8192);
+    const keyId = requireString(key.keyId, `${field}.keyId`, 256);
+    const algorithmId = requireString(key.algorithmId, `${field}.algorithmId`, 128);
+    const publicKey = requireString(key.publicKey, `${field}.publicKey`, 8192);
     if (
       key.keyId !== algorithmId ||
       key.encoding !== "base64url" ||
@@ -171,18 +147,18 @@ function validateBinding(value: unknown): SubjectKeyBinding {
   const bindingAlgorithms = keys.map((key) => key.algorithmId);
   const bindingKeyIds = keys.map((key) => key.keyId);
   if (
-    new Set(bindingAlgorithms).size !== bindingAlgorithms.length ||
-    new Set(bindingKeyIds).size !== bindingKeyIds.length
+    !hasUniqueStrings(bindingAlgorithms) ||
+    !hasUniqueStrings(bindingKeyIds)
   ) {
     throw new Error("Activation recipient binding contains duplicate public-key algorithms or IDs");
   }
 
   const enrolledAt = binding.enrolledAt === undefined
     ? undefined
-    : validatedTimestamp(binding.enrolledAt, "recipientKeyBinding.enrolledAt");
+    : requireCanonicalTimestamp(binding.enrolledAt, "recipientKeyBinding.enrolledAt");
   const enrollmentProofId = binding.enrollmentProofId === undefined
     ? undefined
-    : validatedString(binding.enrollmentProofId, "recipientKeyBinding.enrollmentProofId", 256);
+    : requireString(binding.enrollmentProofId, "recipientKeyBinding.enrollmentProofId", 256);
 
   return Object.freeze({
     fingerprint,
@@ -205,41 +181,41 @@ function validateStatementShape(value: unknown): ActivationReceiptStatementV1 {
     throw new Error("Activation receipt protocol version or purpose is unsupported");
   }
 
-  const licenseId = validatedString(statement.licenseId, "activationReceipt.statement.licenseId", 256);
-  const issuerId = validatedString(statement.issuerId, "activationReceipt.statement.issuerId", 256);
-  const subjectId = validatedString(statement.subjectId, "activationReceipt.statement.subjectId", 256);
-  const recipientKeyFingerprint = validatedString(
+  const licenseId = requireString(statement.licenseId, "activationReceipt.statement.licenseId", 256);
+  const issuerId = requireString(statement.issuerId, "activationReceipt.statement.issuerId", 256);
+  const subjectId = requireString(statement.subjectId, "activationReceipt.statement.subjectId", 256);
+  const recipientKeyFingerprint = requireString(
     statement.recipientKeyFingerprint,
     "activationReceipt.statement.recipientKeyFingerprint",
     256,
   );
-  const activationId = validatedString(statement.activationId, "activationReceipt.statement.activationId", 256);
-  const challengeId = validatedString(statement.challengeId, "activationReceipt.statement.challengeId", 256);
-  const activatedAt = validatedTimestamp(statement.activatedAt, "activationReceipt.statement.activatedAt");
+  const activationId = requireString(statement.activationId, "activationReceipt.statement.activationId", 256);
+  const challengeId = requireString(statement.challengeId, "activationReceipt.statement.challengeId", 256);
+  const activatedAt = requireCanonicalTimestamp(statement.activatedAt, "activationReceipt.statement.activatedAt");
   const expiresAt = statement.expiresAt === undefined
     ? undefined
-    : validatedTimestamp(statement.expiresAt, "activationReceipt.statement.expiresAt");
+    : requireCanonicalTimestamp(statement.expiresAt, "activationReceipt.statement.expiresAt");
   const deviceKeyFingerprint = statement.deviceKeyFingerprint === undefined
     ? undefined
-    : validatedString(statement.deviceKeyFingerprint, "activationReceipt.statement.deviceKeyFingerprint", 256);
+    : requireString(statement.deviceKeyFingerprint, "activationReceipt.statement.deviceKeyFingerprint", 256);
   const seatReference = statement.seatReference === undefined
     ? undefined
-    : validatedString(statement.seatReference, "activationReceipt.statement.seatReference", 256);
+    : requireString(statement.seatReference, "activationReceipt.statement.seatReference", 256);
   const activationScope = statement.activationScope === undefined
     ? undefined
-    : validatedString(statement.activationScope, "activationReceipt.statement.activationScope", 256);
+    : requireString(statement.activationScope, "activationReceipt.statement.activationScope", 256);
 
   const authority = assertPlainRecord(statement.activationAuthority, "activationReceipt.statement.activationAuthority");
   assertExactKeys(authority, AUTHORITY_KEYS, "activationReceipt.statement.activationAuthority");
   assertNoUndefinedFields(authority, "activationReceipt.statement.activationAuthority");
-  const authorityId = validatedString(authority.authorityId, "activationAuthority.authorityId", 256);
-  const authorityKeyId = validatedString(authority.keyId, "activationAuthority.keyId", 256);
+  const authorityId = requireString(authority.authorityId, "activationAuthority.authorityId", 256);
+  const authorityKeyId = requireString(authority.keyId, "activationAuthority.keyId", 256);
 
   const digest = assertPlainRecord(statement.finalizedLicenseDigest, "activationReceipt.statement.finalizedLicenseDigest");
   assertExactKeys(digest, DIGEST_KEYS, "activationReceipt.statement.finalizedLicenseDigest");
   assertNoUndefinedFields(digest, "activationReceipt.statement.finalizedLicenseDigest");
-  const digestAlgorithm = validatedString(digest.algorithm, "finalizedLicenseDigest.algorithm", 64);
-  const digestValue = validatedString(digest.value, "finalizedLicenseDigest.value", 256);
+  const digestAlgorithm = requireString(digest.algorithm, "finalizedLicenseDigest.algorithm", 64);
+  const digestValue = requireString(digest.value, "finalizedLicenseDigest.value", 256);
 
   assertDenseArray<unknown>(
     statement.requiredAlgorithms,
@@ -248,9 +224,9 @@ function validateStatementShape(value: unknown): ActivationReceiptStatementV1 {
     1,
   );
   const algorithms = statement.requiredAlgorithms.map((algorithm, index) =>
-    validatedString(algorithm, `activationReceipt.statement.requiredAlgorithms[${index}]`, 128),
+    requireString(algorithm, `activationReceipt.statement.requiredAlgorithms[${index}]`, 128),
   );
-  if (new Set(algorithms).size !== algorithms.length) {
+  if (!hasUniqueStrings(algorithms)) {
     throw new Error("Activation algorithm set contains duplicates");
   }
 
@@ -384,10 +360,10 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
       const receipt = parseActivationReceiptV1(receiptRecord);
       const { statement, authoritySignature } = receipt;
       if (!context || typeof context !== "object") return invalid("ACTIVATION_CONTEXT_INVALID");
-      assertCanonicalTimestamp(context.now, "activationContext.now");
-      assertCanonicalTimestamp(context.licenseIssuedAt, "activationContext.licenseIssuedAt");
-      if (context.licenseNotBefore !== undefined) assertCanonicalTimestamp(context.licenseNotBefore, "activationContext.licenseNotBefore");
-      if (context.licenseExpiresAt !== undefined) assertCanonicalTimestamp(context.licenseExpiresAt, "activationContext.licenseExpiresAt");
+      assertCanonicalTimestampGuard(context.now, "activationContext.now");
+      assertCanonicalTimestampGuard(context.licenseIssuedAt, "activationContext.licenseIssuedAt");
+      if (context.licenseNotBefore !== undefined) assertCanonicalTimestampGuard(context.licenseNotBefore, "activationContext.licenseNotBefore");
+      if (context.licenseExpiresAt !== undefined) assertCanonicalTimestampGuard(context.licenseExpiresAt, "activationContext.licenseExpiresAt");
       if (
         statement.licenseId !== context.licenseId ||
         !sameDigest(statement.finalizedLicenseDigest, context.finalizedLicenseDigest) ||
@@ -481,15 +457,15 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
         }
       }
       if (trusted.notBefore !== undefined) {
-        assertCanonicalTimestamp(trusted.notBefore, "trustedActivationAuthority.notBefore");
+        assertCanonicalTimestampGuard(trusted.notBefore, "trustedActivationAuthority.notBefore");
         if (activatedAtMs < Date.parse(trusted.notBefore)) return invalid("ACTIVATION_AUTHORITY_NOT_YET_VALID");
       }
       if (trusted.expiresAt !== undefined) {
-        assertCanonicalTimestamp(trusted.expiresAt, "trustedActivationAuthority.expiresAt");
+        assertCanonicalTimestampGuard(trusted.expiresAt, "trustedActivationAuthority.expiresAt");
         if (activatedAtMs >= Date.parse(trusted.expiresAt)) return invalid("ACTIVATION_AUTHORITY_KEY_EXPIRED");
       }
       if (trusted.retiredAt !== undefined) {
-        assertCanonicalTimestamp(trusted.retiredAt, "trustedActivationAuthority.retiredAt");
+        assertCanonicalTimestampGuard(trusted.retiredAt, "trustedActivationAuthority.retiredAt");
         if (activatedAtMs >= Date.parse(trusted.retiredAt)) return invalid("ACTIVATION_AUTHORITY_RETIRED");
       } else if (trusted.status === "retired") {
         return invalid("ACTIVATION_AUTHORITY_RETIRED");

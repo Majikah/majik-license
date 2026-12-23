@@ -1,7 +1,7 @@
 import { MajikLicenseConfigurationError, MajikLicenseLimitError } from "../errors/index.js";
 import type { LicenseLimits } from "../limits.js";
 import { resolveLicenseLimits } from "../limits.js";
-import type { LicenseDocumentCodecs } from "../../factory/types.js";
+import type { LicenseDocumentCodecs } from "../types/codecs.js";
 import { MajikLicenseV1CborWireCodec } from "../../protocol/v1/cbor-wire-codec.js";
 import type { MjklicDocumentV1, LicenseLifecycleState } from "../types/document.js";
 import type { EntitlementGrant } from "../types/entitlement.js";

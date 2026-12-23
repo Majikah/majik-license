@@ -6,12 +6,14 @@ import {
   MajikLicenseValidityError,
 } from "../errors/index.js";
 import { resolveLicenseLimits, type LicenseLimits } from "../limits.js";
+import { hasUniqueStrings } from "../utils/collections.js";
 import {
-  assertCanonicalTimestamp,
   assertDenseArray,
   assertExactKeys,
+  assertNoUndefinedFields,
   assertPlainRecord,
-  assertString,
+  requireCanonicalTimestamp,
+  requireString,
   cloneAndFreezeJson,
   isJsonObjectValue,
 } from "./guards.js";
@@ -28,26 +30,6 @@ import type { DeviceBindingPolicy } from "../types/device.js";
 import type { LicenseRelationship, RevocationReference } from "../types/revocation.js";
 import type { LicenseExtension } from "../types/extensions.js";
 import type { JsonObject } from "../types/common.js";
-
-function stringValue(value: unknown, field: string, maximumLength: number): string {
-  assertString(value, field, maximumLength);
-  return value;
-}
-
-function timestampValue(value: unknown, field: string): string {
-  assertCanonicalTimestamp(value, field);
-  return value;
-}
-
-function assertNoUndefinedFields(record: Record<string, unknown>, field: string): void {
-  for (const key of Object.keys(record)) {
-    if (record[key] === undefined) {
-      throw new MajikLicenseInputError(`${field}.${key} must not be undefined`, {
-        context: { field: `${field}.${key}` },
-      });
-    }
-  }
-}
 
 function jsonObjectValue(
   value: unknown,
@@ -72,12 +54,12 @@ function jsonObjectValue(
 
 function stringArray(value: unknown, field: string, maximumLength: number, maximumItems: number, minimumItems = 0): readonly string[] {
   assertDenseArray<unknown>(value, field, maximumItems, minimumItems);
-  const result = value.map((item, index) => stringValue(item, `${field}[${index}]`, maximumLength));
+  const result = value.map((item, index) => requireString(item, `${field}[${index}]`, maximumLength));
   return Object.freeze(result);
 }
 
 function uniqueStrings(values: readonly string[], field: string): void {
-  if (new Set(values).size !== values.length) {
+  if (!hasUniqueStrings(values)) {
     throw new MajikLicenseInputError(`${field} values must be unique`, { context: { field } });
   }
 }
@@ -94,7 +76,7 @@ function validateEntitlement(
   const item = assertPlainRecord(value, field);
   assertExactKeys(item, ["name", "scope", "value", "quantity", "unit"], field);
   assertNoUndefinedFields(item, field);
-  const name = stringValue(item.name, `${field}.name`, 256);
+  const name = requireString(item.name, `${field}.name`, 256);
 
   const scopeRecord = assertPlainRecord(item.scope, `${field}.scope`);
   if (expectedScope.kind === "license") {
@@ -121,7 +103,7 @@ function validateEntitlement(
   ) {
     throw new MajikLicenseInputError(`${field}.quantity must be a non-negative safe integer`);
   }
-  const unit = item.unit === undefined ? undefined : stringValue(item.unit, `${field}.unit`, 64);
+  const unit = item.unit === undefined ? undefined : requireString(item.unit, `${field}.unit`, 64);
   const grantValue = item.value === undefined
     ? undefined
     : cloneAndFreezeJson(item.value, 8, `${field}.value`);
@@ -139,12 +121,12 @@ function validatePublicKeyDescriptor(value: unknown, field: string): PublicKeyDe
   const descriptor = assertPlainRecord(value, field);
   assertExactKeys(descriptor, ["keyId", "algorithmId", "encoding", "publicKey"], field);
   assertNoUndefinedFields(descriptor, field);
-  const keyId = stringValue(descriptor.keyId, `${field}.keyId`, 128);
-  const algorithmId = stringValue(descriptor.algorithmId, `${field}.algorithmId`, 128);
+  const keyId = requireString(descriptor.keyId, `${field}.keyId`, 128);
+  const algorithmId = requireString(descriptor.algorithmId, `${field}.algorithmId`, 128);
   if (descriptor.encoding !== "base64url") {
     throw new MajikLicenseInputError("Public key encoding must be base64url");
   }
-  const publicKey = stringValue(descriptor.publicKey, `${field}.publicKey`, 16_384);
+  const publicKey = requireString(descriptor.publicKey, `${field}.publicKey`, 16_384);
   if (!/^[A-Za-z0-9_-]+$/.test(publicKey) || publicKey.length % 4 === 1) {
     throw new MajikLicenseInputError("Public key value must use canonical unpadded base64url encoding");
   }
@@ -155,7 +137,7 @@ function validateKeyBinding(value: unknown, field: string): SubjectKeyBinding {
   const item = assertPlainRecord(value, field);
   assertExactKeys(item, ["fingerprint", "keys", "enrolledAt", "enrollmentProofId"], field);
   assertNoUndefinedFields(item, field);
-  const fingerprint = stringValue(item.fingerprint, `${field}.fingerprint`, 256);
+  const fingerprint = requireString(item.fingerprint, `${field}.fingerprint`, 256);
   assertDenseArray<unknown>(item.keys, `${field}.keys`, 16, 1);
   const keys = item.keys.map((key, index) =>
     validatePublicKeyDescriptor(key, `${field}.keys[${index}]`),
@@ -165,10 +147,10 @@ function validateKeyBinding(value: unknown, field: string): SubjectKeyBinding {
 
   const enrolledAt = item.enrolledAt === undefined
     ? undefined
-    : timestampValue(item.enrolledAt, `${field}.enrolledAt`);
+    : requireCanonicalTimestamp(item.enrolledAt, `${field}.enrolledAt`);
   const enrollmentProofId = item.enrollmentProofId === undefined
     ? undefined
-    : stringValue(item.enrollmentProofId, `${field}.enrollmentProofId`, 256);
+    : requireString(item.enrollmentProofId, `${field}.enrollmentProofId`, 256);
 
   return Object.freeze({
     fingerprint,
@@ -190,7 +172,7 @@ function validateSubject(value: unknown, index: number, limits: LicenseLimits): 
     "metadata",
   ], field);
   assertNoUndefinedFields(subject, field);
-  const subjectId = stringValue(subject.subjectId, `${field}.subjectId`, 256);
+  const subjectId = requireString(subject.subjectId, `${field}.subjectId`, 256);
 
   let identity: SubjectIdentityDescriptor | undefined;
   if (subject.identity !== undefined) {
@@ -198,8 +180,8 @@ function validateSubject(value: unknown, index: number, limits: LicenseLimits): 
     assertExactKeys(identityRecord, ["type", "value"], `${field}.identity`);
     assertNoUndefinedFields(identityRecord, `${field}.identity`);
     identity = Object.freeze({
-      type: stringValue(identityRecord.type, `${field}.identity.type`, 128),
-      value: stringValue(identityRecord.value, `${field}.identity.value`, 512),
+      type: requireString(identityRecord.type, `${field}.identity.type`, 128),
+      value: requireString(identityRecord.value, `${field}.identity.value`, 512),
     });
   }
 
@@ -214,7 +196,7 @@ function validateSubject(value: unknown, index: number, limits: LicenseLimits): 
 
   const acceptanceKeyBindingFingerprint = subject.acceptanceKeyBindingFingerprint === undefined
     ? undefined
-    : stringValue(subject.acceptanceKeyBindingFingerprint, `${field}.acceptanceKeyBindingFingerprint`, 256);
+    : requireString(subject.acceptanceKeyBindingFingerprint, `${field}.acceptanceKeyBindingFingerprint`, 256);
 
   let entitlements: readonly EntitlementGrant[] | undefined;
   if (subject.entitlements !== undefined) {
@@ -258,11 +240,11 @@ function validateIssuer(value: unknown): IssuerDescriptor {
   assertExactKeys(issuer, ["issuerId", "keyId", "signerId", "displayName"], "issuer");
   assertNoUndefinedFields(issuer, "issuer");
   return Object.freeze({
-    issuerId: stringValue(issuer.issuerId, "issuer.issuerId", 256),
-    keyId: stringValue(issuer.keyId, "issuer.keyId", 128),
-    signerId: stringValue(issuer.signerId, "issuer.signerId", 256),
+    issuerId: requireString(issuer.issuerId, "issuer.issuerId", 256),
+    keyId: requireString(issuer.keyId, "issuer.keyId", 128),
+    signerId: requireString(issuer.signerId, "issuer.signerId", 256),
     ...(issuer.displayName !== undefined
-      ? { displayName: stringValue(issuer.displayName, "issuer.displayName", 256) }
+      ? { displayName: requireString(issuer.displayName, "issuer.displayName", 256) }
       : {}),
   });
 }
@@ -340,13 +322,13 @@ function validateValidity(value: unknown): LicenseValidity {
   const validity = assertPlainRecord(value, "validity");
   assertExactKeys(validity, ["issuedAt", "notBefore", "expiresAt"], "validity");
   assertNoUndefinedFields(validity, "validity");
-  const issuedAt = timestampValue(validity.issuedAt, "validity.issuedAt");
+  const issuedAt = requireCanonicalTimestamp(validity.issuedAt, "validity.issuedAt");
   const notBefore = validity.notBefore === undefined
     ? undefined
-    : timestampValue(validity.notBefore, "validity.notBefore");
+    : requireCanonicalTimestamp(validity.notBefore, "validity.notBefore");
   const expiresAt = validity.expiresAt === undefined
     ? undefined
-    : timestampValue(validity.expiresAt, "validity.expiresAt");
+    : requireCanonicalTimestamp(validity.expiresAt, "validity.expiresAt");
   const start = Date.parse(notBefore ?? issuedAt);
   const end = expiresAt === undefined ? undefined : Date.parse(expiresAt);
   if (end !== undefined && end <= start) {
@@ -370,13 +352,13 @@ function validateRelationships(value: unknown, licenseId: string): readonly Lice
     }
     assertExactKeys(relationship, ["kind", "licenseId", "reason"], field);
     assertNoUndefinedFields(relationship, field);
-    const relatedLicenseId = stringValue(relationship.licenseId, `${field}.licenseId`, 256);
+    const relatedLicenseId = requireString(relationship.licenseId, `${field}.licenseId`, 256);
     if (relatedLicenseId === licenseId) {
       throw new MajikLicensePolicyError("A license cannot supersede or revoke itself");
     }
     const reason = relationship.reason === undefined
       ? undefined
-      : stringValue(relationship.reason, `${field}.reason`, 1_024);
+      : requireString(relationship.reason, `${field}.reason`, 1_024);
     if (relationship.kind === "supersedes") {
       return Object.freeze({
         kind: "supersedes",
@@ -413,7 +395,7 @@ function validateConstraints(
       }
       const subjectId = constraint.subjectId === undefined
         ? undefined
-        : stringValue(constraint.subjectId, "constraint.subjectId", 256);
+        : requireString(constraint.subjectId, "constraint.subjectId", 256);
       if (subjectId !== undefined && !subjects.some((subject) => subject.subjectId === subjectId)) {
         throw new MajikLicensePolicyError("max-devices constraint references an unknown subject");
       }
@@ -428,7 +410,7 @@ function validateConstraints(
       assertNoUndefinedFields(constraint, field);
       return Object.freeze({
         type: "minimum-version",
-        version: stringValue(constraint.version, "constraint.version", 128),
+        version: requireString(constraint.version, "constraint.version", 128),
       });
     }
     if (constraint.type === "maximum-version") {
@@ -436,7 +418,7 @@ function validateConstraints(
       assertNoUndefinedFields(constraint, field);
       return Object.freeze({
         type: "maximum-version",
-        version: stringValue(constraint.version, "constraint.version", 128),
+        version: requireString(constraint.version, "constraint.version", 128),
       });
     }
     if (constraint.type === "region-allowlist") {
@@ -449,7 +431,7 @@ function validateConstraints(
     if (constraint.type === "custom") {
       assertExactKeys(constraint, ["type", "namespace", "value"], field);
       assertNoUndefinedFields(constraint, field);
-      const namespace = stringValue(constraint.namespace, "constraint.namespace", 256);
+      const namespace = requireString(constraint.namespace, "constraint.namespace", 256);
       const customValue = cloneAndFreezeJson(
         constraint.value,
         limits.maxNestingDepth,
@@ -503,10 +485,10 @@ function validateRevocation(value: unknown): RevocationReference | undefined {
   const revocation = assertPlainRecord(value, "revocation");
   assertExactKeys(revocation, ["revocationId", "statusUrl"], "revocation");
   assertNoUndefinedFields(revocation, "revocation");
-  const revocationId = stringValue(revocation.revocationId, "revocation.revocationId", 256);
+  const revocationId = requireString(revocation.revocationId, "revocation.revocationId", 256);
   let statusUrl: string | undefined;
   if (revocation.statusUrl !== undefined) {
-    statusUrl = stringValue(revocation.statusUrl, "revocation.statusUrl", 2_048);
+    statusUrl = requireString(revocation.statusUrl, "revocation.statusUrl", 2_048);
     let url: URL;
     try {
       url = new URL(statusUrl);
@@ -532,7 +514,7 @@ function validateExtensions(value: unknown, limits: LicenseLimits): readonly Lic
     const item = assertPlainRecord(extension, field);
     assertExactKeys(item, ["namespace", "critical", "value"], field);
     assertNoUndefinedFields(item, field);
-    const namespace = stringValue(item.namespace, "extension.namespace", 256);
+    const namespace = requireString(item.namespace, "extension.namespace", 256);
     if (typeof item.critical !== "boolean") {
       throw new MajikLicenseInputError("extension.critical must be boolean");
     }
@@ -584,7 +566,7 @@ export function validateLicensePayloadV1(
   if (payload.schemaVersion !== 1) {
     throw new MajikLicenseUnsupportedVersionError("Unsupported payload schema version");
   }
-  const licenseId = stringValue(payload.licenseId, "licenseId", 256);
+  const licenseId = requireString(payload.licenseId, "licenseId", 256);
   const issuer = validateIssuer(payload.issuer);
   const audience = stringArray(payload.audience, "audience", 256, 128, 1);
   uniqueStrings(audience, "audience");

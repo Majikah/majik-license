@@ -99,6 +99,11 @@
       "import": "./dist/protocol/v1/index.js",
       "default": "./dist/protocol/v1/index.js"
     },
+    "./utils": {
+      "types": "./dist/core/utils/index.d.ts",
+      "import": "./dist/core/utils/index.js",
+      "default": "./dist/core/utils/index.js"
+    },
     "./cbor": {
       "types": "./dist/core/cbor/index.d.ts",
       "import": "./dist/core/cbor/index.js",

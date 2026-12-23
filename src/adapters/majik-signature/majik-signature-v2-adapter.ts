@@ -33,6 +33,8 @@ import type {
 import type { JsonObject } from "../../core/types/common.js";
 import { toMajikSignatureEnvelopeV2Data, toMajikSignatureRecordJsonObject } from "./sdk-data.js";
 import type { SignerDescriptor } from "../../core/types/key.js";
+import { decodeBase64UrlToBase64, encodeBase64 } from "../../core/utils/encoding.js";
+import { equalSignerSets } from "../../core/utils/signers.js";
 import type {
   MajikSignatureAdapter,
   MajikSignatureSealResult,
@@ -66,40 +68,7 @@ const DIGEST_HEX_LENGTHS: Readonly<Record<string, number>> = Object.freeze({
   "sha3-512": 128,
 });
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
-
-function base64UrlToBase64(value: unknown, field: string): string {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    !/^[A-Za-z0-9_-]+$/.test(value) ||
-    value.length % 4 === 1
-  ) {
-    throw new MajikLicenseInputError(`${field} must be canonical unpadded Base64url`);
-  }
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") +
-    "=".repeat((4 - (value.length % 4)) % 4);
-  let binary: string;
-  try {
-    binary = atob(padded);
-  } catch (error) {
-    throw new MajikLicenseInputError(`${field} is not valid Base64url`, { cause: error });
-  }
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  const canonical = bytesToBase64Url(bytes);
-  if (canonical !== value) {
-    throw new MajikLicenseInputError(`${field} must use canonical unpadded Base64url`);
-  }
-  return bytesToBase64(bytes);
-}
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  return bytesToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
+const base64UrlToBase64 = decodeBase64UrlToBase64;
 
 function joinDomainAndPayload(domain: string, payload: Uint8Array): Uint8Array {
   assertString(domain, "domain", 256);
@@ -219,22 +188,6 @@ function signerDescriptorsToExpected(
   return Object.freeze(expected);
 }
 
-function sameExpectedSigners(
-  left: readonly ExpectedSignerV2[],
-  right: readonly ExpectedSignerV2[],
-): boolean {
-  const normalize = (signers: readonly ExpectedSignerV2[]) =>
-    signers
-      .map((signer) => ({
-        signerId: signer.signerId,
-        keys: [...signer.keys]
-          .map((key) => ({ id: key.id, publicKey: key.publicKey }))
-          .sort((a, b) => a.id.localeCompare(b.id)),
-      }))
-      .sort((a, b) => a.signerId.localeCompare(b.signerId));
-  return JSON.stringify(normalize(left)) === JSON.stringify(normalize(right));
-}
-
 function expectedSignerForKey(
   key: MajikKey,
   algorithmIds: readonly KeyId[],
@@ -246,7 +199,7 @@ function expectedSignerForKey(
     signerId: key.fingerprint,
     keys: Object.freeze(handlers.map((handler) => Object.freeze({
       id: handler.keyId,
-      publicKey: bytesToBase64(key.getPublicKey(handler.keyId)),
+      publicKey: encodeBase64(key.getPublicKey(handler.keyId)),
     }))),
   });
 }
@@ -374,7 +327,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
     const ownDescriptor = allowedSigners.find(
       (signer) => signer.signerId === signingKey.fingerprint,
     );
-    if (!ownDescriptor || !sameExpectedSigners([ownDescriptor], [ownSigner])) {
+    if (!ownDescriptor || !equalSignerSets([ownDescriptor], [ownSigner])) {
       throw new MajikLicensePolicyError(
         "The issuer's exact public-key descriptor must appear in the signer allowlist",
       );
@@ -434,7 +387,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
           "MJKLIC V1 requires an issuer-authenticated V2 allowlist/issuer-algorithm policy",
         );
       }
-      if (!sameExpectedSigners(policy.signers.allowedSigners, allowedSigners)) {
+      if (!equalSignerSets(policy.signers.allowedSigners, allowedSigners)) {
         throw new MajikLicensePolicyError(
           "The supplied signer allowlist does not match the issuer-authenticated envelope policy",
         );
@@ -449,7 +402,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
       const ownDescriptor = policy.signers.allowedSigners.find(
         (signer) => signer.signerId === signingKey.fingerprint,
       );
-      if (!ownDescriptor || !sameExpectedSigners([ownDescriptor], [ownSigner])) {
+      if (!ownDescriptor || !equalSignerSets([ownDescriptor], [ownSigner])) {
         throw new MajikLicensePolicyError(
           "The local signer is not the exact issuer-authorized signer/key descriptor",
         );
@@ -514,7 +467,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
       );
       // Verification keys come from independently configured trust, not from
       // the untrusted signature record embedded in the license.
-      if (!allowed || !sameExpectedSigners([allowed], [expectedSigner])) return false;
+      if (!allowed || !equalSignerSets([allowed], [expectedSigner])) return false;
 
       const record = envelope.signatures.find(
         (signature) => signature.signerId === expectedSigner.signerId,
