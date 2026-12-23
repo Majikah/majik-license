@@ -72,7 +72,7 @@ The exact line references may move as the audit proceeds. A double assertion is 
 
 ### Batch 1 — Validated domain construction
 
-**Implementation:** Committed on `refactor/type-safety-validation-domain-construction`; proposed as a focused PR. The changes cover:
+**Implementation:** Merged in PR #31. The changes cover:
 
 - `src/core/validation/payload-validator.ts`: parse issuer, subjects, key bindings, entitlements, constraints, policies, validity, revocation, relationships, and extensions into explicit immutable domain objects. The validator no longer returns untrusted records through double assertions or repeats primitive casts after validation.
 - `src/core/validation/document-validator.ts`: construct finalization statements/digests and the proof bundle explicitly; clone and freeze signature-envelope and signature JSON objects before exposing them as domain data.
@@ -88,7 +88,7 @@ The public domain shape and protocol semantics are intended to remain unchanged.
 
 ### Batch 2 — Serialization and protocol wire mappings
 
-**Implementation in progress:** proposed on `refactor/type-safety-protocol-wire-mapping`.
+**Implementation:** merged in PR #32.
 
 - `src/protocol/v1/payload-wire.ts`: introduce a recursive, runtime-checked conversion from validated JSON-shaped/domain values to `CborValue`; explicitly clone byte strings and preserve string-keyed CBOR maps. Remove the payload wire mapper's domain-to-CBOR double assertions.
 - `src/protocol/v1/wire.ts`: route finalization/document wire objects through the checked CBOR-value builder. Decoded payload/document values remain `unknown` until `validateLicenseDocumentV1` constructs the domain object; remove the wire mapper's payload/document/finalization double assertions.
@@ -102,7 +102,7 @@ This batch is intentionally limited to local serialization and protocol mapping.
 
 ### Batch 3 — Cryptographic adapter boundaries
 
-**Implementation in progress:** proposed on `refactor/type-safety-crypto-adapters`.
+**Implementation:** merged in PR #33.
 
 - `src/core/cbor/value.ts`: add a shared recursive converter from unknown external SDK values to `CborValue`. It validates safe integer and string bounds, plain-object/data-property shape, dense arrays, text-only map keys, supported byte strings, cycle/depth/node bounds, and copies byte arrays.
 - `src/protocol/v1/payload-wire.ts`: reuse the shared CBOR converter rather than maintaining a protocol-local implementation.
