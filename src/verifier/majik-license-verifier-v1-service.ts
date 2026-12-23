@@ -604,40 +604,54 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       }
       assertDenseArray<unknown>(device.requiredAlgorithms, "registeredDeviceKey.requiredAlgorithms", 32, 1);
       assertDenseArray<unknown>(device.keys, "registeredDeviceKey.keys", 32, 1);
-      if (
-        device.keys.length !== device.requiredAlgorithms.length ||
-        !hasUniqueStrings(device.requiredAlgorithms) ||
-        !sameStrings(
-          device.keys.map((key) => key.algorithmId),
-          device.requiredAlgorithms,
-        )
-      ) {
-        return { success: false, code: "DEVICE_ALGORITHM_SET_INVALID" };
-      }
       for (const [index, key] of device.keys.entries()) {
         const keyRecord = assertPlainRecord(key, "registeredDeviceKey.keys[" + index + "]");
         assertExactKeys(keyRecord, ["keyId", "algorithmId", "encoding", "publicKey"], "registeredDeviceKey.keys[" + index + "]");
         assertNoUndefinedFields(keyRecord, "registeredDeviceKey.keys[" + index + "]");
+        assertString(key.keyId, "registeredDeviceKey.keys[" + index + "].keyId", 256);
+        assertString(key.algorithmId, "registeredDeviceKey.keys[" + index + "].algorithmId", 128);
+        assertString(key.encoding, "registeredDeviceKey.keys[" + index + "].encoding", 32);
+        assertString(key.publicKey, "registeredDeviceKey.keys[" + index + "].publicKey", 16_384);
+        if (key.encoding !== "base64url") {
+          return { success: false, code: "DEVICE_REGISTRATION_INVALID" };
+        }
       }
-      const resolved = this.#signature.resolveAlgorithms({
-        requested: device.requiredAlgorithms,
-        allowExperimental: this.#allowExperimental,
-      });
-      if (!sameStrings(resolved.algorithmIds, device.requiredAlgorithms)) {
+      const requiredAlgorithms = [...device.requiredAlgorithms].sort();
+      const sortedKeys = [...device.keys].sort((left, right) =>
+        left.algorithmId < right.algorithmId ? -1 : left.algorithmId > right.algorithmId ? 1 : 0,
+      );
+      if (
+        sortedKeys.length !== requiredAlgorithms.length ||
+        !hasUniqueStrings(requiredAlgorithms) ||
+        !sameStrings(
+          sortedKeys.map((key) => key.algorithmId),
+          requiredAlgorithms,
+        )
+      ) {
         return { success: false, code: "DEVICE_ALGORITHM_SET_INVALID" };
       }
-      const descriptorResult = buildSignerDescriptorFromTrustedKey(device, device.requiredAlgorithms);
+      const resolved = this.#signature.resolveAlgorithms({
+        requested: requiredAlgorithms,
+        allowExperimental: this.#allowExperimental,
+      });
+      if (!sameStrings(resolved.algorithmIds, requiredAlgorithms)) {
+        return { success: false, code: "DEVICE_ALGORITHM_SET_INVALID" };
+      }
+      const canonicalDevice = {
+        ...device,
+        keys: sortedKeys,
+        requiredAlgorithms,
+      };
+      const descriptorResult = buildSignerDescriptorFromTrustedKey(canonicalDevice, requiredAlgorithms);
       if (!descriptorResult.success) {
         return { success: false, code: "DEVICE_REGISTRATION_INVALID" };
       }
       return {
         success: true,
         device: Object.freeze({
-          ...device,
-          keys: Object.freeze([...device.keys].sort((left, right) =>
-            left.algorithmId < right.algorithmId ? -1 : left.algorithmId > right.algorithmId ? 1 : 0,
-          ).map((key) => Object.freeze({ ...key }))),
-          requiredAlgorithms: Object.freeze([...device.requiredAlgorithms].sort()),
+          ...canonicalDevice,
+          keys: Object.freeze(sortedKeys.map((key) => Object.freeze({ ...key }))),
+          requiredAlgorithms: Object.freeze(requiredAlgorithms),
         }),
         signer: descriptorResult.descriptor,
       };
