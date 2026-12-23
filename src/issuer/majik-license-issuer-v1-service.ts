@@ -203,6 +203,8 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         "Subject enrollment challenge requires an authenticated subject ID and key fingerprint",
       );
     }
+    assertString(options.subjectId, "subjectEnrollment.subjectId", 256);
+    assertString(options.keyFingerprint, "subjectEnrollment.keyFingerprint", 256);
     this.#assertIssuerIdentity(draft.payload);
     const stateProvider = this.#subjectEnrollmentState;
     if (!stateProvider) {
@@ -580,10 +582,13 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       }
     }
     if (expected.length === 0) {
-      if (suppliedProofs !== undefined && suppliedProofs.length !== 0) {
-        throw new MajikLicensePolicyError(
-          "Subject enrollment proofs were supplied for a draft without subject key bindings",
-        );
+      if (suppliedProofs !== undefined) {
+        assertDenseArray<unknown>(suppliedProofs, "subjectEnrollmentProofs", 256, 0);
+        if (suppliedProofs.length !== 0) {
+          throw new MajikLicensePolicyError(
+            "Subject enrollment proofs were supplied for a draft without subject key bindings",
+          );
+        }
       }
       return payload;
     }
@@ -620,7 +625,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       );
       assertString(input.subjectId, `subjectEnrollmentProofs[${index}].subjectId`, 256);
       assertString(input.keyFingerprint, `subjectEnrollmentProofs[${index}].keyFingerprint`, 256);
-      const key = input.subjectId + "\0" + input.keyFingerprint;
+      const key = JSON.stringify([input.subjectId, input.keyFingerprint]);
       if (proofByBinding.has(key)) {
         throw new MajikLicensePolicyError("Duplicate subject enrollment proof for a key binding");
       }
@@ -630,7 +635,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     }
 
     const expectedKeys = new Set(expected.map((entry) =>
-      entry.subjectId + "\0" + entry.binding.fingerprint,
+      JSON.stringify([entry.subjectId, entry.binding.fingerprint]),
     ));
     if (proofByBinding.size !== expectedKeys.size ||
         [...proofByBinding.keys()].some((key) => !expectedKeys.has(key))) {
@@ -650,7 +655,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         );
       }
       const expectedSigner = this.#signerDescriptorFromBinding(binding, algorithmIds);
-      const input = proofByBinding.get(subjectId + "\0" + binding.fingerprint);
+      const input = proofByBinding.get(JSON.stringify([subjectId, binding.fingerprint]));
       if (!input) throw new MajikLicensePolicyError("Subject enrollment proof is missing");
       const proof = input.proof;
       assertExactKeys(proof, ["challenge", "provedAt", "signature"], "subjectEnrollmentProof");
@@ -745,10 +750,24 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
           { cause: error },
         );
       }
-      if (!consumed || (consumed.status !== "consumed" &&
-          consumed.status !== "already-consumed")) {
+      const consumptionResult = assertPlainRecord(
+        consumed,
+        "subjectEnrollmentStateProvider.consumeChallenge result",
+      );
+      assertExactKeys(
+        consumptionResult,
+        ["status"],
+        "subjectEnrollmentStateProvider.consumeChallenge result",
+      );
+      assertString(
+        consumptionResult.status,
+        "subjectEnrollmentStateProvider.consumeChallenge result.status",
+        64,
+      );
+      if (consumptionResult.status !== "consumed" &&
+          consumptionResult.status !== "already-consumed") {
         throw new MajikLicensePolicyError(
-          "Subject enrollment challenge was not accepted: " + String(consumed?.status ?? "invalid-result"),
+          "Subject enrollment challenge was not accepted: " + consumptionResult.status,
         );
       }
       let byFingerprint = enrollmentBySubject.get(subjectId);
