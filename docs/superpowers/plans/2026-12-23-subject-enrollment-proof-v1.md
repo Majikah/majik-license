@@ -8,7 +8,18 @@
 
 ## Execution status
 
-Design-only PR #42 records the proposed protocol and implementation sequence. This implementation plan is pending approval and execution. No source implementation, test execution, production provider, or host enrollment flow is claimed by the design PR.
+The SDK implementation is now present on `feat/subject-enrollment-proof-v1`:
+
+- Added public challenge/proof/statement/state-provider and local signing contracts.
+- Added the dedicated enrollment domain, deterministic-CBOR statement builder/encoder, and `createSubjectEnrollmentProofV1()`.
+- Added issuer challenge preparation and mandatory proof verification for every embedded subject-key binding.
+- Verified the detached signature and complete issuer-selected algorithm set before challenge consumption; re-checks freshness immediately before verification and consumption, and supplies a separate `consumedAt` timestamp to the state provider.
+- Added issuer-generated `enrolledAt` / `enrollmentProofId` provenance and rejected caller-supplied values.
+- Extended generated-recipient-key issuance to sign the same enrollment statement through the generated key handle.
+- Added real-key issuer tests, in-memory replay-state test fixtures, and the subject-enrollment domain conformance vector.
+- Updated existing subject-session, device-proof, issuer-lifecycle, and activation integration fixtures to enroll subject keys before issuance.
+
+**Maintainer manual validation is pending.** The hosted repository-editing environment has not executed TypeScript, Vitest, or build commands. The in-memory provider is test-only; publishers must still provide authenticated account context and production durable/shared atomic challenge storage.
 
 ## Constraints
 
@@ -23,7 +34,7 @@ Design-only PR #42 records the proposed protocol and implementation sequence. Th
 - The generated-recipient-key convenience path must prove control through its trusted generated-key handle and cannot bypass enrollment.
 - Keep runtime input validation at every untrusted boundary. No CI or GitHub Actions workflows are added.
 
-## Task 1 — Public contracts and canonical statement
+## Task 1 — Public contracts and canonical statement (implemented)
 
 **Planned files:**
 - Create `src/core/types/subject-enrollment.ts`.
@@ -40,7 +51,7 @@ Design-only PR #42 records the proposed protocol and implementation sequence. Th
 - Define bounds for challenge ID, proof age, nonce size, descriptor count/size, and challenge lifetime.
 - Add focused type-contract, malformed-input, key-set-digest, and canonical-byte tests.
 
-## Task 2 — Detached local signing and verification
+## Task 2 — Detached local signing and verification (implemented through the enrollment signing provider and V2 adapter)
 
 **Planned files:**
 - Update `src/adapters/majik-key/types.ts` and `src/adapters/majik-key/majik-key-provider-adapter.ts`.
@@ -54,7 +65,7 @@ Design-only PR #42 records the proposed protocol and implementation sequence. Th
 - Require signature timestamp = `provedAt` and `validUntil` = challenge expiry.
 - Test locked key, wrong key, invalid key descriptor, unsupported algorithm, missing component, partial hybrid signature, and purpose-domain substitution.
 
-## Task 3 — Challenge state and issuer enforcement
+## Task 3 — Challenge state and issuer enforcement (implemented)
 
 **Planned files:**
 - Create `src/core/types/subject-enrollment.ts` provider contracts or place them in a dedicated enrollment module, consistent with the approved design.
@@ -72,7 +83,7 @@ Design-only PR #42 records the proposed protocol and implementation sequence. Th
 - Fail closed if challenge state or detached verification is unavailable.
 - Test no-key drafts, one-key and multi-key drafts, multi-subject drafts, acceptance binding, session policy, and issuance rollback/failure behavior.
 
-## Task 4 — Generated-key provisioning integration
+## Task 4 — Generated-key provisioning integration (implemented)
 
 **Planned files:**
 - Update `src/provisioning/types.ts` and `src/issuer/majik-license-issuer-v1-service.ts`.
@@ -122,7 +133,7 @@ npm run typecheck:test
 npm test -- test/unit/subject-enrollment.test.ts
 npm test -- test/unit/issuer-lifecycle-v1.test.ts
 npm test -- test/unit/crypto-adapters.test.ts
-npm test -- test/unit/issuer-recipient.test.ts
+npm test -- test/unit/subject-session-proof.test.ts\nnpm test -- test/unit/device-proof.test.ts\nnpm test -- test/unit/verifier-activation.integration.test.ts\nnpm test -- test/unit/issuer-recipient.test.ts
 npm test
 npm run build
 ~~~

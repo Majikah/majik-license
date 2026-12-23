@@ -12,6 +12,10 @@ import { buildSubjectSessionProofStatement, encodeSubjectSessionProofStatement }
 import { MJKLIC_V1_SUBJECT_SESSION_DOMAIN } from "../../src/protocol/v1/canonical.js";
 import type { SubjectSessionChallengeV1, SubjectSessionProofStateProvider } from "../../src/core/types/subject-proof.js";
 import type { TrustedIssuerKey } from "../../src/core/types/issuer.js";
+import {
+  createSubjectEnrollmentProofInputs,
+  createSubjectEnrollmentTestStateProvider,
+} from "../helpers/subject-enrollment.js";
 
 const PASSPHRASE = "majik-license-session-proof-tests";
 const ISSUER_ID = "publisher.session-test";
@@ -174,10 +178,22 @@ beforeAll(async () => {
     factory,
     cbor,
     signatureAdapter: new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor }),
+    subjectEnrollmentStateProvider: createSubjectEnrollmentTestStateProvider(),
   });
-  issuedLicense = await new MajikLicenseIssuer(issuerService).issue(
-    MajikLicenseFactory.createDraft(payload),
+  const issuer = new MajikLicenseIssuer(issuerService);
+  const draft = MajikLicenseFactory.createDraft(payload);
+  const subjectEnrollmentProofs = await createSubjectEnrollmentProofInputs(
+    issuer,
+    draft,
+    cbor,
+    {
+      resolveSubjectKey: (subjectId, fingerprint) =>
+        subjectId === SUBJECT_ID && fingerprint === subjectKey.fingerprint
+          ? subjectKey
+          : undefined,
+    },
   );
+  issuedLicense = await issuer.issue(draft, { subjectEnrollmentProofs });
 });
 
 describe("MJKLIC V1 subject session proof-of-possession", () => {

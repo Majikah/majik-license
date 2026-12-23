@@ -26,6 +26,10 @@ import type {
   SubjectSessionProofStateProvider,
 } from "../../src/core/types/subject-proof.js";
 import type { TrustedIssuerKey } from "../../src/core/types/issuer.js";
+import {
+  createSubjectEnrollmentProofInputs,
+  createSubjectEnrollmentTestStateProvider,
+} from "../helpers/subject-enrollment.js";
 import type { MajikLicense } from "../../src/core/model/majik-license.js";
 
 const PASSPHRASE = "majik-license-device-proof-tests";
@@ -179,10 +183,22 @@ async function issue(payload: Record<string, unknown>): Promise<MajikLicense> {
     factory,
     cbor,
     signatureAdapter: new MajikSignatureV2Adapter({ signingKey: issuerKey, cbor }),
+    subjectEnrollmentStateProvider: createSubjectEnrollmentTestStateProvider(),
   });
-  return await new MajikLicenseIssuer(issuerService).issue(
-    MajikLicenseFactory.createDraft(payload as never),
+  const issuer = new MajikLicenseIssuer(issuerService);
+  const draft = MajikLicenseFactory.createDraft(payload as never);
+  const subjectEnrollmentProofs = await createSubjectEnrollmentProofInputs(
+    issuer,
+    draft,
+    cbor,
+    {
+      resolveSubjectKey: (subjectId, fingerprint) =>
+        subjectId === SUBJECT_ID && fingerprint === subjectKey.fingerprint
+          ? subjectKey
+          : undefined,
+    },
   );
+  return await issuer.issue(draft, { subjectEnrollmentProofs });
 }
 
 async function createDeviceProof(

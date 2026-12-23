@@ -33,3 +33,4 @@ export * from "./adapters/majik-signature/index.js";
 export * from "./serialization/json/index.js";
 
 export * from "./subject-proof/index.js";
+export * from "./subject-enrollment/index.js";

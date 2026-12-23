@@ -40,11 +40,12 @@ This matrix separates focused unit tests, provider-contract/integration tests, a
 
 ## Phase 3 subject-key enrollment coverage
 
-The authenticated subject-key enrollment protocol is design-specified. The implementation and its unit/provider-contract tests are still planned; no existing test is represented as enrollment-proof coverage.
+The SDK enrollment implementation now has real-key unit coverage. Maintainer execution remains pending; production identity-provider, database durability, and multi-worker concurrency scenarios remain host integration work.
 
 | Scenario ID | Lifecycle area | Positive/negative scenarios | Primary test coverage | Checklist mapping |
 |---|---|---|---|---|
-| INT-13 | Subject-key enrollment challenge and issuer gate | Authenticated host context; exact issuer/license/subject/audience/key-set/algorithm binding; fresh 32-byte nonce; dedicated purpose-domain proof; full hybrid signature verification; all key bindings proven before issue; issuer-generated enrollment metadata; missing, malformed, expired, mismatched, replayed, and concurrent challenge rejection; generated-key provider proof without private-key export. | Planned — design recorded in `docs/superpowers/specs/2026-12-23-subject-enrollment-proof-v1-design.md`; implementation tests do not exist yet. | Phase 3 authenticated subject enrollment |
+| UNIT-11 | Subject-key enrollment statement and issuer gate | Full-algorithm proof; issuer/license/subject/audience/key-set binding; fresh 32-byte nonce; exact purpose-domain verification; missing provider/proof; wrong signer; partial hybrid proof; malformed nonce; forged provenance; exact-proof idempotency and changed-proof replay; multi-subject proof completeness; keyless issuance. | `test/unit/subject-enrollment.test.ts`; `test/helpers/subject-enrollment.ts` | Phase 3 SDK authenticated subject enrollment |
+| INT-13 | Publisher authenticated enrollment integration | Authenticate publisher account before challenge issuance; map identity to authoritative subject ID; persist challenges in durable shared storage; enforce atomic cross-worker consumption, rate limits, and account/session binding. | Planned — publisher identity and production state-provider integration are host-owned. | Phase 3 host enrollment integration |
 
 ## Phase 5 device-proof coverage
 
@@ -59,7 +60,7 @@ The SDK unit-level proof/verifier and runtime-evidence scenarios below now have 
 
 ## Issue #20 coverage crosswalk
 
-The ten lifecycle areas in Issue #20 are represented by the scenario IDs above: draft/document validation (UNIT-01), issuance and acceptance (E2E-01/02/06 and INT-02/03), response collection (INT-03/06), finalization (INT-05/08), JSON/CBOR/container handling (UNIT-02/04/05/06), verification/validity/revocation/device proof (E2E-04/05/08/09 and UNIT-03/07/09, INT-04/05/08/10/12), and subject-key enrollment (INT-13), activation state (INT-01), runtime and entitlement gates (E2E-03/07/08/09 and UNIT-10), and CLI/filesystem/provider boundaries (CLI-01/02).
+The ten lifecycle areas in Issue #20 are represented by the scenario IDs above: draft/document validation (UNIT-01), issuance and acceptance (E2E-01/02/06 and INT-02/03), response collection (INT-03/06), finalization (INT-05/08), JSON/CBOR/container handling (UNIT-02/04/05/06), verification/validity/revocation/device proof (E2E-04/05/08/09 and UNIT-03/07/09, INT-04/05/08/10/12), and subject-key enrollment (UNIT-11, INT-13), activation state (INT-01), runtime and entitlement gates (E2E-03/07/08/09 and UNIT-10), and CLI/filesystem/provider boundaries (CLI-01/02).
 
 Coverage labels mean a corresponding test exists; they do not assert that it has passed in the maintainer's environment. No CI/GitHub Actions workflow is added: the type-safety workstream and current project validation process remain manual.
 
@@ -68,7 +69,7 @@ Coverage labels mean a corresponding test exists; they do not assert that it has
 The SDK does not currently ship production implementations for the following host responsibilities, so a passing fake-provider test must not be represented as production-system validation:
 
 - Durable multi-process activation storage, transactional seat reservation, and deployment-specific concurrency behavior.
-- Authenticated first-time subject enrollment and production device registration/enrollment; production device proof replay storage, multi-process registry/seat concurrency, platform secure-storage adapters, and independently rooted hardware attestation. SDK subject-session and registered-device proof cryptography/verifier contracts are SDK-owned; production shared persistence and device registry/platform integrations remain host-owned.
+- Production account authentication and durable shared subject-enrollment challenge storage; production device registration/enrollment, device proof replay storage, multi-process registry/seat concurrency, platform secure-storage adapters, and independently rooted hardware attestation. SDK subject-enrollment, subject-session, and registered-device proof cryptography/verifier contracts are SDK-owned; production shared persistence and device registry/platform integrations remain host-owned.
 - Secure generated-recipient-key recovery phrase delivery, publisher notification/claim workflow, and production secret/log/telemetry review.
 - Issuer-delegated activation authority chains, transfer/reactivation, and bounded offline leases.
 - Running the published V1 conformance vectors against an independent MJKLIC implementation and expanding them to full canonical payload/statement/signature cases.

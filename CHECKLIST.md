@@ -98,7 +98,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Trusted issuer keys are resolved independently of the license file.
 - [x] Embedded public keys cannot self-establish trust.
 - [x] Specify the V1 subject-key enrollment purpose, challenge/state boundary, complete key-set binding, and issuer-side gate (design-only PR #42).
-- [ ] Implement and enforce authenticated subject-key enrollment before issuing any license containing a public subject key binding; proof must cover every binding, independent of ongoing session policy.
+- [x] Implement and enforce authenticated subject-key enrollment before issuing any license containing a public subject key binding; proof covers every binding, independent of ongoing session policy. Production account authentication and durable shared challenge storage remain host responsibilities.
 - [x] Subject-session proof challenges bind protocol, purpose, exact license/payload, issuer, subject, one audience, enrolled key fingerprint, exact algorithm set, expiry, and a 32-byte nonce.
 - [x] Subject-session challenges are consumed through the `SubjectSessionProofStateProvider`; expired, context-mismatched, and replayed proofs fail, with exact-proof idempotency only while fresh.
 - [x] Activation/session proof-of-possession policy is modeled separately from recipient acceptance policy; V1 session proofs are verified independently from activation receipts and recipient acceptance.
@@ -214,7 +214,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Device proof uses a separate purpose domain and exact registered-device algorithm set; subject-session proof cannot satisfy it.
 - [x] Combined subject-session and device challenge preparation supports licenses requiring both proof purposes.
 - [x] Runtime verification can obtain fresh contextual/proof evidence on every entitlement and protected-call operation.
-- [ ] Subject enrollment challenges are signed by the claimed user key before the issuer binds the public key to the subject.
+- [x] Subject enrollment challenges are signed by the proposed subject key and verified against the full embedded public-key descriptor set before the issuer binds the key to the subject; see `test/unit/subject-enrollment.test.ts`.
 - [x] Subject session challenges are verified against the unique issuer-authenticated subject key binding; activation receipts continue to use the independently configured activation-authority verifier.
 - [x] Session proof signatures require every configured signing algorithm component; partial hybrid proofs fail.
 - [x] Majik Envelope is not a required default dependency; any decryption-key possession challenge is optional and separately threat-modeled.
@@ -271,7 +271,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Runtime tests prove that a cryptographically valid but activation-pending license is not usable and cannot pass `hasEntitlement()`, `assertEntitlement()`, or `protect()`.
 - [x] Generated-recipient-key tests cover finalized license output, matching public binding, separate one-time recovery handle, disposal on failure, and exclusion from license serialization; local execution remains required.
 - [ ] Secure-delivery tests verify one-time claim/reveal authorization and ensure email, URLs, logs, analytics, CLI output, and serialization never contain the mnemonic.
-- [ ] Subject key enrollment proof tests cover valid, wrong-key, mismatched-fingerprint, and missing-key cases.
+- [x] Subject key enrollment proof tests cover valid full-algorithm proof, wrong key, partial hybrid signature, malformed nonce, caller-forged provenance, replay/idempotency, multi-subject proof completeness, no-key issuance, and unavailable provider (`test/unit/subject-enrollment.test.ts`).
 - [ ] Activation receipt and ongoing session proof tests cover nonce replay, challenge expiry, wrong audience/subject/license, and partial hybrid signatures.
 - [x] Tests reject secret-bearing document metadata before model creation/serialization and at the V1 wire-codec boundary; ensure additional secret-shaped fields remain covered as the schema expands.
 - [x] Online revocation tests cover exact reference binding, freshness, expiry, revoked/unknown status, missing provider, and provider failure; offline-grace behavior remains open.
@@ -302,7 +302,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [ ] Publisher-host tests must still verify that real email/reveal-page, URL, CLI, log, analytics, crash-report, and support integrations never expose the mnemonic.
 - [x] Real-key activation tests cover independent authority trust, required-policy gating, tampered receipt signatures, challenge consumption, replay rejection, and seat exhaustion; local execution remains required.
 - [x] Activation receipt verification rejects license ID, issuer ID, subject ID, finalized digest, recipient fingerprint, and key-binding context mix-ups; see `test/unit/activation-receipt-verifier-v1.test.ts`.
-- [ ] Authenticated first-time subject enrollment and production device-key challenge providers remain host/Phase 5 work. SDK subject session proof verification and partial-hybrid rejection are implemented.
+- [ ] Publisher account authentication and durable shared subject-enrollment state, activation-time first-key enrollment, and production device-key challenge providers remain host/platform work. The SDK implements pre-issuance subject-key enrollment, subject-session proof, and device-session proof verification.
 - [x] Strict JSON tests cover malformed/trailing input, duplicate keys at nested depths, invalid Unicode/surrogates, and unsafe numeric values; local execution remains required.
 - [x] Deterministic-CBOR tests cover duplicate map keys, invalid/unsupported values, canonical ordering, and strict preflight rejection paths; malformed-container boundary vectors are tracked in `test/unit/cbor-container.test.ts` and UNIT-04, with local execution required.
 - [x] Phase 6 parser hardening includes deterministic JSON/CBOR mutation samples and exact resource-ceiling tests; local execution is still required.

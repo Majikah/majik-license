@@ -13,6 +13,10 @@ import { MajikSignatureV2Adapter } from "../../src/adapters/majik-signature/maji
 import type { SubjectKeyBinding } from "../../src/core/types/key.js";
 import type { TrustedIssuerKey } from "../../src/core/types/issuer.js";
 import type { LicensePayloadV1 } from "../../src/core/types/payload.js";
+import {
+  createSubjectEnrollmentProofInputs,
+  createSubjectEnrollmentTestStateProvider,
+} from "../helpers/subject-enrollment.js";
 
 const PASSPHRASE = "majik-license-recipient-lifecycle-test";
 const ISSUED_AT = new Date(Date.now() - 60_000).toISOString();
@@ -70,7 +74,24 @@ async function createPending(
   bindings: readonly { subjectId: string; binding: SubjectKeyBinding }[],
   acceptancePolicy: LicensePayloadV1["acceptancePolicy"] = { mode: "all" },
 ) {
-  return issuer.issue(MajikLicenseFactory.createDraft(makePayload(bindings, acceptancePolicy)));
+  const draft = MajikLicenseFactory.createDraft(makePayload(bindings, acceptancePolicy));
+  const subjectEnrollmentProofs = await createSubjectEnrollmentProofInputs(
+    issuer,
+    draft,
+    cbor,
+    {
+      resolveSubjectKey: (subjectId, fingerprint) => {
+        const candidates = new Map<string, MajikKey>([
+          ["subject-001", recipientKey],
+          ["subject-002", secondRecipientKey],
+          ["subject-003", unrelatedKey],
+        ]);
+        const key = candidates.get(subjectId);
+        return key?.fingerprint === fingerprint ? key : undefined;
+      },
+    },
+  );
+  return issuer.issue(draft, { subjectEnrollmentProofs });
 }
 
 function createRecipient(
@@ -129,6 +150,7 @@ describe("MajikLicenseRecipientV1Service", () => {
       factory,
       cbor,
       signatureAdapter: issuerCrypto,
+      subjectEnrollmentStateProvider: createSubjectEnrollmentTestStateProvider(),
     });
     issuer = new MajikLicenseIssuer(issuerService);
   }, 180_000);

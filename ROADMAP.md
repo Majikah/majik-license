@@ -112,9 +112,9 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 
 **Goal:** create issuer-authenticated license grants using Majik cryptographic adapters.
 
-**Implementation status:** First-party crypto adapters, concrete issuer/recipient V1 lifecycle services, and provider-backed CLI `issue`, `accept`, `collect`, and `finalize` handlers are implemented. Recipient acceptance and CLI host integration consume independently configured issuer trust; the application owns the trust store, local key unlocking, secure generated-key provider/delivery, and authenticated enrollment. Local validation is still required. See [first-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md), [issuance lifecycle](docs/ISSUANCE_LIFECYCLE.md), and the [CLI guide](docs/CLI.md).
+**Implementation status:** First-party crypto adapters, concrete issuer/recipient V1 lifecycle services, and provider-backed CLI `issue`, `accept`, `collect`, and `finalize` handlers are implemented. Recipient acceptance and CLI host integration consume independently configured issuer trust; the application owns the trust store, local key unlocking, secure generated-key provider/delivery, authenticated account-to-subject mapping, and production durable/shared challenge storage. Local validation is still required. See [first-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md), [issuance lifecycle](docs/ISSUANCE_LIFECYCLE.md), and the [CLI guide](docs/CLI.md).
 
-The pre-issuance subject-key enrollment protocol is now design-specified in [the V1 enrollment design](docs/superpowers/specs/2026-12-23-subject-enrollment-proof-v1-design.md); no SDK challenge, verification, or issuer enforcement implementation is claimed yet.
+The pre-issuance subject-key enrollment protocol is implemented in the SDK: challenge preparation, canonical detached signing helper, full-algorithm issuer verification, challenge-state consumption, and issuer-generated binding provenance. Publishers still provide account authentication and durable, shared challenge storage. See [the V1 enrollment design](docs/superpowers/specs/2026-12-23-subject-enrollment-proof-v1-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-subject-enrollment-proof-v1.md).
 
 - [x] Implement the concrete Majik Signature V2 adapter, including issuer policy creation, role-specific record append/verify, envelope sealing, and finalization-statement signing.
 - [x] Implement the concrete Majik Key provider adapter for public subject key bindings and local raw proof signatures.
@@ -125,12 +125,12 @@ The pre-issuance subject-key enrollment protocol is now design-specified in [the
 - [x] Provide explicit V2 signer allowlists using complete public-key descriptors; higher-level lifecycle orchestration must still construct the eligible set for each license.
 - [x] Require every selected algorithm component for issuer and recipient signatures; fail when any required Majik Key keypair is unavailable.
 - [x] Map license `validity.expiresAt` to the signed `validUntil` field on issuer and recipient signature operations; omit it when no expiration is configured.
-- [x] Specify the V1 authenticated subject-key enrollment challenge, detached proof, issuer enforcement boundary, and host responsibilities (design-only PR #42; implementation remains open).
-- [ ] Implement authenticated subject enrollment and nonce-based proof of possession before issuing any key-bound license, including proof for every embedded subject key binding.
+- [x] Specify the V1 authenticated subject-key enrollment challenge, detached proof, issuer enforcement boundary, and host responsibilities (design-only PR #42).
+- [x] Implement authenticated subject-key proof-of-possession before issuing any key-bound license; verify one proof for every embedded binding and write issuer-generated enrollment provenance. Production account authentication and durable shared challenge storage remain host responsibilities.
 - [x] Implement issuer-side opt-in `issueWithGeneratedRecipientKey()` orchestration with a dedicated sensitive result; preserve draft claims, keep recovery material outside the license, and dispose it if any post-generation issuance stage fails. A concrete secure provider and authenticated delivery remain provider/application responsibilities.
 - [x] Define and enforce that this initial convenience operation cannot bypass `all` or `threshold` recipient acceptance; use it for immediate finalization only when acceptance is `none`.
 - [ ] Define the Majik Key recovery-profile identifier and secure key-generation contract; do not assume a mnemonic wordlist/derivation profile without an explicit versioned choice.
-- [ ] Bind only verified public-key descriptors/fingerprints into the issuer-signed payload; never export subject private keys.
+- [x] Bind only proof-verified public-key descriptors/fingerprints into the issuer-signed payload; never export subject private keys.
 - [ ] Define issuer key rotation/delegation baseline.
 - [x] Implement issuer-side `none` / `all` / `threshold` acceptance policy handling; keep `all` / `threshold` licenses pending until the required distinct-subject signatures have been collected.
 - [x] Finalize by applying the Majik Signature V2 envelope seal with the configured issuer signer ID, then sign a separate domain-separated finalization statement with the issuer; automatically finalize when recipient acceptance is `none`.

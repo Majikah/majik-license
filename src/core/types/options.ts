@@ -3,9 +3,12 @@ import type { LicenseLimits } from "../limits.js";
 import type { ActivationReceiptV1 } from "./activation.js";
 import type { SubjectSessionProofV1 } from "./subject-proof.js";
 import type { DeviceProofV1 } from "./device.js";
+import type { SubjectEnrollmentProofInputV1 } from "./subject-enrollment.js";
 
 export interface IssueOptions {
   readonly signaturePolicy?: SignatureAlgorithmPolicy;
+  /** One transient proof for each subject public-key binding in the draft. */
+  readonly subjectEnrollmentProofs?: readonly SubjectEnrollmentProofInputV1[];
 }
 
 export interface FactoryOptions {

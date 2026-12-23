@@ -2,6 +2,7 @@ import type { MajikLicense } from "../core/model/majik-license.js";
 import type { AlgorithmId } from "../core/types/algorithm.js";
 import type { LicenseId, SubjectId } from "../core/types/common.js";
 import type { SubjectKeyBinding } from "../core/types/key.js";
+import type { SubjectEnrollmentSigningProvider } from "../subject-enrollment/types.js";
 
 /** Exact key algorithm set resolved by the issuer for this license. */
 export interface RecipientKeyProvisioningRequest {
@@ -30,6 +31,8 @@ export interface OneTimeRecipientProvisioningMaterial {
 /** Output from the explicit publisher-custodial provisioning capability. */
 export interface RecipientKeyProvisioningOutput {
   readonly publicKeyBinding: SubjectKeyBinding;
+  /** Signs the SDK-built enrollment statement with this exact generated key handle. */
+  readonly signingProvider: SubjectEnrollmentSigningProvider;
   readonly recoveryMaterial: OneTimeRecipientProvisioningMaterial;
 }
 

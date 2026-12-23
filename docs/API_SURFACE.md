@@ -1,6 +1,6 @@
 # MajikLicense API Surface
 
-**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and issuer/recipient V1 lifecycle services are implemented; Phase 4 now includes the concrete V1 verifier, provider-backed `verify` / `entitlements` CLI handlers, and a concrete detached activation-receipt verifier that requires an `ActivationStateProvider` for challenge consumption and seat-state enforcement. Local validation is pending. Issuer and activation-authority trust are resolved independently from license and receipt contents. The host supplies the durable transactional store and authoritative seat configuration. Revocation responses are bound to the signed reference and checked for freshness (five-minute default, configurable up to 24 hours); the host still owns the authenticated revocation source and any offline policy. Issuer delegation, authenticated first-time enrollment, production durable state storage, and authenticated device registration/platform adapters remain open. The pre-issuance subject-key enrollment protocol is design-specified in PR #42, but its SDK API and issuer enforcement are not implemented. V1 subject-session proof statement generation, detached signing, verifier enforcement, and replay-state provider contracts are implemented. Phase 5 now adds registered-device session proof statement/signing helpers, independent subject-scoped registry and durable challenge-state contracts, detached verifier enforcement, combined challenge preparation, and per-operation runtime evidence refresh. Production registry/replay storage, platform secure-storage, and attestation adapters remain host/platform work.
+**Status:** Phase 1 API/domain scaffold complete; Phase 2 serialization integrated; Phase 3 crypto adapters and issuer/recipient V1 lifecycle services are implemented; Phase 4 now includes the concrete V1 verifier, provider-backed `verify` / `entitlements` CLI handlers, and a concrete detached activation-receipt verifier that requires an `ActivationStateProvider` for challenge consumption and seat-state enforcement. Local validation is pending. Issuer and activation-authority trust are resolved independently from license and receipt contents. The host supplies the durable transactional store and authoritative seat configuration. Revocation responses are bound to the signed reference and checked for freshness (five-minute default, configurable up to 24 hours); the host still owns the authenticated revocation source and any offline policy. Issuer delegation, activation-time first-key enrollment, production durable state storage, and authenticated device registration/platform adapters remain open. Pre-issuance subject-key enrollment is implemented in the SDK; publishers still own account authentication and production durable/shared challenge storage. V1 subject-session proof statement generation, detached signing, verifier enforcement, and replay-state provider contracts are implemented. Phase 5 now adds registered-device session proof statement/signing helpers, independent subject-scoped registry and durable challenge-state contracts, detached verifier enforcement, combined challenge preparation, and per-operation runtime evidence refresh. Production registry/replay storage, platform secure-storage, and attestation adapters remain host/platform work.
 
 ## Package entrypoints
 
@@ -156,7 +156,7 @@ The SDK separates domain operations from concrete cryptographic and external ser
 | `StrictJsonCodec` | `serialization/json` | Secondary JSON decode/encode; duplicate-key rejection is required |
 | `MajikKeyProvider` | `adapters/majik-key` | Resolve public subject key bindings and sign through local key handles; never exports recovery secrets |
 | `MajikKeyProviderAdapter` | `adapters/majik-key` | Concrete local Majik Key implementation of the provider port |
-| `RecipientKeyProvisioningProvider` | `provisioning` | Explicit recipient key generation and one-time recovery-material handle; deliberately separate from `MajikKeyProvider` |
+| `RecipientKeyProvisioningProvider` | `provisioning` | Explicit recipient key generation, an enrollment signing capability bound to the same generated key handle, and a one-time recovery-material handle; deliberately separate from `MajikKeyProvider` |
 | `ActivationAuthorityTrustProvider` | `activation` | Resolve independently trusted activation-authority public keys and optional issuer scoping |
 | `ActivationReceiptVerifier` | `activation` | Verify detached receipt signature, authority trust, exact license/subject/key binding, validity, and state-provider consumption result |
 | `ActivationStateProvider` | `activation` | Issue bound one-time challenges, reserve seats, atomically consume challenges, enforce configured seat limits, and return idempotent/replay outcomes; production persistence is host supplied |
@@ -165,7 +165,7 @@ The SDK separates domain operations from concrete cryptographic and external ser
 | `MajikSignatureAdapter` | `adapters/majik-signature` | Resolve registered algorithms, sign/append/verify, seal, and sign finalization statements |
 | `MajikSignatureV2Adapter` | `adapters/majik-signature` | Concrete Majik Signature V2 implementation; verification-only instances need only trusted public descriptors and the CBOR codec |
 | `MajikLicenseIssuerPort` | `issuer` | Issue, provision recipient key for dedicated issuance, verify/merge recipient responses, and finalize |
-| `MajikLicenseIssuerV1Service` | `issuer` | Concrete V1 implementation for issuer-side issuance, acceptance collection, and finalization; no recipient-side key secrets leave local providers |
+| `MajikLicenseIssuerV1Service` | `issuer` | Concrete V1 implementation for issuer-side issuance, including mandatory enrollment proof for every embedded subject binding, acceptance collection, and finalization; private key material remains within local signing providers |
 | `MajikLicenseRecipientPort` | `recipient` | Verify issuer authorization, audience, eligibility and existing acceptance proofs, then append acceptance locally |
 | `IssuerTrustProvider` | `core/types/issuer` | Resolve a trusted issuer key independently of an untrusted license document |
 | `MajikLicenseRecipientV1Service` | `recipient` | Concrete V1 implementation of the recipient acceptance port; application supplies the trust provider and recipient-bound signing adapter |
@@ -174,6 +174,8 @@ The SDK separates domain operations from concrete cryptographic and external ser
 | `DeviceKeyRegistryProvider` | `core/types/device` | Resolve an active, subject-scoped registered device to its full public-key descriptors, signer ID, fingerprint, and exact required algorithms. The registry is host-owned and independently trusted. |
 | `DeviceProofSigningProvider` | `device` | Sign canonical statement bytes under the fixed device-session domain through a local/platform key handle; private-key material is not exported. |
 | `DeviceProofStateProvider` | `core/types/device` | Issue context-bound 32-byte nonce challenges and atomically consume verified proof digests; production durable/shared persistence remains host-owned. |
+| `SubjectEnrollmentStateProvider` | `core/types/subject-enrollment` | Issue issuer/license/subject/audience/key-set-bound enrollment challenges and atomically consume verified proof digests; production durable/shared persistence remains host-owned. |
+| `SubjectEnrollmentSigningProvider` | `subject-enrollment` | Sign the canonical enrollment statement with a local subject key handle under the fixed enrollment domain without exporting private material. |
 | Revocation ports | `revocation` | Authenticated revocation status checks |
 
 These interfaces are security boundaries. Implementations must independently verify the issuer-signed payload, exact signer/algorithm policy, subject binding, acceptance statement, expiry, and finalization evidence. A caller-supplied port is trusted infrastructure; the facade does not claim to prove that an arbitrary injected implementation is correct.
@@ -182,11 +184,19 @@ No adapter API may export private key bytes, seeds, mnemonics, passphrases, or r
 
 See [first-party cryptographic adapters](CRYPTO_ADAPTERS.md) for adapter construction, public-key-only verification, and security boundaries. The issuer implementation is `MajikLicenseIssuerV1Service`; its configured identity is not a replacement for an external trust provider on the recipient/verifier side.
 
-## Subject-key enrollment — proposed V1 design
+## Subject-key enrollment — Phase 3 SDK implementation
 
-The pre-issuance enrollment protocol is specified in [the subject-key enrollment design](superpowers/specs/2026-12-23-subject-enrollment-proof-v1-design.md), with its implementation work recorded in [the enrollment implementation plan](superpowers/plans/2026-12-23-subject-enrollment-proof-v1.md).
+The pre-issuance enrollment protocol is implemented in the SDK. See [the approved design](superpowers/specs/2026-12-23-subject-enrollment-proof-v1-design.md) and [implementation plan](superpowers/plans/2026-12-23-subject-enrollment-proof-v1.md).
 
-This is **design-only**, not a current public API. The proposed SDK work will add an issuer-side challenge-preparation operation, a detached enrollment proof and canonical statement helper, a trusted `SubjectEnrollmentStateProvider`, and mandatory proof validation in key-bound issuance. It will apply to every subject key binding in a new license, including acceptance and session keys; `subjectProofPolicy: none` will not waive issuance-time key-possession proof. The host must authenticate the account before requesting a challenge. No exported enrollment API or automatic enforcement exists until the implementation batch is merged.
+The SDK exports:
+
+- `SubjectEnrollmentStateProvider` — issue context-bound 32-byte nonce challenges and atomically consume verified proof digests. Production implementations must use durable shared storage.
+- `SubjectEnrollmentSigningProvider` — sign canonical statement bytes with the local subject key handle under the fixed enrollment purpose domain without exposing private-key material.
+- `buildSubjectEnrollmentStatementV1()`, `encodeSubjectEnrollmentStatementV1()`, and `createSubjectEnrollmentProofV1()` — construct and sign the deterministic-CBOR statement.
+- `MajikLicenseIssuer.createSubjectEnrollmentChallenge()` — prepare a challenge for one subject/key binding in a validated draft.
+- `IssueOptions.subjectEnrollmentProofs` — provide exactly one transient proof for every embedded subject-key binding.
+
+`MajikLicenseIssuerV1Service.issue()` rejects key-bound drafts without complete valid enrollment proofs. It verifies every required signature algorithm before consuming state and adds `enrolledAt` / `enrollmentProofId` itself. This applies even when `subjectProofPolicy` is `none`; that policy only controls ongoing session proofs. A draft without subject key bindings does not require enrollment-state infrastructure. The publisher must authenticate the subject/account before challenge preparation and configure a durable, shared provider in production.
 
 ## Device proof boundary — Phase 5 SDK implementation
 

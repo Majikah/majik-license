@@ -3,6 +3,8 @@ import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import { MajikLicense } from "../core/model/majik-license.js";
 import type { IssueOptions } from "../core/types/options.js";
 import type { LicensePayloadV1 } from "../core/types/payload.js";
+import type { SubjectEnrollmentChallengeV1 } from "../core/types/subject-enrollment.js";
+import type { CreateSubjectEnrollmentChallengeOptions } from "./types.js";
 import type { GeneratedRecipientKeyIssueResult } from "../provisioning/types.js";
 import type { IssueWithGeneratedRecipientKeyOptions, MajikLicenseIssuerPort } from "./types.js";
 
@@ -61,6 +63,23 @@ export class MajikLicenseIssuer {
   issue(draft: MajikLicenseDraft, options?: IssueOptions): Promise<MajikLicense> {
     if (!(draft instanceof MajikLicenseDraft)) throw new MajikLicenseInputError("issue requires a MajikLicenseDraft created by the factory");
     return this.#port.issue(draft, options);
+  }
+
+  createSubjectEnrollmentChallenge(
+    draft: MajikLicenseDraft,
+    options: CreateSubjectEnrollmentChallengeOptions,
+  ): Promise<SubjectEnrollmentChallengeV1> {
+    if (!(draft instanceof MajikLicenseDraft)) {
+      throw new MajikLicenseInputError(
+        "createSubjectEnrollmentChallenge requires a MajikLicenseDraft created by the factory",
+      );
+    }
+    if (typeof this.#port.createSubjectEnrollmentChallenge !== "function") {
+      throw new MajikLicenseConfigurationError(
+        "Configured issuer does not support subject enrollment challenge issuance",
+      );
+    }
+    return this.#port.createSubjectEnrollmentChallenge(draft, options);
   }
 
   async issueWithGeneratedRecipientKey(

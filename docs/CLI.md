@@ -130,9 +130,13 @@ The CLI passes key and trust references to the provider module; it does not defi
 
 The lifecycle handler factory is also available directly to applications. They may pass its result to `createProgram({ handlers })` or `main(argv, { handlers })` instead of using an environment-configured module.
 
+
+
+**Subject-key enrollment requirement (Phase 3):** `MajikLicenseIssuerV1Service.issue()` enforces a fresh detached proof for every embedded subject key binding, regardless of `subjectProofPolicy`. A host that builds a custom CLI issue flow must configure a `SubjectEnrollmentStateProvider`, authenticate the publisher account before issuing each challenge, call `issuer.createSubjectEnrollmentChallenge(draft, { subjectId, keyFingerprint })`, create a proof with `createSubjectEnrollmentProofV1()` using the recipient's local non-exporting signing provider, and call `issuer.issue(draft, { subjectEnrollmentProofs })`. The challenge and detached proof are transient; only issuer-generated `enrolledAt` and `enrollmentProofId` metadata are added to the issued payload. Production challenge storage must be durable, shared, and atomic.
+
 Required operation context:
 
-- `issue` resolves an issuer service against the issuer identity in the validated draft. It does not perform subject enrollment or proof-of-possession on its own; the issuer/provider must only sign key bindings that have already passed the publisher's enrollment policy.
+- `issue` resolves an issuer service against the issuer identity in the validated draft. The SDK issuer now refuses to sign any key-bound draft without one valid enrollment proof per embedded binding. The built-in CLI handler has no interactive challenge/proof exchange or proof-input flag, so its standard `issue` command is suitable for keyless drafts; key-bound CLI workflows must use a custom host handler/issuer facade that authenticates each subject, obtains the SDK challenge, completes local signing, and supplies `subjectEnrollmentProofs` to the issuer API. Do not bypass the SDK gate or treat a supplied fingerprint as proof.
 - `accept` requires the authenticated `--subject`, exact `--audience`, local `--key` reference, and independent `--trust-store` reference.
 - `collect` requires `--issuer-key` so the host can resolve the issuer service that validates and merges the recipient response.
 - `finalize` requires `--issuer-key` and delegates full revalidation, envelope sealing, and finalization-attestation creation to the issuer service.
@@ -158,7 +162,7 @@ mjklic verify ./final.mjklic --trust-store ./publisher-trust.json --audience com
 - The concrete verifier currently requires a pre-enrolled subject key binding in the finalized license. A receipt carrying `deviceKeyFingerprint` also requires a trusted device fingerprint in programmatic `VerificationOptions`; the current CLI does not collect that device context.
 - Revocation-enabled licenses also require a host-loaded `RevocationProvider`. The verifier binds the returned status to the exact revocation reference/license/issuer, defaults to a five-minute maximum status age, caps configured age at 24 hours, and rejects stale, future-dated, expired, revoked, unknown, or mismatched statuses.
 - Critical extensions require the host provider module to inject a trusted `CriticalExtensionEvaluator`. It must evaluate each exact signed extension value; a namespace allowlist is not sufficient. Without an evaluator, critical extensions fail closed.
-- Issuer-delegated activation-authority chains, authenticated first-time enrollment, transfer/reactivation, and bounded offline policy remain future work.
+- Issuer-delegated activation-authority chains, activation-time first-key enrollment, transfer/reactivation, and bounded offline policy remain future work. Pre-issuance subject-key proof is enforced by the SDK issuer; publisher account authentication and durable enrollment challenge storage remain host responsibilities.
 
 ## Output and exit behavior
 
