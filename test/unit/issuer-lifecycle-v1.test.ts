@@ -468,7 +468,9 @@ describe("MajikLicenseIssuerV1Service", () => {
       enrolledAt: expect.any(String),
     });
     expect(result.license.payload.subjects[0]?.keyBindings).toContainEqual(result.publicKeyBinding);
-    expect(JSON.stringify(result.license.toJSON())).not.toMatch(/one-time test recovery phrase/i);
+    const serializedLicense = JSON.stringify(result.license.toJSON());
+    expect(serializedLicense).not.toMatch(/one-time test recovery phrase/i);
+    expect(serializedLicense).not.toContain("test-provider:recovery:v1");
 
     expect(result.recipientProvisioning).toMatchObject({
       recoveryProfileId: "test-provider:recovery:v1",
@@ -500,8 +502,8 @@ describe("MajikLicenseIssuerV1Service", () => {
             keyFingerprint: binding!.fingerprint,
             recoveryProfileId: "test-provider:recovery:v1",
             mnemonicLanguage: "en",
-            entropyBits: 128,
-            wordCount: 24,
+            entropyBits: 128 as const,
+            wordCount: 24 as const,
             takeMnemonic: () => "one-time test recovery phrase",
             dispose: () => { disposed = true; },
           },
