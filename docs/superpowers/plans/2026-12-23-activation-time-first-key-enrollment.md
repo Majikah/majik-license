@@ -53,7 +53,7 @@
 - Validate that the challenge key fingerprint, key-set digest, and required algorithms match the proposed SubjectKeyBinding.
 - Reconstruct the proof statement from the finalized MajikLicense, activation authority descriptor, subject, candidate binding, and challenge; never accept a caller-supplied statement.
 - Encode only schema-defined nonce/public-key binary fields as deterministic-CBOR byte strings; use Base64url in JSON.
-- Add a fixed-domain local signing-provider contract and createActivationRecipientKeyProofV1().
+- Add a fixed-domain local signing-provider contract, createActivationRecipientKeyProofV1(), and reusable verifyActivationRecipientKeyProofV1() for both the authority host and receipt verifier.
 - Require exactly 32 nonce bytes, canonical times, a challenge lifetime no longer than 300 seconds, and challenge/proof times within the license validity window.
 - Test the statement digest, canonical bytes, domain, timestamp, validUntil, immutability, and malformed challenge/key rejection.
 
