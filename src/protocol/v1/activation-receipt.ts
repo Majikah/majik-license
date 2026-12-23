@@ -37,6 +37,25 @@ function publicKeyBase64UrlToBytes(value: string): Uint8Array {
   return bytes;
 }
 
+function freezeCborValue(value: CborValue): CborValue {
+  if (value === null || typeof value !== "object" || value instanceof Uint8Array) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const items: readonly CborValue[] = value;
+    for (const item of items) freezeCborValue(item);
+    return Object.freeze(value);
+  }
+  if (value instanceof Map) {
+    const items: readonly CborValue[] = Array.from(value.values());
+    for (const item of items) freezeCborValue(item);
+    return Object.freeze(value);
+  }
+  const entries: readonly CborValue[] = Object.values(value);
+  for (const item of entries) freezeCborValue(item);
+  return Object.freeze(value);
+}
+
 /**
  * Convert only schema-defined public-key values to CBOR byte strings. The
  * signed statement remains otherwise unchanged, including its array order.
@@ -57,7 +76,7 @@ export function activationReceiptStatementToCborWire(
   for (const [index, key] of statement.recipientKeyBinding.keys.entries()) {
     assertString(key.publicKey, "activationReceipt.recipientKeyBinding.keys[" + index + "].publicKey", 8192);
   }
-  return toCborValue({
+  return freezeCborValue(toCborValue({
     ...statement,
     recipientKeyBinding: {
       ...statement.recipientKeyBinding,
@@ -66,7 +85,7 @@ export function activationReceiptStatementToCborWire(
         publicKey: publicKeyBase64UrlToBytes(key.publicKey),
       })),
     },
-  }, "activationReceipt");
+  }, "activationReceipt"));
 }
 
 /** Encode the exact detached V1 activation statement using the normative deterministic-CBOR profile. */
