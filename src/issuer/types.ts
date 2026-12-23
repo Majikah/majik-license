@@ -3,7 +3,11 @@ import type { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import type { IssueOptions } from "../core/types/options.js";
 import type { KeyFingerprint, SubjectId } from "../core/types/common.js";
 import type { SubjectEnrollmentChallengeV1 } from "../core/types/subject-enrollment.js";
-import type { GeneratedRecipientKeyIssueResult, RecipientKeyProvisioningProvider } from "../provisioning/types.js";
+import type {
+  GeneratedRecipientKeyIssueResult,
+  RecipientKeyProvisioningProvider,
+  RecipientKeyRecoveryProfileRequest,
+} from "../provisioning/types.js";
 
 export interface CreateSubjectEnrollmentChallengeOptions extends Omit<IssueOptions, "subjectEnrollmentProofs"> {
   /** Subject ID resolved by the publisher's authenticated account context. */
@@ -16,6 +20,8 @@ export interface IssueWithGeneratedRecipientKeyOptions extends IssueOptions {
   readonly subjectId: SubjectId;
   /** Explicit secret-bearing capability; never added to MajikKeyProvider. */
   readonly recipientKeyProvisioner: RecipientKeyProvisioningProvider;
+  /** Optional recovery-profile selection; the provider remains authoritative for actual semantics. */
+  readonly recoveryProfile?: RecipientKeyRecoveryProfileRequest;
 }
 
 export interface MajikLicenseIssuerPort {
