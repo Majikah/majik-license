@@ -37,6 +37,14 @@ async function createKey(label: string): Promise<MajikKey> {
   return MajikKey.create(mnemonic, PASSPHRASE, label);
 }
 
+const DISPLAY_METADATA = {
+  software: { name: "Majik Suite", version: "4.2.0" },
+  issuer: { name: "Publisher Display Name", websiteUrl: "https://example.com" },
+  application: { name: "Desktop App", version: "4.2.0" },
+  platform: { name: "Windows", version: "11" },
+  "com.example.releaseTrack": "stable",
+} as const;
+
 function makePayload(
   bindings: readonly { subjectId: string; binding: SubjectKeyBinding }[],
   acceptancePolicy: LicensePayloadV1["acceptancePolicy"] = { mode: "all" },
@@ -73,8 +81,10 @@ function makePayload(
 async function createPending(
   bindings: readonly { subjectId: string; binding: SubjectKeyBinding }[],
   acceptancePolicy: LicensePayloadV1["acceptancePolicy"] = { mode: "all" },
+  metadata?: typeof DISPLAY_METADATA,
 ) {
-  const draft = MajikLicenseFactory.createDraft(makePayload(bindings, acceptancePolicy));
+  const baseDraft = MajikLicenseFactory.createDraft(makePayload(bindings, acceptancePolicy));
+  const draft = metadata === undefined ? baseDraft : baseDraft.withMetadata(metadata);
   const subjectEnrollmentProofs = await createSubjectEnrollmentProofInputs(
     issuer,
     draft,
@@ -189,6 +199,36 @@ describe("MajikLicenseRecipientV1Service", () => {
     expect(MajikSignatureEnvelopeV2.fromJSON(
       collected.document.proofs.signatureEnvelope,
     ).signatures).toHaveLength(2);
+  });
+
+  it("preserves issuer display metadata through recipient acceptance, collection, and finalization", async () => {
+    const recipientKeyProvider = createKeyProvider(recipientKey);
+    const [binding] = await recipientKeyProvider.getSubjectKeyBindings("subject-001");
+    const pending = await createPending(
+      [{ subjectId: "subject-001", binding: binding! }],
+      { mode: "all" },
+      DISPLAY_METADATA,
+    );
+
+    expect(pending.metadata).toEqual(DISPLAY_METADATA);
+    const accepted = await createRecipient(recipientKey).accept(pending, {
+      subjectId: "subject-001",
+      audience: "com.publisher.desktop",
+      keyProvider: recipientKeyProvider,
+    });
+    expect(accepted.metadata).toEqual(DISPLAY_METADATA);
+
+    const recipientEditedMetadata = accepted.withMetadata({
+      ...DISPLAY_METADATA,
+      issuer: { name: "Recipient-supplied display name" },
+    });
+    const collected = await issuer.collectAcceptance(pending, recipientEditedMetadata);
+    expect(collected.metadata).toEqual(DISPLAY_METADATA);
+
+    const finalized = await issuer.finalize(collected);
+    expect(finalized.isFinalized).toBe(true);
+    expect(finalized.metadata).toEqual(DISPLAY_METADATA);
+    expect(finalized.payload).toEqual(pending.payload);
   });
 
   it("rejects an issuer that is not independently trusted", async () => {
