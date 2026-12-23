@@ -6,6 +6,7 @@ import {
   StrictJsonCodecV1,
   MajikLicenseV1CborWireCodec,
   MajikSignatureV2CborWireCodec,
+  createSubjectEnrollmentProofV1,
 } from "../src/index.js";
 import type { MajikLicenseOptions } from "../src/index.js";
 import type { MajikLicenseDocumentModel } from "../src/core/model/types.js";
@@ -21,6 +22,14 @@ import type { ActivationReceiptVerificationContext, ActivationReceiptVerifier, A
 import { parseActivationReceiptV1 } from "../src/activation/activation-receipt-verifier-v1.js";
 import type { GeneratedRecipientKeyIssueResult, RecipientKeyProvisioningProvider, RecipientKeyProvisioningOutput } from "../src/provisioning/types.js";
 import type { SubjectKeyBinding } from "../src/core/types/key.js";
+import type { IssueOptions } from "../src/core/types/options.js";
+import type {
+  SubjectEnrollmentChallengeV1,
+  SubjectEnrollmentProofInputV1,
+  SubjectEnrollmentStateProvider,
+} from "../src/core/types/subject-enrollment.js";
+import type { SubjectEnrollmentSigningProvider } from "../src/subject-enrollment/types.js";
+import type { CreateSubjectEnrollmentChallengeOptions } from "../src/issuer/types.js";
 import type { VerificationResult } from "../src/core/types/result.js";
 import type { ProtectedCallback } from "../src/runtime/types.js";
 import type { DraftValidationSummary } from "../src/cli-core/types.js";
@@ -142,6 +151,20 @@ describe("public API type contracts", () => {
     const invalidFailure: CliResult<string> = { ok: false, command: "custom", code: "X", data: "unexpected" };
     expect(invalidSuccess).toBeDefined();
     expect(invalidFailure).toBeDefined();
+  });
+
+  it("exposes the V1 subject-key enrollment API and provider contracts", () => {
+    expect(typeof createSubjectEnrollmentProofV1).toBe("function");
+    expectTypeOf<MajikLicenseIssuer["createSubjectEnrollmentChallenge"]>()
+      .parameter(1).toEqualTypeOf<CreateSubjectEnrollmentChallengeOptions>();
+    expectTypeOf<ReturnType<MajikLicenseIssuer["createSubjectEnrollmentChallenge"]>>()
+      .toEqualTypeOf<Promise<SubjectEnrollmentChallengeV1>>();
+    expectTypeOf<IssueOptions["subjectEnrollmentProofs"]>()
+      .toEqualTypeOf<readonly SubjectEnrollmentProofInputV1[] | undefined>();
+    expectTypeOf<Awaited<ReturnType<SubjectEnrollmentStateProvider["consumeChallenge"]>>>()
+      .toEqualTypeOf<import("../src/core/types/subject-enrollment.js").SubjectEnrollmentChallengeConsumptionResult>();
+    expectTypeOf<RecipientKeyProvisioningOutput["signingProvider"]>()
+      .toEqualTypeOf<SubjectEnrollmentSigningProvider>();
   });
 
   it("keeps callback wrappers asynchronous and type preserving", () => {
