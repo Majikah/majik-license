@@ -109,12 +109,13 @@ interface ActivationChallengeV1 {
   /** Required for first-time enrollment; exactly 32 cryptographically random bytes. */
   readonly nonce?: Uint8Array;
   readonly recipientKeyEnrollment?: "pre-enrolled" | "first-time";
+  readonly recipientKeyFingerprint?: KeyFingerprint;
   readonly recipientKeyBindingDigest?: LicenseDigest;
   readonly recipientKeyAlgorithms?: readonly AlgorithmId[];
 }
 ~~~
 
-The challenge issue request adds the same enrollment mode and, for first-time mode, the key-set digest and exact recipient algorithms. These are trusted activation-service decisions and must be persisted with the challenge. Existing callers that omit the mode retain the pre-enrolled behavior.
+The challenge issue request adds the same enrollment mode and, for first-time mode, the candidate key fingerprint, key-set digest, and exact recipient algorithms. The challenge response echoes those values so the local proof helper can confirm that it is signing for the exact key and profile reserved by the authority. These are trusted activation-service decisions and must be persisted with the challenge. Existing callers that omit the mode retain the pre-enrolled behavior.
 
 The activation receipt statement adds optional, strictly validated recipient proof evidence:
 
