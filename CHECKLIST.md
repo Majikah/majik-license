@@ -25,7 +25,7 @@ Tracked in [Issue #20](https://github.com/Majikah/majik-license/issues/20). See 
 - [x] Maintain a readable matrix covering draft/document validation, issuance, recipient acceptance, collection, finalization, wire formats, verification/validity/revocation, activation state, runtime entitlements, and CLI/filesystem behavior.
 - [x] Maintain end-to-end lifecycle scenarios using real SDK serialization and cryptographic adapters where feasible.
 - [x] Keep host-owned production storage, enrollment, device/session proof, and external interoperability limitations explicit rather than treating mocks as production evidence.
-- [x] Add negative CLI/provider tests for malformed provider exports, incomplete lifecycle resolver facades, and detached activation receipt input.
+- [x] Add negative CLI/provider tests for malformed provider exports, incomplete lifecycle resolver facades, and detached activation receipt input; cover missing/malformed license files and concurrent in-memory activation reservation/consumption calls.
 - [ ] Record maintainer-run typecheck, test, and build results for the final coverage batch.
 - [ ] Obtain the separately tracked independent interoperability, sustained fuzzing, and independent security-review evidence before stable release.
 
