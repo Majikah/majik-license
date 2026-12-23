@@ -162,7 +162,7 @@ mjklic verify ./final.mjklic --trust-store ./publisher-trust.json --audience com
 - The concrete verifier currently requires a pre-enrolled subject key binding in the finalized license. A receipt carrying `deviceKeyFingerprint` also requires a trusted device fingerprint in programmatic `VerificationOptions`; the current CLI does not collect that device context.
 - Revocation-enabled licenses also require a host-loaded `RevocationProvider`. The verifier binds the returned status to the exact revocation reference/license/issuer, defaults to a five-minute maximum status age, caps configured age at 24 hours, and rejects stale, future-dated, expired, revoked, unknown, or mismatched statuses.
 - Critical extensions require the host provider module to inject a trusted `CriticalExtensionEvaluator`. It must evaluate each exact signed extension value; a namespace allowlist is not sufficient. Without an evaluator, critical extensions fail closed.
-- Issuer-delegated activation-authority chains, authenticated first-time enrollment, transfer/reactivation, and bounded offline policy remain future work.
+- Issuer-delegated activation-authority chains, activation-time first-key enrollment, transfer/reactivation, and bounded offline policy remain future work. Pre-issuance subject-key proof is enforced by the SDK issuer; publisher account authentication and durable enrollment challenge storage remain host responsibilities.
 
 ## Output and exit behavior
 
