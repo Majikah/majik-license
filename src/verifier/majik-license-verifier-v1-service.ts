@@ -128,7 +128,7 @@ function descriptorFromBinding(
   if (result.reason === "algorithm-set-mismatch") {
     throw new Error("Subject acceptance-key binding does not contain the exact issuer algorithm set");
   }
-  throw new Error("Subject acceptance-key descriptor is not canonical");
+  throw new Error("Subject acceptance-key binding does not contain the exact issuer algorithm set");
 }
 
 const digestBytes = (bytes: Uint8Array): LicenseDigest =>

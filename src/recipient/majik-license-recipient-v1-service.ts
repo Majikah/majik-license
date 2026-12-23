@@ -619,7 +619,7 @@ export class MajikLicenseRecipientV1Service implements MajikLicenseRecipientPort
       );
     }
     throw new MajikLicensePolicyError(
-      "Subject acceptance-key binding must contain canonical public-key descriptors",
+      "Subject acceptance-key binding must contain exactly the issuer-selected public-key algorithm set",
       { context: { fingerprint: binding.fingerprint, requiredAlgorithms: algorithmIds.join(",") } },
     );
   }
