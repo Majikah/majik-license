@@ -11,8 +11,25 @@
 | `majik-license/protocol` | Version-neutral protocol handler and dispatcher |
 | `majik-license/protocol/v1` | MJKLIC V1 protocol-specific contracts and handler |
 | `majik-license/cbor` | Deterministic-CBOR codec types and V1 options |
+| `majik-license/utils` | Validated builders/parsers, unverified inspection, and shared pure developer helpers |
 
 Package executable aliases are `mjklic` and `majik-license`.
+
+## Utility subpath
+
+Import developer helpers from `majik-license/utils`:
+
+```ts
+import {
+  createLicenseDraft,
+  parseLicenseDocumentV1,
+  inspectLicenseDocumentV1,
+} from "majik-license/utils";
+```
+
+The API delegates construction and parsing to the V1 validators and immutable document model. Inspection exposes the structural lifecycle state and always returns `verificationStatus: "unverified"`; it is not a substitute for `MajikLicenseVerifier`.
+
+The same entry point exports pure helpers for canonical Base64url encoding/decoding, stable string-set and signer-set comparison, normalized digest mapping, deterministic comparison serialization, and dotted numeric-version comparison. It does not supply an automatic V1 migration/upgrade because no target schema exists and modifying a signed payload requires issuer re-issuance.
 
 ## Core public classes
 

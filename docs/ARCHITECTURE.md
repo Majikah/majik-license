@@ -65,6 +65,7 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | Area | Responsibility | Must not own |
 |---|---|---|
 | `core/model` | Protocol-neutral immutable document-model contract, V1 document model, draft and value types | Crypto implementation |
+| `core/utils` | Pure shared encoding, collection, stable comparison, signer/digest/version helpers; validated builders, parsers and unverified inspection facade | Protocol-specific policy, cryptographic verification, automatic mutation of signed documents |
 | `core/schema` | Schema versions and structural contracts | Parsing side effects |
 | `core/validation` | Shared field, relationship, and semantic validation | Duplicate validators per entry point |
 | `core/canonical` | Deterministic signed-payload bytes and domain separation | Transport formatting |
@@ -88,6 +89,16 @@ The issuer private key must never be bundled in a client SDK configuration or di
 | `adapters/majik-signature` | Map domain operations to Majik Signature V2; resolve registered signature algorithms; apply issuer algorithm policy, `validUntil`, and V2 envelope seal operations | Reimplementing signature primitives or silently substituting algorithms |
 | `adapters/majik-key` | Resolve public-key sets/fingerprints and request in-place signing through a user-unlocked key handle | Exporting or persisting private key material |
 | `adapters/majik-envelope` (optional) | Future encrypted challenge transport only when decryption-key possession is explicitly required | Mandatory dependency for ordinary signing-key proof-of-possession |
+
+### Developer utilities and DRY boundary
+
+The `src/core/utils` directory owns small, deterministic helpers reused by multiple layers. Internal modules import the focused helper file they need; the public `src/core/utils/index.ts` barrel is for SDK consumers and the `majik-license/utils` package subpath.
+
+The public utility surface includes `buildLicensePayloadV1`, `createLicenseDraft`, `createLicenseDocumentV1`, `parseLicensePayloadV1`, `parseLicenseDocumentV1`, and `inspectLicenseDocumentV1`. These delegate to the existing V1 validators and immutable models rather than maintaining a second schema implementation. Pure helpers provide canonical Base64url conversion, duplicate-aware set comparison, signer-set normalization, stable JSON comparison text, digest mapping/comparison, and dotted numeric-version comparison.
+
+The stable JSON helper is never used as the signed representation. MJKLIC V1 signatures continue to use the V1 domain-separated deterministic-CBOR canonicalizer. The utilities parser and inspector are structural only: inspection always reports `verificationStatus: "unverified"`, and cryptographic trust, finalization, activation, revocation and entitlement usability remain verifier/runtime responsibilities.
+
+There is deliberately no generic migration/upgrade helper yet. No later protocol or payload-schema version is defined; changing a signed V1 payload invalidates its issuer signature and finalization attestation. A future migration must specify the source/target versions, field mapping, compatibility rules, and whether the result requires issuer re-issuance before an API is added.
 
 ### Protocol-versioned implementation model
 

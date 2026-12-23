@@ -37,6 +37,7 @@ MajikLicense is a licensing protocol and SDK, not a DRM guarantee, identity prov
 - [CLI guide](docs/CLI.md)
 - [Master plan](MASTERPLAN.md)
 - [Architecture and API design](docs/ARCHITECTURE.md)
+- [Core utilities and DRY refactor design](docs/superpowers/specs/2026-12-23-core-utils-dry-design.md)
 - [Issuance and recipient-acceptance lifecycle](docs/ISSUANCE_LIFECYCLE.md)
 - [First-party cryptographic adapters](docs/CRYPTO_ADAPTERS.md)
 - [Activation state and seat policy](docs/ACTIVATION_STATE_AND_SEATS.md)
@@ -115,6 +116,30 @@ const protocolVersion = MajikLicense.getProtocolVersion(fromJson);
 The root requires codec injection; concrete implementations are available as `CborXDeterministicCodec` and `StrictJsonCodecV1`. JSON objects are dispatched from their declared `protocolVersion`, `payload.schemaVersion`, and `containerVersion`; JSON text is decoded strictly. CBOR input is decoded once, dispatched by the declared version tuple, then normalized by that version handler's wire mapper. Unknown, missing, or unsupported versions fail closed. V1 document models use the same byte-field mapper for `toCBOR()` and `toBytes()`; `sdk.fromCBOR()`, `sdk.deserialize(bytes)`, the factory, and `MjklicContainerCodec` use the matching V1 wire codec. Parsing and inspection never establish issuer trust or cryptographic validity.
 
 The immutable V1 document model is exported as `MajikLicenseDocumentV1` / `MajikLicenseRecordV1`. The unqualified `MajikLicense` name is reserved for the root orchestrator, and future protocol handlers can return their own model types through the shared document-model contract.
+
+## Developer utilities
+
+The dedicated `majik-license/utils` subpath provides convenience functions for constructing, parsing, comparing, and structurally inspecting V1 license data without bypassing the SDK's validators.
+
+```ts
+import {
+  createLicenseDraft,
+  parseLicenseDocumentV1,
+  inspectLicenseDocumentV1,
+} from "majik-license/utils";
+
+const draft = createLicenseDraft(draftPayload);
+const document = parseLicenseDocumentV1(receivedDocument);
+const summary = inspectLicenseDocumentV1(document);
+
+console.log(summary.verificationStatus); // "unverified"
+```
+
+The utils API includes validated payload/document builders, canonical Base64url helpers, set and signer comparisons, digest helpers, stable JSON comparison text, and numeric dotted-version comparison. These helpers are delegates to the existing domain validators/models where appropriate; they are not alternate schema implementations.
+
+Inspection reports only structural fields and whether a finalization attestation is present. It does not verify that attestation, establish issuer trust, activate a subject, or authorize entitlements. Use `MajikLicenseVerifier` and the runtime gate for those decisions.
+
+No automatic migration/upgrade function is offered for V1-to-V1 documents. There is no later schema/protocol target, and mutating a signed payload invalidates its issuer signature and finalization attestation. A future upgrade must define its target-version mapping and require the appropriate issuer re-issuance/re-signing workflow.
 
 ## CLI
 
