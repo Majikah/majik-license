@@ -19,8 +19,10 @@ import {
   assertExactKeys,
   assertPlainRecord,
   assertString,
+  isJsonObjectValue,
 } from "../../core/validation/guards.js";
-import { MJKLIC_V1_CBOR_OPTIONS, type CborValue, type DeterministicCborCodec } from "../../core/cbor/types.js";
+import { MJKLIC_V1_CBOR_OPTIONS, type DeterministicCborCodec } from "../../core/cbor/types.js";
+import { toCborValue } from "../../core/cbor/value.js";
 import {
   MJKLIC_V1_FINALIZATION_DOMAIN,
 } from "../../protocol/v1/canonical.js";
@@ -29,6 +31,7 @@ import type {
   MajikSignatureEnvelopeV2Data,
 } from "../../core/types/proofs.js";
 import type { JsonObject } from "../../core/types/common.js";
+import { toMajikSignatureEnvelopeV2Data, toMajikSignatureRecordJsonObject } from "./sdk-data.js";
 import type { SignerDescriptor } from "../../core/types/key.js";
 import type {
   MajikSignatureAdapter,
@@ -125,7 +128,7 @@ function normalizeAlgorithms(
   const input = requested ?? DEFAULT_SIGNATURE_ALGORITHMS;
   assertDenseArray<string>(input, "requiredAlgorithms", 32, 1);
   const copy = Array.from(input);
-  let handlers;
+  let handlers: ReturnType<typeof resolveSignatureAlgorithms>;
   try {
     handlers = resolveSignatureAlgorithms(copy);
   } catch (error) {
@@ -163,7 +166,7 @@ function signerDescriptorsToExpected(
       throw new MajikLicenseInputError(`signerAllowlist[${index}].keys must be an array`);
     }
     assertDenseArray<unknown>(signer.keys, `signerAllowlist[${index}].keys`, 32, 1);
-    const keys = Array.from(signer.keys as readonly unknown[]);
+    const keys: unknown[] = Array.from(signer.keys);
     const seenKeyIds = new Set<string>();
     const seenAlgorithms = new Set<string>();
     const normalizedKeys = keys.map((keyInput, keyIndex) => {
@@ -188,8 +191,14 @@ function signerDescriptorsToExpected(
       }
       seenKeyIds.add(key.keyId);
       seenAlgorithms.add(key.algorithmId);
+      const algorithmId = algorithmIds.find((candidateId) => candidateId === key.algorithmId);
+      if (!algorithmId) {
+        throw new MajikLicensePolicyError(
+          `Signer descriptor algorithm ${key.algorithmId} is not part of the required set`,
+        );
+      }
       return {
-        id: key.algorithmId as KeyId,
+        id: algorithmId,
         publicKey: base64UrlToBase64(key.publicKey, `signerAllowlist[${index}].keys[${keyIndex}].publicKey`),
       };
     });
@@ -205,10 +214,11 @@ function signerDescriptorsToExpected(
       );
     }
     normalizedKeys.sort((left, right) => left.id.localeCompare(right.id));
-    return Object.freeze({
+    const normalizedSigner: ExpectedSignerV2 = Object.freeze({
       signerId: signer.signerId,
       keys: Object.freeze(normalizedKeys),
-    }) as ExpectedSignerV2;
+    });
+    return normalizedSigner;
   });
   expected.sort((left, right) => left.signerId.localeCompare(right.signerId));
   return Object.freeze(expected);
@@ -285,7 +295,7 @@ function validateFinalizationStatement(
   if (!Array.isArray(record.requiredAlgorithms)) {
     throw new MajikLicenseInputError("finalizationStatement.requiredAlgorithms must be an array");
   }
-  const supplied = Array.from(record.requiredAlgorithms as readonly string[]);
+  const supplied: unknown[] = Array.from(record.requiredAlgorithms);
   assertDenseArray<string>(supplied, "finalizationStatement.requiredAlgorithms", 32, 1);
   const expected = [...requiredAlgorithms];
   if (
@@ -390,7 +400,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
         validUntil,
         policyHash,
       });
-      return unsigned.withSignature(signature).toJSON() as unknown as MajikSignatureEnvelopeV2Data;
+      return toMajikSignatureEnvelopeV2Data(unsigned.withSignature(signature).toJSON());
     } catch (error) {
       if (error instanceof MajikLicenseError) throw error;
       throw new MajikLicenseCryptoError(
@@ -472,7 +482,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
         timestamp,
         validUntil,
       });
-      return current.withSignature(signature).toJSON() as unknown as MajikSignatureEnvelopeV2Data;
+      return toMajikSignatureEnvelopeV2Data(current.withSignature(signature).toJSON());
     } catch (error) {
       if (error instanceof MajikLicenseError) throw error;
       throw new MajikLicenseCryptoError(
@@ -627,27 +637,26 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
         throw new MajikLicensePolicyError("The issuer must sign the envelope before sealing it");
       }
       const sealed = current.withSeal(signerId);
-      const json = sealed.toJSON() as unknown as {
-        seal?: {
-          hash?: { hash?: unknown };
-          timestamp?: unknown;
-          sealedBy?: unknown;
-        };
-      };
-      const seal = json.seal;
+      const envelopeData = toMajikSignatureEnvelopeV2Data(sealed.toJSON());
+      const seal = envelopeData.seal;
+      if (!isJsonObjectValue(seal) || !isJsonObjectValue(seal.hash)) {
+        throw new MajikLicenseCryptoError("Majik Signature V2 did not return a complete envelope seal");
+      }
+      const sealHash = seal.hash.hash;
+      const sealTimestamp = seal.timestamp;
+      const sealedBy = seal.sealedBy;
       if (
-        !seal ||
-        typeof seal.hash?.hash !== "string" ||
-        typeof seal.timestamp !== "string" ||
-        typeof seal.sealedBy !== "string"
+        typeof sealHash !== "string" ||
+        typeof sealTimestamp !== "string" ||
+        typeof sealedBy !== "string"
       ) {
         throw new MajikLicenseCryptoError("Majik Signature V2 did not return a complete envelope seal");
       }
       return Object.freeze({
-        envelope: sealed.toJSON() as unknown as MajikSignatureEnvelopeV2Data,
-        sealHash: seal.hash.hash,
-        sealTimestamp: seal.timestamp,
-        sealedBy: seal.sealedBy,
+        envelope: envelopeData,
+        sealHash,
+        sealTimestamp,
+        sealedBy,
       });
     } catch (error) {
       if (error instanceof MajikLicenseError) throw error;
@@ -690,7 +699,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
 
     try {
       const statementBytes = this.#cbor.encode(
-        { ...statement } as unknown as CborValue,
+        toCborValue(statement, "finalizationStatement"),
         MJKLIC_V1_CBOR_OPTIONS,
       );
       if (!(statementBytes instanceof Uint8Array) || statementBytes.byteLength === 0) {
@@ -707,7 +716,7 @@ export class MajikSignatureV2Adapter implements MajikSignatureAdapter {
         timestamp: statement.finalizedAt,
         validUntil,
       });
-      return signature.toJSON() as unknown as JsonObject;
+      return toMajikSignatureRecordJsonObject(signature.toJSON());
     } catch (error) {
       if (error instanceof MajikLicenseError) throw error;
       throw new MajikLicenseCryptoError(
