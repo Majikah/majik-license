@@ -20,6 +20,16 @@ export function toV1CborValue(input: unknown, field = "value"): CborValue {
     return Object.is(input, -0) ? 0 : input;
   }
   if (input instanceof Uint8Array) return Uint8Array.from(input);
+  if (input instanceof Map) {
+    const result = new Map<string, CborValue>();
+    for (const [key, value] of input) {
+      if (typeof key !== "string" || result.has(key)) {
+        throw new MajikLicenseInputError(`${field} map keys must be unique strings`);
+      }
+      result.set(key, toV1CborValue(value, `${field}.${key}`));
+    }
+    return result;
+  }
   if (Array.isArray(input)) {
     return input.map((item, index) => toV1CborValue(item, `${field}[${index}]`));
   }
@@ -30,7 +40,7 @@ export function toV1CborValue(input: unknown, field = "value"): CborValue {
   if (prototype !== Object.prototype && prototype !== null) {
     throw new MajikLicenseInputError(`${field} must be a plain object`);
   }
-  const result: Record<string, CborValue> = Object.create(null) as Record<string, CborValue>;
+  const result: Record<string, CborValue> = Object.create(null);
   for (const key of Reflect.ownKeys(input)) {
     if (typeof key !== "string") {
       throw new MajikLicenseInputError(`${field} must not contain symbol keys`);
