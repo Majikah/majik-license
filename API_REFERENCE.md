@@ -137,6 +137,7 @@ The SDK also exports concrete lifecycle services for advanced integrations:
 | `MajikLicenseIssuerV1Service` | Signs the canonical payload, manages issuer-side acceptance collection, seals the envelope, and creates the finalization attestation. |
 | `MajikLicenseRecipientV1Service` | Validates issuer trust and the pending envelope, then adds one recipient acceptance record. |
 | `MajikLicenseVerifierV1Service` | Verifies issuer trust, signatures, algorithms, acceptance, validity, audience, subject, activation, revocation, device proofs, and extensions. |
+| `MajikLicenseActivationReceiptVerifierV1` | Verifies detached activation receipts against independent activation-authority trust and durable single-use challenge/seat state. |
 
 These services require host-supplied providers where appropriate. See the [installation guide](INSTALLATION_GUIDE.md) and [provider contracts](docs/ARCHITECTURE.md).
 
