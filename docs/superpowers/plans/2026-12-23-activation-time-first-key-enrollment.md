@@ -16,7 +16,7 @@
 - Bind the exact finalized .mjklic digest, license, issuer, authority, subject, full candidate key set/fingerprint, exact recipient algorithm set, challenge ID, 32-byte nonce, and canonical timestamps.
 - Require proof from a local non-exporting key provider; do not export or serialize private key material.
 - Verify the recipient proof and activation authority receipt signature before consuming state.
-- Bind first-time/pre-enrolled mode, key-set digest, and first-time proof digest into durable atomic activation state.
+- Bind first-time/pre-enrolled mode, candidate fingerprint, key-set digest, and exact recipient proof algorithm set into durable atomic activation state.
 - Do not mutate LicensePayloadV1, the signature envelope, finalization attestation, or finalized document.
 - Do not let activation enrollment satisfy recipient acceptance or subject-session policies that require an issuer-pre-enrolled key.
 - Fail closed on missing authentication, malformed proof, wrong context, unsupported/partial algorithms, replay, state failure, or authority trust failure.
@@ -98,7 +98,7 @@ Cover at least:
 - Invalid recipient proof signature, partial hybrid signature, unsupported algorithm, wrong signer/domain/timestamp/validUntil.
 - Tampered receipt binding or fingerprint is rejected by the authority signature and exact context/key-set checks.
 - Challenge mode mismatch, key-set digest substitution, or recipient algorithm-set substitution.
-- State-provider not-found, expiry, binding mismatch, replay, activation-ID conflict, seat exhaustion, malformed output, unavailable state, exact retry, and concurrency.
+- State-provider not-found, expiry, binding mismatch, enrollment-mode mismatch, key-set/algorithm substitution, replay, activation-ID conflict, seat exhaustion, malformed output, unavailable state, exact retry, and concurrency.
 - First-time flow never bypasses acceptance-enabled or session-proof policies.
 - Changing an existing subject binding never falls back to first-time enrollment.
 - Challenge state is consumed only after the trusted authority receipt signature and SDK-verifiable binding checks pass; the authority must verify the transient recipient proof before signing.
@@ -135,7 +135,7 @@ Do not add CI/GitHub Actions workflows. No test, typecheck, build, production da
 - A keyless subject on an activation-required finalized license can be enrolled only through an authenticated activation authority and fresh proof of possession.
 - The signed receipt binds the exact finalized license, issuer, subject, complete public-key set/fingerprint, proof, and activation authority.
 - Pre-enrolled activation receipts remain compatible and never fall back to first-time mode after a binding mismatch.
-- Challenge/state storage enforces mode, key-set, proof-digest, replay, and seat invariants atomically.
+- Challenge/state storage enforces enrollment mode, candidate fingerprint, key-set, algorithm-set, replay, and seat invariants atomically.
 - The license document, signed payload, issuer signature, seal, and finalization attestation remain unchanged.
 - Activation cannot be used to bypass recipient acceptance, subject-session, or device-proof policies.
 - Maintainer-run validation and provider concurrency evidence are recorded before implementation merge.
