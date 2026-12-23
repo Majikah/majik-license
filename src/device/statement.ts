@@ -54,6 +54,7 @@ export function buildDeviceProofStatementV1(
     typeof device.signerId !== "string" ||
     device.signerId.length === 0 || device.signerId.length > 256 ||
     device.status !== "active" ||
+    device.revokedAt !== undefined ||
     !Array.isArray(device.requiredAlgorithms) ||
     device.requiredAlgorithms.length === 0 ||
     device.requiredAlgorithms.length > 32 ||
@@ -177,6 +178,7 @@ export function encodeDeviceProofStatementV1(
 
 export interface CreateDeviceProofV1Options extends BuildDeviceProofStatementV1Options {
   readonly signingProvider: DeviceProofSigningProvider;
+  readonly allowExperimental?: boolean;
 }
 
 /**
@@ -198,6 +200,7 @@ export async function createDeviceProofV1(
     payload,
     domain: MJKLIC_V1_DEVICE_SESSION_DOMAIN,
     requiredAlgorithms: statement.requiredAlgorithms,
+    ...(options.allowExperimental === true ? { allowExperimental: true } : {}),
     timestamp: options.provedAt,
     validUntil: options.challenge.expiresAt,
   });
