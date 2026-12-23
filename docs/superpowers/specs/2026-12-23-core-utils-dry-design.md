@@ -33,10 +33,10 @@ The SDK's current security model is non-negotiable: parsing and inspection never
 
 Create focused modules under `src/core/utils`:
 
-- `encoding.ts`: canonical unpadded Base64url encode/decode and conversion to standard Base64. Invalid input raises the SDK's typed input error; wire decoding preserves its existing parse-error boundary for non-byte CBOR values.
+- `encoding.ts`: canonical standard Base64 and unpadded Base64url encode/decode/conversion. Invalid input raises the SDK's typed input error; wire decoding preserves its existing parse-error boundary for non-byte CBOR values.
 - `collections.ts`: deterministic string-set comparison and sorted unique strings. Duplicate handling is explicit so existing issuer/recipient behavior and verifier strictness remain unchanged.
 - `serialization.ts`: deterministic JSON stringification for JSON-compatible values, used only for stable comparisons—not as a replacement for the normative CBOR signature format.
-- `signers.ts`: normalize signer descriptors and compare signer sets. The algorithm-ID resolver is injected so core remains independent of Majik Signature's registry.
+- `signers.ts`: build signer descriptors from trusted key records or subject bindings, normalize descriptors and compare signer sets. The algorithm-ID resolver is injected so core remains independent of Majik Signature's registry.
 - `digests.ts`: map a Majik Signature hash JSON value into the protocol's `LicenseDigest` and compare digests.
 - `versions.ts`: compare dotted numeric version strings without lossy JavaScript-number conversion; malformed or unsupported version text returns `undefined`.
 

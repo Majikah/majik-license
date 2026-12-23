@@ -46,19 +46,23 @@ Implementation and documentation changes are committed on `refactor/core-utils-d
 - Create: `test/unit/core-utils.test.ts`
 
 **Interfaces:**
+- `encodeBase64(bytes: Uint8Array): string`
 - `encodeBase64Url(bytes: Uint8Array): string`
 - `decodeBase64Url(value: unknown, field?: string): Uint8Array`
 - `decodeBase64UrlToBase64(value: unknown, field?: string): string`
 - `sortUniqueStrings(values: readonly string[]): readonly string[]`
 - `equalStringSets(left, right, options?): boolean`, with duplicate handling explicit.
 - `stableStringify(value: unknown): string`
+- `buildSignerDescriptorFromTrustedKey(trusted, algorithmIds, options?): SignerDescriptorBuildResult`
+- `buildSignerDescriptorFromBinding(binding, algorithmIds): SignerDescriptorBuildResult`
 - `toExpectedSignerDescriptor(descriptor, resolveKeyIds): ExpectedSignerDescriptor`
 - `equalSignerSets(left, right): boolean`
+- `hasUniqueStrings(values): boolean`
 - `toLicenseDigest(digest: { alg: string; hash: string }): LicenseDigest`
 - `equalLicenseDigests(left, right): boolean`
 - `compareNumericVersionStrings(left: string, right: string): number | undefined`
 
-- [ ] Write unit tests first for valid/invalid Base64url, duplicate-aware string-set behavior, nested stable object ordering, signer/key ordering, digest mapping, and large dotted-version comparisons.
+- [ ] Write unit tests first for valid/invalid Base64 and Base64url, duplicate-aware string-set behavior, nested stable object ordering, trusted/subject signer descriptor construction and key-size bounds, signer/key ordering, digest mapping, and large dotted-version comparisons.
 - [ ] Run `npm test -- test/unit/core-utils.test.ts`; confirm the tests fail because the utility modules/exports do not yet exist.
 - [ ] Implement the six focused modules with pure transformations and typed errors. Keep the Majik Signature key-ID resolver as an injected function.
 - [ ] Re-run the focused test and the full suite; expected: all new cases pass and existing cases remain green.
@@ -71,6 +75,10 @@ Implementation and documentation changes are committed on `refactor/core-utils-d
 - Modify: `src/core/validation/payload-validator.ts`
 - Modify: `src/core/validation/document-validator.ts`
 - Modify: `src/protocol/v1/payload-wire.ts`
+- Modify: `src/protocol/v1/activation-receipt.ts`
+- Modify: `src/activation/activation-receipt-verifier-v1.ts`
+- Modify: `src/adapters/majik-key/majik-key-provider-adapter.ts`
+- Modify: `src/adapters/majik-signature/majik-signature-v2-adapter.ts`
 - Modify: `src/issuer/majik-license-issuer-v1-service.ts`
 - Modify: `src/recipient/majik-license-recipient-v1-service.ts`
 - Modify: `src/verifier/majik-license-verifier-v1-service.ts`
@@ -84,7 +92,7 @@ Implementation and documentation changes are committed on `refactor/core-utils-d
 - [ ] Add/extend guard tests before changing validator call sites.
 - [ ] Run the focused validator tests and confirm the new guard tests fail before implementation.
 - [ ] Centralize the shared guards; remove duplicate validator-local wrappers.
-- [ ] Replace repeated Base64url, signer normalization/comparison, string-set and digest mapping bodies with the shared pure helpers.
+- [ ] Replace repeated Base64/Base64url, trusted/subject signer descriptor construction, signer normalization/comparison, string-set and digest mapping bodies with the shared pure helpers across lifecycle services, activation verification, and adapters.
 - [ ] Preserve the verifier's duplicate rejection and issuer/recipient's current set comparison behavior explicitly.
 - [ ] Run `npm run typecheck`, `npm run typecheck:test`, the focused validation/lifecycle tests and `npm test`; expected: no type errors or test failures.
 - [ ] Commit: `refactor(core): deduplicate validation and lifecycle helpers`.
