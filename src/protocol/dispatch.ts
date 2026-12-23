@@ -9,8 +9,12 @@ export class MajikLicenseProtocolDispatcher {
     if (!Array.isArray(handlers)) {
       throw new MajikLicenseInputError("Protocol handlers must be provided as an array");
     }
+    // Array.isArray narrows readonly arrays to any[] in TypeScript's standard
+    // library declaration. Restore the constructor's declared contract after
+    // the runtime array check before inspecting individual handler entries.
+    const registeredHandlers: readonly ProtocolHandler[] = handlers;
     const registry = new Map<number, ProtocolHandler>();
-    for (const handler of handlers) {
+    for (const handler of registeredHandlers) {
       if (!Number.isSafeInteger(handler.protocolVersion) || handler.protocolVersion < 1) {
         throw new MajikLicenseInputError("Protocol handler version must be a positive safe integer");
       }
