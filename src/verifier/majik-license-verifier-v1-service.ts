@@ -587,9 +587,21 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     const signerSubjects = new Map<string, { subjectId: string; descriptor: SignerDescriptor; binding: SubjectKeyBinding }>();
     if (payload.acceptancePolicy.mode !== "none") {
       for (const subject of payload.subjects) {
-        const fingerprint = subject.acceptanceKeyBindingFingerprint!;
-        const binding = subject.keyBindings!.find((candidate) => candidate.fingerprint === fingerprint)!;
-        const descriptor = signerDescriptors.find((candidate) => candidate.signerId === fingerprint)!;
+        const fingerprint = subject.acceptanceKeyBindingFingerprint;
+        const binding = fingerprint === undefined
+          ? undefined
+          : subject.keyBindings?.find((candidate) => candidate.fingerprint === fingerprint);
+        const descriptor = fingerprint === undefined
+          ? undefined
+          : signerDescriptors.find((candidate) => candidate.signerId === fingerprint);
+        if (!fingerprint || !binding || !descriptor) {
+          addIssue(
+            "recipient-acceptance",
+            "RECIPIENT_SIGNER_BINDING_INVALID",
+            "A subject is missing its issuer-designated acceptance-key binding or signer descriptor.",
+          );
+          return finish(true, activationRequired ? "required" : "not-required");
+        }
         signerSubjects.set(fingerprint, { subjectId: subject.subjectId, descriptor, binding });
       }
     }
@@ -674,32 +686,39 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     }
     checks["recipient-acceptance"] = true;
 
-    const envelopeJson = envelope.toJSON() as unknown as {
-      seal?: {
-        hash?: { alg?: string; hash?: string };
-        timestamp?: string;
-        sealedBy?: string;
-      };
-    };
-    const seal = envelopeJson.seal;
-    if (!envelope.isSealed || !seal ||
-        typeof seal.hash?.alg !== "string" ||
-        typeof seal.hash.hash !== "string" ||
-        typeof seal.timestamp !== "string" ||
-        typeof seal.sealedBy !== "string" ||
-        seal.sealedBy !== trusted.signerId) {
+    const seal = envelopeData.seal;
+    if (!envelope.isSealed || seal === undefined || !isJsonObjectValue(seal)) {
+      addIssue("seal", "ENVELOPE_SEAL_INVALID", "Finalized license must have a seal created by its independently trusted issuer.");
+      return finish(true, activationRequired ? "required" : "not-required");
+    }
+    const sealHash = seal.hash;
+    if (sealHash === undefined || !isJsonObjectValue(sealHash)) {
+      addIssue("seal", "ENVELOPE_SEAL_INVALID", "Finalized license seal hash is malformed.");
+      return finish(true, activationRequired ? "required" : "not-required");
+    }
+    const sealAlgorithm = sealHash.alg;
+    const sealHashValue = sealHash.hash;
+    const sealTimestamp = seal.timestamp;
+    const sealedBy = seal.sealedBy;
+    if (
+      typeof sealAlgorithm !== "string" ||
+      typeof sealHashValue !== "string" ||
+      typeof sealTimestamp !== "string" ||
+      typeof sealedBy !== "string" ||
+      sealedBy !== trusted.signerId
+    ) {
       addIssue("seal", "ENVELOPE_SEAL_INVALID", "Finalized license must have a seal created by its independently trusted issuer.");
       return finish(true, activationRequired ? "required" : "not-required");
     }
     try {
-      assertCanonicalTimestamp(seal.timestamp, "envelope.seal.timestamp");
+      assertCanonicalTimestamp(sealTimestamp, "envelope.seal.timestamp");
     } catch {
       addIssue("seal", "ENVELOPE_SEAL_TIMESTAMP_INVALID", "Envelope seal timestamp is malformed.");
       return finish(true, activationRequired ? "required" : "not-required");
     }
-    if (Date.parse(seal.timestamp) > nowMs ||
-        Date.parse(seal.timestamp) < issuedAtMs ||
-        (expiresAtMs !== undefined && Date.parse(seal.timestamp) >= expiresAtMs)) {
+    if (Date.parse(sealTimestamp) > nowMs ||
+        Date.parse(sealTimestamp) < issuedAtMs ||
+        (expiresAtMs !== undefined && Date.parse(sealTimestamp) >= expiresAtMs)) {
       addIssue("seal", "ENVELOPE_SEAL_TIME_INVALID", "Envelope seal timestamp is outside the license validity window.");
       return finish(true, activationRequired ? "required" : "not-required");
     }
@@ -726,8 +745,8 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       assertCanonicalTimestamp(statement.finalizedAt, "finalization.finalizedAt");
       const statementSealHash = statement.sealHash;
       const actualSealHash = {
-        algorithm: seal.hash.alg.replace(/^hash:/, ""),
-        value: seal.hash.hash,
+        algorithm: sealAlgorithm.replace(/^hash:/, ""),
+        value: sealHashValue,
       };
       const payloadDigest = digestBytes(canonicalPayload);
       const sealedEnvelopeBytes = this.#cbor.encode(
@@ -744,10 +763,10 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
         sameDigest(statement.payloadDigest, payloadDigest) &&
         sameDigest(statement.sealedEnvelopeDigest, sealedEnvelopeDigest) &&
         sameDigest(statementSealHash, actualSealHash) &&
-        statement.sealTimestamp === seal.timestamp &&
+        statement.sealTimestamp === sealTimestamp &&
         statement.sealedBy === trusted.signerId &&
         sameStrings(statement.requiredAlgorithms, algorithmIds) &&
-        Date.parse(statement.finalizedAt) >= Date.parse(seal.timestamp) &&
+        Date.parse(statement.finalizedAt) >= Date.parse(sealTimestamp) &&
         Date.parse(statement.finalizedAt) <= nowMs;
       if (expectedStatementValid && typeof this.#signature.verifyDetached === "function") {
         const statementBytes = this.#cbor.encode(
@@ -873,6 +892,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
           const matches = subject?.keyBindings?.filter((binding) =>
             binding.fingerprint === receiptStatement.recipientKeyFingerprint,
           ) ?? [];
+          const matchedBinding = matches[0];
           const exactLicenseDigest = digestBytes(license.toBytes());
           const receiptDigest = receiptStatement.finalizedLicenseDigest;
           const receiptDigestWellFormed = Boolean(
@@ -889,6 +909,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
             typeof receiptStatement.activationAuthority.authorityId !== "string" ||
             typeof receiptStatement.activationAuthority.keyId !== "string" ||
             !subject ||
+            !matchedBinding ||
             matches.length !== 1 ||
             receiptStatement.recipientKeyBinding?.fingerprint !== receiptStatement.recipientKeyFingerprint ||
             receiptStatement.licenseId !== payload.licenseId ||
@@ -906,8 +927,8 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
                 finalizedLicenseDigest: exactLicenseDigest,
                 issuerId: payload.issuer.issuerId,
                 subjectId: options.subjectId,
-                recipientKeyFingerprint: matches[0]!.fingerprint,
-                expectedSubjectKeyBinding: matches[0]!,
+                recipientKeyFingerprint: matchedBinding.fingerprint,
+                expectedSubjectKeyBinding: matchedBinding,
                 licenseIssuedAt: payload.validity.issuedAt,
                 ...(payload.validity.notBefore !== undefined
                   ? { licenseNotBefore: payload.validity.notBefore }
