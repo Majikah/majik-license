@@ -286,6 +286,32 @@ function validateStatementShape(value: unknown): ActivationReceiptStatementV1 {
   });
 }
 
+/**
+ * Parse and detach an untrusted JSON activation receipt before it enters a
+ * typed verification or CLI boundary. This performs structural validation;
+ * cryptographic trust and state validation remain the verifier's job.
+ */
+export function parseActivationReceiptV1(value: unknown): ActivationReceiptV1 {
+  const receipt = assertPlainRecord(value, "activationReceipt");
+  assertExactKeys(receipt, RECEIPT_KEYS, "activationReceipt");
+  if (receipt.format !== "MJKLIC-ACTIVATION-RECEIPT" || receipt.version !== 1) {
+    throw new Error("Activation receipt format or version is unsupported");
+  }
+  const statement = validateStatementShape(receipt.statement);
+  const authoritySignature = cloneAndFreezeJsonObject(
+    receipt.authoritySignature,
+    DEFAULT_LICENSE_LIMITS.maxNestingDepth,
+    "activationReceipt.authoritySignature",
+    DEFAULT_LICENSE_LIMITS.maxMetadataStringBytes,
+  );
+  return Object.freeze({
+    format: "MJKLIC-ACTIVATION-RECEIPT",
+    version: 1,
+    statement,
+    authoritySignature,
+  });
+}
+
 function invalid(reasonCode: string): ActivationReceiptVerificationResult {
   return Object.freeze({ valid: false, reasonCode });
 }
@@ -343,18 +369,13 @@ export class MajikLicenseActivationReceiptVerifierV1 implements ActivationReceip
   ): Promise<ActivationReceiptVerificationResult> {
     try {
       if (!input || typeof input !== "object" || Array.isArray(input)) return invalid("ACTIVATION_RECEIPT_INVALID");
-      const receipt = assertPlainRecord(input, "activationReceipt");
-      assertExactKeys(receipt, RECEIPT_KEYS, "activationReceipt");
-      if (receipt.format !== "MJKLIC-ACTIVATION-RECEIPT" || receipt.version !== 1) {
+      const receiptRecord = assertPlainRecord(input, "activationReceipt");
+      assertExactKeys(receiptRecord, RECEIPT_KEYS, "activationReceipt");
+      if (receiptRecord.format !== "MJKLIC-ACTIVATION-RECEIPT" || receiptRecord.version !== 1) {
         return invalid("ACTIVATION_RECEIPT_VERSION_UNSUPPORTED");
       }
-      const statement = validateStatementShape(receipt.statement);
-      const authoritySignature = cloneAndFreezeJsonObject(
-        receipt.authoritySignature,
-        DEFAULT_LICENSE_LIMITS.maxNestingDepth,
-        "activationReceipt.authoritySignature",
-        DEFAULT_LICENSE_LIMITS.maxMetadataStringBytes,
-      );
+      const receipt = parseActivationReceiptV1(receiptRecord);
+      const { statement, authoritySignature } = receipt;
       if (!context || typeof context !== "object") return invalid("ACTIVATION_CONTEXT_INVALID");
       assertCanonicalTimestamp(context.now, "activationContext.now");
       assertCanonicalTimestamp(context.licenseIssuedAt, "activationContext.licenseIssuedAt");
