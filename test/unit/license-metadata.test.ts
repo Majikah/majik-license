@@ -147,6 +147,26 @@ describe("LicenseMetadata V1", () => {
     })).toThrow(/dense array/i);
   });
 
+  it("enforces aggregate metadata depth, node, extension, and byte limits", () => {
+    const metadata = {
+      software: { name: "Software" },
+      issuer: { name: "Publisher" },
+      application: { name: "Application" },
+      "com.example.first": "one",
+      "com.example.second": "two",
+    };
+    expect(() => validateLicenseMetadata(metadata, { maxExtensions: 1 }))
+      .toThrow(/too many custom fields/);
+    expect(() => validateLicenseMetadata(metadata, { maxNodes: 4 }))
+      .toThrow(/node limit/);
+    expect(() => validateLicenseMetadata(metadata, { maxNestingDepth: 1 }))
+      .toThrow(/nesting depth/);
+    expect(() => validateLicenseMetadata(metadata, { maxMetadataStringBytes: 8 }))
+      .toThrow(/string exceeds/);
+    expect(() => validateLicenseMetadata(metadata, { maxDocumentBytes: 10 }))
+      .toThrow(/document byte limit/);
+  });
+
   it("deeply clones and freezes caller-owned metadata", () => {
     const source = {
       software: { name: "Software" },
