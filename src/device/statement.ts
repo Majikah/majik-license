@@ -89,6 +89,7 @@ export function buildDeviceProofStatementV1(
   }
 
   const canonicalPayload = new DeterministicCborV1PayloadCanonicalizer(cbor).encode(license.payload);
+  const requiredAlgorithms = Object.freeze([...device.requiredAlgorithms].sort());
   const canonicalDeviceKeys = [...device.keys].sort((left, right) =>
     left.algorithmId < right.algorithmId ? -1 :
       left.algorithmId > right.algorithmId ? 1 : 0,
@@ -117,7 +118,7 @@ export function buildDeviceProofStatementV1(
     deviceSignerId: device.signerId,
     deviceKeySetDigest,
     deviceKeyFingerprint: device.fingerprint,
-    requiredAlgorithms: Object.freeze(Array.from(device.requiredAlgorithms)),
+    requiredAlgorithms,
     challengeId: challenge.challengeId,
     nonce: Uint8Array.from(challenge.nonce),
     challengeIssuedAt: challenge.issuedAt,
