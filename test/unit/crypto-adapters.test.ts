@@ -98,8 +98,11 @@ describe("cryptographic SDK conversion boundaries", () => {
 
     expect(envelope).not.toBe(source);
     expect(Object.isFrozen(envelope)).toBe(true);
-    expect(Object.isFrozen(envelope.signatures)).toBe(true);
-    expect(Object.isFrozen(envelope.signatures[0])).toBe(true);
+    const signatures = envelope.signatures;
+    expect(Array.isArray(signatures)).toBe(true);
+    if (!Array.isArray(signatures)) throw new Error("Expected signature array");
+    expect(Object.isFrozen(signatures)).toBe(true);
+    expect(Object.isFrozen(signatures[0])).toBe(true);
     expect(record).not.toBe(source.signatures[0]);
     expect(Object.isFrozen(record)).toBe(true);
     expect(() => toMajikSignatureEnvelopeV2Data({ version: 1 })).toThrow(/version 2/i);
