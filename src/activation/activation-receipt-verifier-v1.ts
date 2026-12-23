@@ -1,5 +1,7 @@
 import {
   MajikLicenseConfigurationError,
+  MajikLicenseError,
+  MajikLicenseInputError,
 } from "../core/errors/index.js";
 import type { ActivationReceiptV1, ActivationReceiptStatementV1 } from "../core/types/activation.js";
 import type { LicenseDigest } from "../core/types/proofs.js";
@@ -292,24 +294,29 @@ function validateStatementShape(value: unknown): ActivationReceiptStatementV1 {
  * cryptographic trust and state validation remain the verifier's job.
  */
 export function parseActivationReceiptV1(value: unknown): ActivationReceiptV1 {
-  const receipt = assertPlainRecord(value, "activationReceipt");
-  assertExactKeys(receipt, RECEIPT_KEYS, "activationReceipt");
-  if (receipt.format !== "MJKLIC-ACTIVATION-RECEIPT" || receipt.version !== 1) {
-    throw new Error("Activation receipt format or version is unsupported");
+  try {
+    const receipt = assertPlainRecord(value, "activationReceipt");
+    assertExactKeys(receipt, RECEIPT_KEYS, "activationReceipt");
+    if (receipt.format !== "MJKLIC-ACTIVATION-RECEIPT" || receipt.version !== 1) {
+      throw new MajikLicenseInputError("Activation receipt format or version is unsupported");
+    }
+    const statement = validateStatementShape(receipt.statement);
+    const authoritySignature = cloneAndFreezeJsonObject(
+      receipt.authoritySignature,
+      DEFAULT_LICENSE_LIMITS.maxNestingDepth,
+      "activationReceipt.authoritySignature",
+      DEFAULT_LICENSE_LIMITS.maxMetadataStringBytes,
+    );
+    return Object.freeze({
+      format: "MJKLIC-ACTIVATION-RECEIPT",
+      version: 1,
+      statement,
+      authoritySignature,
+    });
+  } catch (error) {
+    if (error instanceof MajikLicenseError) throw error;
+    throw new MajikLicenseInputError("Activation receipt structure is invalid", { cause: error });
   }
-  const statement = validateStatementShape(receipt.statement);
-  const authoritySignature = cloneAndFreezeJsonObject(
-    receipt.authoritySignature,
-    DEFAULT_LICENSE_LIMITS.maxNestingDepth,
-    "activationReceipt.authoritySignature",
-    DEFAULT_LICENSE_LIMITS.maxMetadataStringBytes,
-  );
-  return Object.freeze({
-    format: "MJKLIC-ACTIVATION-RECEIPT",
-    version: 1,
-    statement,
-    authoritySignature,
-  });
 }
 
 function invalid(reasonCode: string): ActivationReceiptVerificationResult {
