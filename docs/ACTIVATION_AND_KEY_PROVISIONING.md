@@ -78,7 +78,7 @@ The activation authority must authenticate its receipt. The verifier must resolv
 
 If the license already contains an issuer-authenticated subject key binding, the activation authority verifies proof against that binding and repeats the exact public SubjectKeyBinding in the receipt. If no recipient key was supplied when the draft was created, the intended V1 extension allows the activation authority to perform first-time key enrollment during activation: authenticate the publisher account/subject, receive the recipient's complete public-key descriptor set, verify a fresh proof of possession, and include that complete public binding plus the proof evidence in the signed activation receipt. This does not rewrite the finalized license. The receipt becomes the trusted activation-time evidence associating that key set with the license subject. **This first-time path is designed but not yet implemented by the current SDK verifier.** See the [first-key enrollment design](superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md).
 
-For first-time enrollment, the provider-issued challenge must additionally contain a 32-byte nonce, the canonical candidate key-set digest, the exact recipient proof algorithm set selected by trusted activation-service policy, and the first-time enrollment mode. The receipt authority signature covers the detached recipient proof evidence as well as the complete public binding. The SDK's detailed proof and state rules are specified in the [activation-time first-key enrollment design](superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md).
+For first-time enrollment, the provider-issued challenge must additionally contain a 32-byte nonce, the canonical candidate key-set digest, the exact recipient proof algorithm set selected by trusted activation-service policy, and the first-time enrollment mode. The activation authority verifies the transient recipient proof before signing the existing receipt statement, which already binds the complete public key binding to the exact subject/license. The proof itself is not stored in the receipt. The SDK's detailed proof and state rules are specified in the [activation-time first-key enrollment design](superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md).
 
 The activation service must enforce any global single-use, seat, device-count, transfer, and reactivation limits using trusted server-side state. Challenges must be random, short-lived, purpose- and context-bound, and single-use. Replayed, expired, mismatched, or revoked activation receipts fail closed.
 
@@ -104,16 +104,6 @@ interface ActivationReceiptStatementV1 {
   readonly subjectId: SubjectId;
   readonly recipientKeyBinding: SubjectKeyBinding;
   readonly recipientKeyFingerprint: KeyFingerprint;
-  /** First-time enrollment evidence; required only when the issuer-signed subject has no key binding. */
-  readonly recipientKeyProof?: {
-    readonly nonce: Base64Url;
-    readonly challengeIssuedAt: IsoDateTime;
-    readonly challengeExpiresAt: IsoDateTime;
-    readonly provedAt: IsoDateTime;
-    readonly recipientKeyBindingDigest: LicenseDigest;
-    readonly requiredAlgorithms: readonly AlgorithmId[];
-    readonly signature: JsonObject;
-  };
   /** Exact activation-authority receipt-signature algorithm set. */
   readonly requiredAlgorithms: readonly AlgorithmId[];
   readonly deviceKeyFingerprint?: KeyFingerprint;
