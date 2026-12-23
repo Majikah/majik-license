@@ -746,10 +746,21 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       const proofDigest = digestToLicenseValue(MajikHash.digest(signatureBytes).toJSON());
       let consumed: Awaited<ReturnType<SubjectEnrollmentStateProvider["consumeChallenge"]>>;
       try {
+        const challengeContext = {
+          issuerId: request.issuerId,
+          issuerKeyId: request.issuerKeyId,
+          licenseId: request.licenseId,
+          audiences: request.audiences,
+          subjectId: request.subjectId,
+          subjectKeyFingerprint: request.subjectKeyFingerprint,
+          subjectKeySetDigest: request.subjectKeySetDigest,
+          requiredAlgorithms: request.requiredAlgorithms,
+        };
         consumed = await stateProvider.consumeChallenge({
-          ...request,
+          ...challengeContext,
           challenge,
           provedAt,
+          consumedAt: now,
           proofDigest,
         });
       } catch (error) {
