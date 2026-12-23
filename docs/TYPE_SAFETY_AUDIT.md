@@ -142,7 +142,7 @@ The changes are service-boundary typing and explicit invariant checks only. The 
 - `test/cli/provider.test.ts`, `test/cli/lifecycle.test.ts`, and `test/cli/verification.test.ts`: cover non-function provider exports, incomplete resolver facades, and malformed activation receipt JSON rejected before verifier invocation.
 - `test/type-contracts.test.ts`: assert the exported CLI handler, provider-module, main-option, and generic `CliResult` contracts, including invalid result combinations.
 - `scripts/type-safety-audit.mjs` and the `audit:types` package command: add a TypeScript compiler-API inventory for explicit/inferred `any`, explicit `unknown`, broad records/index signatures, type assertions, double assertions, and non-null assertions. Run with `npm run audit:types`; add `-- --write` to generate `docs/TYPE_SAFETY_AUDIT_AST.md`.
-- `test/SCENARIO_MATRIX.md` and `CHECKLIST.md`: map the Issue #20 lifecycle coverage areas and add the additional CLI/provider boundary cases.
+- `test/SCENARIO_MATRIX.md` and `CHECKLIST.md`: map the Issue #20 lifecycle coverage areas, including concurrent in-memory activation reservation/consumption contract coverage, and add the additional CLI/provider boundary cases.
 
 The CLI handler signatures and runtime lifecycle policy are intended to remain unchanged. The receipt parser adds explicit structural validation before verification; it does not establish authority trust, verify cryptographic signatures, or consume activation state. The scenario matrix maps existing repository-owned test coverage and does not claim production host adapters, independent interoperability, sustained fuzzing, or external security review.
 
