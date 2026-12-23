@@ -213,6 +213,10 @@ describe("MajikLicenseActivationReceiptVerifierV1", () => {
       finalizedLicenseDigest: { algorithm: unknown; value: unknown };
     };
     expect(wire.recipientKeyBinding.keys[0]?.publicKey).toBeInstanceOf(Uint8Array);
+    expect(Object.isFrozen(wire)).toBe(true);
+    expect(Object.isFrozen(wire.recipientKeyBinding)).toBe(true);
+    expect(Object.isFrozen(wire.recipientKeyBinding.keys)).toBe(true);
+    expect(Object.isFrozen(wire.recipientKeyBinding.keys[0])).toBe(true);
     expect(wire.finalizedLicenseDigest.algorithm).toBe(receipt.statement.finalizedLicenseDigest.algorithm);
     expect(wire.finalizedLicenseDigest.value).toBe(receipt.statement.finalizedLicenseDigest.value);
   });
