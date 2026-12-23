@@ -1,6 +1,6 @@
 # MajikLicense TypeScript Type-Safety Audit — Baseline
 
-**Status:** Baseline inventory complete. Batch 1 (validated domain construction) was merged in PR #31. Batch 2 (serialization and protocol wire mappings) is in progress on `refactor/type-safety-protocol-wire-mapping`; maintainer-run validation is pending for that batch.  
+**Status:** Baseline inventory complete. Batch 1 (validated domain construction) was merged in PR #31. Batch 2 (serialization and protocol wire mappings) was merged in PR #32. Batch 3 (cryptographic adapter boundaries) is in progress on `refactor/type-safety-crypto-adapters`; maintainer-run validation is pending.  
 **Tracking:** [Issue #23](https://github.com/Majikah/majik-license/issues/23).  
 **Baseline:** `main` at `9eab77b898a65331996f0476fbfebed63929ba5a132183c5c54e1dd8e3c97388` (after Phase 6 PR #29 was merged).
 
@@ -79,7 +79,7 @@ The exact line references may move as the audit proceeds. A double assertion is 
 - `src/activation/activation-receipt-verifier-v1.ts`: construct the activation statement, authority descriptor, digest, and recipient binding from narrowed fields; clone/freeze the signature object before calling the signature adapter.
 - `src/core/validation/guards.ts`: add reusable immutable JSON-object cloning and explicit JSON-object narrowing helpers.
 
-The public domain shape and protocol semantics are intended to remain unchanged. Runtime validation is retained, with explicit rejection of undefined record fields and detached immutable snapshots at the validation boundary. The V1 payload/document CBOR wire mapping is being remediated in Batch 2. Activation-receipt wire conversion and remaining JSON/CBOR codec hotspots are still under review.
+The public domain shape and protocol semantics are intended to remain unchanged. Runtime validation is retained, with explicit rejection of undefined record fields and detached immutable snapshots at the validation boundary. V1 payload/document CBOR wire mapping was remediated in Batch 2. Activation-receipt wire conversion and remaining JSON/CBOR codec hotspots remain separately reviewable.
 
 **Regression coverage added:** payload nested-value detachment/freezing, document signature-envelope detachment/freezing, and rejection of inherited properties on activation-receipt signature data.
 
@@ -97,7 +97,24 @@ The public domain shape and protocol semantics are intended to remain unchanged.
 
 This batch is intentionally limited to local serialization and protocol mapping. Majik Signature SDK conversion assertions remain for Batch 3, where the external cryptographic adapter boundary can be modeled and reviewed separately. No wire-format or protocol-byte changes are intended.
 
-**Validation status:** Maintainer-run typecheck, tests, and build are pending. Do not treat the new tests as executed evidence.
+**Validation status:** Merged by the maintainer in PR #32. No claim is made here about commands not reported in the PR conversation.
+
+
+### Batch 3 — Cryptographic adapter boundaries
+
+**Implementation in progress:** proposed on `refactor/type-safety-crypto-adapters`.
+
+- `src/core/cbor/value.ts`: add a shared recursive converter from unknown external SDK values to `CborValue`. It validates safe integer and string bounds, plain-object/data-property shape, dense arrays, text-only map keys, supported byte strings, cycle/depth/node bounds, and copies byte arrays.
+- `src/protocol/v1/payload-wire.ts`: reuse the shared CBOR converter rather than maintaining a protocol-local implementation.
+- `src/adapters/majik-signature/sdk-data.ts`: validate, detach, and freeze SDK-produced JSON values; require V2 envelope output to declare `version: 2`.
+- `src/adapters/majik-signature/v2-cbor-wire-codec.ts`: remove assertions on SDK CBOR decoder, `toJSON()`, and `toCBOR()` results by passing them through checked local converters.
+- `src/adapters/majik-signature/majik-signature-v2-adapter.ts`: remove double assertions from envelope/signature outputs and finalization-statement conversion; narrow seal data before exposing it; resolve signer algorithm identifiers from the actual registered required set rather than asserting a string to `KeyId`.
+- `src/adapters/majik-key/majik-key-provider-adapter.ts`: explicitly type algorithm-registry results and remove a redundant literal assertion.
+- `test/unit/crypto-adapters.test.ts`: cover JSON detachment/freezing, V2 version enforcement, accessor rejection, CBOR byte-array detachment, text-only maps, cycle rejection, and safe-integer enforcement.
+
+The external SDK remains the owner of its V2 cryptographic object schemas. The local adapter now validates JSON/CBOR representations before returning them to the MJKLIC domain, instead of assuming the SDK's inferred return types satisfy local contracts. No algorithm selection, signing bytes, domain separation, key handling, or protocol wire semantics are intentionally changed.
+
+**Validation status:** The assistant has not run TypeScript, Vitest, or build. Maintainer-run validation remains pending.
 
 ## 4. Priority map for remediation PRs
 
