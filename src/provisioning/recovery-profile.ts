@@ -16,7 +16,7 @@ function isCanonicalText(value: unknown, maximumLength: number): value is string
     value.length > 0 &&
     value.length <= maximumLength &&
     value.trim() === value &&
-    !/[\u0000-\u001f\u007f]/.test(value);
+    !/[\u0000-\u0020\u007f]/.test(value);
 }
 
 /** Validate a caller-selected opaque recovery profile request. */
