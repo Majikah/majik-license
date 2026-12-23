@@ -16,6 +16,12 @@ import { toCborValue } from "../core/cbor/value.js";
 import { MajikLicense } from "../core/model/majik-license.js";
 import { MajikLicenseDraft } from "../core/model/majik-license-draft.js";
 import type { IssueOptions } from "../core/types/options.js";
+import type {
+  SubjectEnrollmentChallengeIssueRequest,
+  SubjectEnrollmentChallengeV1,
+  SubjectEnrollmentStateProvider,
+} from "../core/types/subject-enrollment.js";
+import { MAX_SUBJECT_ENROLLMENT_CHALLENGE_AGE_SECONDS } from "../core/types/subject-enrollment.js";
 import type { LicensePayloadV1 } from "../core/types/payload.js";
 import type {
   MajikLicenseFinalizationStatementV1,
@@ -23,13 +29,27 @@ import type {
   RecipientAcceptanceStatementV1,
 } from "../core/types/proofs.js";
 import type { SignerDescriptor, SubjectKeyBinding } from "../core/types/key.js";
+import {
+  assertCanonicalTimestamp,
+  assertDenseArray,
+  assertExactKeys,
+  assertPlainRecord,
+  assertString,
+  cloneAndFreezeJsonObject,
+} from "../core/validation/guards.js";
 import type { SubjectId } from "../core/types/common.js";
 import type { MajikLicenseFactory } from "../factory/majik-license-factory.js";
 import { DeterministicCborV1PayloadCanonicalizer } from "../protocol/v1/canonical.js";
 import {
   MJKLIC_V1_ACCEPTANCE_DOMAIN,
   MJKLIC_V1_LICENSE_PAYLOAD_DOMAIN,
+  MJKLIC_V1_SUBJECT_ENROLLMENT_DOMAIN,
 } from "../protocol/v1/canonical.js";
+import {
+  buildSubjectEnrollmentStatementV1,
+  createSubjectEnrollmentProofV1,
+  encodeSubjectEnrollmentStatementV1,
+} from "../subject-enrollment/statement.js";
 import { MajikSignatureV2CborWireCodec } from "../adapters/majik-signature/v2-cbor-wire-codec.js";
 import type { MajikSignatureAdapter } from "../adapters/majik-signature/types.js";
 import { toMajikKeyIds } from "../adapters/majik-signature/key-ids.js";
@@ -44,6 +64,7 @@ import type {
   RecipientKeyProvisioningOutput,
 } from "../provisioning/types.js";
 import type {
+  CreateSubjectEnrollmentChallengeOptions,
   IssueWithGeneratedRecipientKeyOptions,
   MajikLicenseIssuerPort,
 } from "./types.js";
@@ -70,6 +91,8 @@ export interface MajikLicenseIssuerV1ServiceOptions {
   readonly signatureAdapter: MajikSignatureAdapter;
   /** Required constructor-level policy before any experimental algorithm is accepted during finalization. */
   readonly allowExperimental?: boolean;
+  /** Trusted host-owned challenge state; required whenever the draft contains subject keys. */
+  readonly subjectEnrollmentStateProvider?: SubjectEnrollmentStateProvider;
 }
 
 /**
@@ -90,6 +113,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
   readonly #canonicalizer: DeterministicCborV1PayloadCanonicalizer;
   readonly #signatureWire: MajikSignatureV2CborWireCodec;
   readonly #allowExperimental: boolean;
+  readonly #subjectEnrollmentState?: SubjectEnrollmentStateProvider;
 
   constructor(options: MajikLicenseIssuerV1ServiceOptions) {
     if (!options || !(options.signingKey instanceof MajikKey)) {
@@ -133,6 +157,14 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     this.#canonicalizer = new DeterministicCborV1PayloadCanonicalizer(options.cbor);
     this.#signatureWire = new MajikSignatureV2CborWireCodec();
     this.#allowExperimental = options.allowExperimental === true;
+    if (options.subjectEnrollmentStateProvider !== undefined &&
+        (typeof options.subjectEnrollmentStateProvider.issueChallenge !== "function" ||
+          typeof options.subjectEnrollmentStateProvider.consumeChallenge !== "function")) {
+      throw new MajikLicenseConfigurationError(
+        "SubjectEnrollmentStateProvider must implement issueChallenge() and consumeChallenge()",
+      );
+    }
+    this.#subjectEnrollmentState = options.subjectEnrollmentStateProvider;
     Object.freeze(this);
   }
 
@@ -141,7 +173,85 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       throw new MajikLicenseInputError("issue requires a MajikLicenseDraft created by the factory");
     }
     const algorithmIds = this.#resolveAlgorithms(options);
-    return this.#issueWithAlgorithms(draft, algorithmIds, options.signaturePolicy?.allowExperimental === true);
+    const allowExperimental = options.signaturePolicy?.allowExperimental === true;
+    const enrolledPayload = await this.#enrollSubjectKeyBindings(
+      draft,
+      options.subjectEnrollmentProofs,
+      algorithmIds,
+      allowExperimental,
+    );
+    const enrolledDraft = enrolledPayload === draft.payload
+      ? draft
+      : MajikLicenseDraft.create(enrolledPayload);
+    return this.#issueWithAlgorithms(enrolledDraft, algorithmIds, allowExperimental);
+  }
+
+  async createSubjectEnrollmentChallenge(
+    draft: MajikLicenseDraft,
+    options: CreateSubjectEnrollmentChallengeOptions,
+  ): Promise<SubjectEnrollmentChallengeV1> {
+    if (!(draft instanceof MajikLicenseDraft)) {
+      throw new MajikLicenseInputError(
+        "createSubjectEnrollmentChallenge requires a MajikLicenseDraft created by the factory",
+      );
+    }
+    if (!options || typeof options.subjectId !== "string" ||
+        typeof options.keyFingerprint !== "string") {
+      throw new MajikLicenseInputError(
+        "Subject enrollment challenge requires an authenticated subject ID and key fingerprint",
+      );
+    }
+    this.#assertIssuerIdentity(draft.payload);
+    const stateProvider = this.#subjectEnrollmentState;
+    if (!stateProvider) {
+      throw new MajikLicenseConfigurationError(
+        "A SubjectEnrollmentStateProvider is required for key-bound issuance",
+      );
+    }
+    if (typeof this.#signature.verifyDetached !== "function") {
+      throw new MajikLicenseConfigurationError(
+        "The configured signature adapter must support detached signature verification",
+      );
+    }
+    const algorithmIds = this.#resolveAlgorithms(options);
+    const subject = draft.payload.subjects.find((item) => item.subjectId === options.subjectId);
+    if (!subject) {
+      throw new MajikLicensePolicyError("Subject is not present in the enrollment draft");
+    }
+    const matches = (subject.keyBindings ?? []).filter((binding) =>
+      binding.fingerprint === options.keyFingerprint,
+    );
+    if (matches.length !== 1) {
+      throw new MajikLicensePolicyError(
+        "Enrollment challenge requires exactly one matching subject key binding",
+      );
+    }
+    const binding = matches[0];
+    if (!binding) throw new MajikLicensePolicyError("Subject key binding is missing");
+    if (binding.enrolledAt !== undefined || binding.enrollmentProofId !== undefined) {
+      throw new MajikLicensePolicyError(
+        "Draft enrollment provenance must not be supplied by the caller",
+      );
+    }
+    this.#signerDescriptorFromBinding(binding, algorithmIds);
+    const now = new Date().toISOString();
+    const request = this.#createSubjectEnrollmentChallengeRequest(
+      draft.payload,
+      options.subjectId,
+      binding,
+      algorithmIds,
+      now,
+    );
+    let challenge: unknown;
+    try {
+      challenge = await stateProvider.issueChallenge(request);
+    } catch (error) {
+      throw new MajikLicensePolicyError(
+        "Unable to issue a subject enrollment challenge",
+        { cause: error },
+      );
+    }
+    return this.#validateSubjectEnrollmentChallenge(challenge, draft.payload, request);
   }
 
   async issueWithGeneratedRecipientKey(
@@ -182,26 +292,51 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       if (!subject) {
         throw new MajikLicensePolicyError("Generated-recipient-key issuance requires one matching subject");
       }
-      if (subject.keyBindings?.some((binding) =>
-        binding.fingerprint === generated.publicKeyBinding.fingerprint,
-      )) {
+      if ((subject.keyBindings?.length ?? 0) > 0 ||
+          subject.acceptanceKeyBindingFingerprint !== undefined) {
         throw new MajikLicensePolicyError(
-          "Generated recipient key fingerprint already exists in the draft",
+          "Generated-recipient-key issuance requires a subject with no pre-existing key bindings",
+        );
+      }
+      if (!generated.signingProvider ||
+          typeof generated.signingProvider.signDetached !== "function") {
+        throw new MajikLicenseConfigurationError(
+          "Generated recipient key provider must expose a non-exporting enrollment signing capability",
         );
       }
       const updatedSubject = {
         ...subject,
-        keyBindings: [...(subject.keyBindings ?? []), generated.publicKeyBinding],
+        keyBindings: [generated.publicKeyBinding],
       };
       const updatedDraft = MajikLicenseDraft.create({
         ...draft.payload,
         subjects: [updatedSubject],
       });
-      const license = await this.#issueWithAlgorithms(
-        updatedDraft,
-        algorithmIds,
-        options.signaturePolicy?.allowExperimental === true,
-      );
+      const challenge = await this.createSubjectEnrollmentChallenge(updatedDraft, {
+        subjectId: options.subjectId,
+        keyFingerprint: generated.publicKeyBinding.fingerprint,
+        ...(options.signaturePolicy ? { signaturePolicy: options.signaturePolicy } : {}),
+      });
+      const provedAt = new Date().toISOString();
+      const proof = await createSubjectEnrollmentProofV1({
+        draft: updatedDraft,
+        challenge,
+        subjectId: options.subjectId,
+        keyFingerprint: generated.publicKeyBinding.fingerprint,
+        requiredAlgorithms: algorithmIds,
+        provedAt,
+        cbor: this.#cbor,
+        signingProvider: generated.signingProvider,
+        allowExperimental: options.signaturePolicy?.allowExperimental === true,
+      });
+      const license = await this.issue(updatedDraft, {
+        ...(options.signaturePolicy ? { signaturePolicy: options.signaturePolicy } : {}),
+        subjectEnrollmentProofs: [{
+          subjectId: options.subjectId,
+          keyFingerprint: generated.publicKeyBinding.fingerprint,
+          proof,
+        }],
+      });
       if (!license.isFinalized) {
         throw new MajikLicensePolicyError(
           "Generated-recipient-key issuance must finalize immediately under acceptance mode none",
@@ -331,6 +466,297 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       );
     }
     return Object.freeze(algorithms);
+  }
+
+  #createSubjectEnrollmentChallengeRequest(
+    payload: LicensePayloadV1,
+    subjectId: string,
+    binding: SubjectKeyBinding,
+    algorithmIds: readonly string[],
+    now: string,
+  ): SubjectEnrollmentChallengeIssueRequest {
+    const descriptor = this.#signerDescriptorFromBinding(binding, algorithmIds);
+    const keySetBytes = this.#cbor.encode(
+      toCborValue(
+        [...descriptor.keys].sort((left, right) =>
+          left.algorithmId < right.algorithmId ? -1 :
+            left.algorithmId > right.algorithmId ? 1 : 0,
+        ),
+        "subjectEnrollment.keySet",
+      ),
+      MJKLIC_V1_CBOR_OPTIONS,
+    );
+    if (!(keySetBytes instanceof Uint8Array) || keySetBytes.byteLength === 0) {
+      throw new MajikLicenseInputError("Subject enrollment key set did not encode to canonical CBOR bytes");
+    }
+    return Object.freeze({
+      issuerId: payload.issuer.issuerId,
+      issuerKeyId: payload.issuer.keyId,
+      licenseId: payload.licenseId,
+      audiences: Object.freeze([...payload.audience].sort()),
+      subjectId,
+      subjectKeyFingerprint: binding.fingerprint,
+      subjectKeySetDigest: digestToLicenseValue(MajikHash.digest(keySetBytes).toJSON()),
+      requiredAlgorithms: Object.freeze([...algorithmIds].sort()),
+      now,
+    });
+  }
+
+  #validateSubjectEnrollmentChallenge(
+    value: unknown,
+    payload: LicensePayloadV1,
+    request: SubjectEnrollmentChallengeIssueRequest,
+  ): SubjectEnrollmentChallengeV1 {
+    const record = assertPlainRecord(value, "subjectEnrollmentChallenge");
+    assertExactKeys(
+      record,
+      ["challengeId", "nonce", "issuedAt", "expiresAt"],
+      "subjectEnrollmentChallenge",
+    );
+    assertString(record.challengeId, "subjectEnrollmentChallenge.challengeId", 256);
+    if (!(record.nonce instanceof Uint8Array) || record.nonce.byteLength !== 32) {
+      throw new MajikLicensePolicyError(
+        "Subject enrollment challenge nonce must contain exactly 32 bytes",
+      );
+    }
+    assertCanonicalTimestamp(record.issuedAt, "subjectEnrollmentChallenge.issuedAt");
+    assertCanonicalTimestamp(record.expiresAt, "subjectEnrollmentChallenge.expiresAt");
+    const issuedAt = Date.parse(record.issuedAt);
+    const expiresAt = Date.parse(record.expiresAt);
+    const notBefore = payload.validity.notBefore ?? payload.validity.issuedAt;
+    if (
+      record.issuedAt !== request.now ||
+      expiresAt <= issuedAt ||
+      expiresAt - issuedAt > MAX_SUBJECT_ENROLLMENT_CHALLENGE_AGE_SECONDS * 1_000 ||
+      issuedAt < Date.parse(payload.validity.issuedAt) ||
+      issuedAt < Date.parse(notBefore) ||
+      (payload.validity.expiresAt !== undefined &&
+        expiresAt > Date.parse(payload.validity.expiresAt)) ||
+      Date.parse(request.now) >= expiresAt
+    ) {
+      throw new MajikLicensePolicyError(
+        "Subject enrollment challenge has an invalid lifetime or license binding",
+      );
+    }
+    return Object.freeze({
+      challengeId: record.challengeId,
+      nonce: Uint8Array.from(record.nonce),
+      issuedAt: record.issuedAt,
+      expiresAt: record.expiresAt,
+    });
+  }
+
+  async #enrollSubjectKeyBindings(
+    draft: MajikLicenseDraft,
+    suppliedProofs: readonly SubjectEnrollmentProofInputV1[] | undefined,
+    algorithmIds: readonly string[],
+    allowExperimental: boolean,
+  ): Promise<LicensePayloadV1> {
+    const payload = draft.payload;
+    const expected: Array<{ readonly subjectId: string; readonly binding: SubjectKeyBinding }> = [];
+    for (const subject of payload.subjects) {
+      for (const binding of subject.keyBindings ?? []) {
+        expected.push({ subjectId: subject.subjectId, binding });
+      }
+    }
+    if (expected.length === 0) {
+      if (suppliedProofs !== undefined && suppliedProofs.length !== 0) {
+        throw new MajikLicensePolicyError(
+          "Subject enrollment proofs were supplied for a draft without subject key bindings",
+        );
+      }
+      return payload;
+    }
+    const stateProvider = this.#subjectEnrollmentState;
+    if (!stateProvider) {
+      throw new MajikLicenseConfigurationError(
+        "A SubjectEnrollmentStateProvider is required before issuing a license with subject key bindings",
+      );
+    }
+    if (typeof this.#signature.verifyDetached !== "function") {
+      throw new MajikLicenseConfigurationError(
+        "The configured signature adapter must support detached signature verification for enrollment",
+      );
+    }
+    if (suppliedProofs === undefined) {
+      throw new MajikLicensePolicyError(
+        "Every subject key binding requires a verified enrollment proof before issuance",
+      );
+    }
+    assertDenseArray<unknown>(suppliedProofs, "subjectEnrollmentProofs", 256, expected.length);
+    if (suppliedProofs.length !== expected.length) {
+      throw new MajikLicensePolicyError(
+        "Exactly one subject enrollment proof is required for every subject key binding",
+      );
+    }
+
+    const proofByBinding = new Map<string, { readonly proof: Record<string, unknown> }>();
+    for (let index = 0; index < suppliedProofs.length; index += 1) {
+      const input = assertPlainRecord(suppliedProofs[index], `subjectEnrollmentProofs[${index}]`);
+      assertExactKeys(
+        input,
+        ["subjectId", "keyFingerprint", "proof"],
+        `subjectEnrollmentProofs[${index}]`,
+      );
+      assertString(input.subjectId, `subjectEnrollmentProofs[${index}].subjectId`, 256);
+      assertString(input.keyFingerprint, `subjectEnrollmentProofs[${index}].keyFingerprint`, 256);
+      const key = input.subjectId + "\0" + input.keyFingerprint;
+      if (proofByBinding.has(key)) {
+        throw new MajikLicensePolicyError("Duplicate subject enrollment proof for a key binding");
+      }
+      proofByBinding.set(key, {
+        proof: assertPlainRecord(input.proof, `subjectEnrollmentProofs[${index}].proof`),
+      });
+    }
+
+    const expectedKeys = new Set(expected.map((entry) =>
+      entry.subjectId + "\0" + entry.binding.fingerprint,
+    ));
+    if (proofByBinding.size !== expectedKeys.size ||
+        [...proofByBinding.keys()].some((key) => !expectedKeys.has(key))) {
+      throw new MajikLicensePolicyError(
+        "Enrollment proofs must match every and only the subject key bindings in the draft",
+      );
+    }
+
+    const now = new Date().toISOString();
+    const enrollmentBySubject = new Map<string, Map<string, string>>();
+    const challengeIds = new Set<string>();
+    for (const entry of expected) {
+      const { subjectId, binding } = entry;
+      if (binding.enrolledAt !== undefined || binding.enrollmentProofId !== undefined) {
+        throw new MajikLicensePolicyError(
+          "Caller-supplied enrollment provenance cannot establish subject key possession",
+        );
+      }
+      const expectedSigner = this.#signerDescriptorFromBinding(binding, algorithmIds);
+      const input = proofByBinding.get(subjectId + "\0" + binding.fingerprint);
+      if (!input) throw new MajikLicensePolicyError("Subject enrollment proof is missing");
+      const proof = input.proof;
+      assertExactKeys(proof, ["challenge", "provedAt", "signature"], "subjectEnrollmentProof");
+      assertCanonicalTimestamp(proof.provedAt, "subjectEnrollmentProof.provedAt");
+      const challengeRecord = assertPlainRecord(
+        proof.challenge,
+        "subjectEnrollmentProof.challenge",
+      );
+      const issuedAt = assertString(
+        challengeRecord.issuedAt,
+        "subjectEnrollmentProof.challenge.issuedAt",
+        64,
+      );
+      const request = this.#createSubjectEnrollmentChallengeRequest(
+        payload,
+        subjectId,
+        binding,
+        algorithmIds,
+        issuedAt,
+      );
+      const challenge = this.#validateSubjectEnrollmentChallenge(
+        challengeRecord,
+        payload,
+        request,
+      );
+      if (Date.parse(now) >= Date.parse(challenge.expiresAt)) {
+        throw new MajikLicensePolicyError("Subject enrollment challenge has expired");
+      }
+      if (Date.parse(proof.provedAt) > Date.parse(now)) {
+        throw new MajikLicensePolicyError("Subject enrollment proof timestamp must not be in the future");
+      }
+      if (challengeIds.has(challenge.challengeId)) {
+        throw new MajikLicensePolicyError("Each subject key binding requires a distinct enrollment challenge");
+      }
+      challengeIds.add(challenge.challengeId);
+
+      const statement = buildSubjectEnrollmentStatementV1({
+        draft,
+        challenge,
+        subjectId,
+        keyFingerprint: binding.fingerprint,
+        requiredAlgorithms: algorithmIds,
+        provedAt: proof.provedAt,
+        cbor: this.#cbor,
+      });
+      const statementBytes = encodeSubjectEnrollmentStatementV1(statement, this.#cbor);
+      const signature = cloneAndFreezeJsonObject(
+        proof.signature,
+        16,
+        "subjectEnrollmentProof.signature",
+      );
+      const verified = await this.#signature.verifyDetached({
+        record: signature,
+        payload: statementBytes,
+        domain: MJKLIC_V1_SUBJECT_ENROLLMENT_DOMAIN,
+        requiredAlgorithms: [...algorithmIds].sort(),
+        expectedSigner,
+        allowExperimental,
+        expectedTimestamp: proof.provedAt,
+        expectedValidUntil: challenge.expiresAt,
+        now,
+      });
+      if (!verified) {
+        throw new MajikLicenseAuthorizationError(
+          "Subject enrollment detached signature verification failed",
+        );
+      }
+
+      const signatureBytes = this.#cbor.encode(
+        toCborValue(signature, "subjectEnrollmentProof.signature"),
+        MJKLIC_V1_CBOR_OPTIONS,
+      );
+      if (!(signatureBytes instanceof Uint8Array) || signatureBytes.byteLength === 0) {
+        throw new MajikLicenseInputError("Subject enrollment signature did not encode to canonical CBOR");
+      }
+      const proofDigest = digestToLicenseValue(MajikHash.digest(signatureBytes).toJSON());
+      let consumed: Awaited<ReturnType<SubjectEnrollmentStateProvider["consumeChallenge"]>>;
+      try {
+        consumed = await stateProvider.consumeChallenge({
+          ...request,
+          challenge,
+          provedAt: proof.provedAt,
+          proofDigest,
+        });
+      } catch (error) {
+        throw new MajikLicensePolicyError(
+          "Unable to consume subject enrollment challenge state",
+          { cause: error },
+        );
+      }
+      if (!consumed || (consumed.status !== "consumed" &&
+          consumed.status !== "already-consumed")) {
+        throw new MajikLicensePolicyError(
+          "Subject enrollment challenge was not accepted: " + String(consumed?.status ?? "invalid-result"),
+        );
+      }
+      let byFingerprint = enrollmentBySubject.get(subjectId);
+      if (!byFingerprint) {
+        byFingerprint = new Map<string, string>();
+        enrollmentBySubject.set(subjectId, byFingerprint);
+      }
+      byFingerprint.set(binding.fingerprint, challenge.challengeId);
+    }
+
+    const subjects = payload.subjects.map((subject) => {
+      if (!subject.keyBindings || subject.keyBindings.length === 0) return subject;
+      const enrollment = enrollmentBySubject.get(subject.subjectId);
+      if (!enrollment) {
+        throw new MajikLicensePolicyError("Not every subject key binding received enrollment provenance");
+      }
+      return {
+        ...subject,
+        keyBindings: subject.keyBindings.map((binding) => {
+          const enrollmentProofId = enrollment.get(binding.fingerprint);
+          if (!enrollmentProofId) {
+            throw new MajikLicensePolicyError("Subject key binding is missing verified enrollment provenance");
+          }
+          return Object.freeze({
+            ...binding,
+            enrolledAt: now,
+            enrollmentProofId,
+          });
+        }),
+      };
+    });
+    return { ...payload, subjects };
   }
 
   async #issueWithAlgorithms(
