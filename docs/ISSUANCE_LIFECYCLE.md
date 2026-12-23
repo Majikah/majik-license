@@ -279,7 +279,7 @@ This service consumes the IssuerTrustProvider contract; the application owns the
 
 acceptedAt defaults to the current UTC time. A caller-supplied value must be canonical, not in the future, and inside the license validity window; it is signed into the acceptance statement and is therefore an assertion by the recipient application, not an independent trusted timestamp.
 
-accept() checks the expected audience and subject binding but does not replace the complete Phase 4 verifier. It does not establish finalization, activation, revocation, or entitlement usability.
+accept() checks the expected audience and subject binding but does not replace the full V1 verifier. It does not establish finalization, activation, revocation, or entitlement usability.
 
 ### 6.3 Issuer collects the response and finalizes
 
