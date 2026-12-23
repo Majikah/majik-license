@@ -49,6 +49,7 @@ export function toCborValue(input: unknown, field = "value"): CborValue {
     ancestors.add(value);
     try {
       if (Array.isArray(value)) {
+        const items: readonly unknown[] = value;
         if (Object.getPrototypeOf(value) !== Array.prototype) {
           throw new MajikLicenseInputError(`${path} must use the standard array prototype`);
         }
@@ -63,18 +64,19 @@ export function toCborValue(input: unknown, field = "value"): CborValue {
           }
         }
         const result: CborValue[] = [];
-        for (let index = 0; index < value.length; index += 1) {
+        for (let index = 0; index < items.length; index += 1) {
           if (!Object.hasOwn(value, index)) {
             throw new MajikLicenseInputError(`${path} must not be a sparse array`);
           }
-          result.push(visit(value[index], `${path}[${index}]`, depth + 1));
+          result.push(visit(items[index], `${path}[${index}]`, depth + 1));
         }
         return result;
       }
 
       if (value instanceof Map) {
+        const map: ReadonlyMap<unknown, unknown> = value;
         const result = new Map<string, CborValue>();
-        for (const [key, item] of value.entries()) {
+        for (const [key, item] of map.entries()) {
           if (typeof key !== "string") {
             throw new MajikLicenseInputError(`${path} map keys must be strings`);
           }
