@@ -21,6 +21,8 @@ export interface DeviceProofSigningRequest {
   readonly payload: Uint8Array;
   readonly domain: "MJKLIC:DEVICE-SESSION:V1\0";
   readonly requiredAlgorithms: readonly AlgorithmId[];
+  /** Must match the verifier's explicit experimental-algorithm opt-in. */
+  readonly allowExperimental?: boolean;
   readonly timestamp: IsoDateTime;
   readonly validUntil: IsoDateTime;
 }
