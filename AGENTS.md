@@ -6,14 +6,14 @@ This file is the repository-wide operating guide for AI assistants and other aut
 
 MajikLicense is a provider-neutral TypeScript SDK and CLI for creating, issuing, accepting, finalizing, serializing, inspecting, and verifying software-license documents in the `.mjklic` format.
 
-- Package: `majik-license`
+- Package: `@majikah/majik-license`
 - Module system: ESM (`"type": "module"`)
 - Runtime: Node.js `>=22.12.0`
 - Main implementation: `src/`
 - Tests: `test/`
 - Protocol specification: `MJKLIC_SPEC.md`
 - Package root exports: `src/index.ts`
-- CLI entry point: `src/cli.ts`; package subpath: `majik-license/cli`
+- CLI entry point: `src/cli.ts`; package subpath: `@majikah/majik-license/cli`
 
 The SDK integrates with `@majikah/majik-key` and `@majikah/majik-signature`, but it must remain provider-neutral. Do not assume that Majikah is the issuer, that a publisher uses a particular account system, or that every application uses the same entitlement model.
 
@@ -173,8 +173,12 @@ npm run test:contracts
 npm run test:cli
 npm run test:e2e
 npm run test:phase6
+npm run test:fuzz
+npm run test:coverage
 npm test
 npm run build
+npm run package:smoke
+npm run release:check
 ```
 
 Run the narrowest relevant test first, then broaden validation when appropriate. For changes to public API types, run both `typecheck` and `typecheck:test`. For protocol/lifecycle/security changes, run the directly affected unit/integration suites and the full suite when feasible.
@@ -188,6 +192,7 @@ Do not remove, rename, or repurpose package scripts without checking the current
 Keep the documentation set focused and complementary:
 
 - `README.md`: concise project overview and navigation.
+- `RELEASE_READINESS.md`: maintained manual validation, package publication, compatibility, and external assurance gates.
 - `INSTALLATION_GUIDE.md`: copy-ready publisher/application integration and lifecycle examples.
 - `API_REFERENCE.md`: exported SDK APIs, types, and provider contracts.
 - `CLI_README.md`: CLI commands and host provider module contract.
@@ -204,6 +209,7 @@ Use consistent terms and copy examples from actual current APIs. Clearly label h
 ## 9. Dependency, package, and release discipline
 
 - Do not change dependency versions, package exports, binaries, Node.js engine requirements, or package metadata unless the task requires it.
+- Published package identity is `@majikah/majik-license`; the CLI executable aliases remain `mjklic` and `majik-license`.
 - Check `package.json` before referring to package entry points or scripts.
 - Keep the root public API in sync with `src/index.ts` and the `exports` map in `package.json`.
 - Check build output and declaration compatibility for public API changes.

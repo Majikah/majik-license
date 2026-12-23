@@ -24,7 +24,7 @@ Security reports are relevant to:
 
 ## Security boundaries
 
-MajikLicense is a licensing SDK and file format implementation. It is not a DRM guarantee or a complete licensing server. It does not itself provide the publisher's account database, trusted clock, production activation/revocation API, shared challenge storage, device enrollment service, payment system, or hardware attestation service.
+MajikLicense is a licensing SDK and file format implementation. It is not a DRM guarantee, a complete licensing server, or an independently security-certified cryptographic protocol. It does not itself provide the publisher's account database, trusted clock, production activation/revocation API, shared challenge storage, device enrollment service, payment system, or hardware attestation service.
 
 A local application can be modified by a person who controls the device. Runtime checks and `protect()` reduce accidental bypasses and improve application structure, but they cannot make local code unpatchable. Publishers should enforce valuable actions—such as cloud processing, shared data access, paid downloads, and account changes—on a trusted backend.
 
@@ -55,6 +55,12 @@ Use `VerificationResult.valid`, `finalized`, `activationStatus`, and `usable` ac
 ## Supported cryptographic integration
 
 The first-party adapters use Majik Key for key identity/handles and Majik Signature V2 for signing and verification. Supported algorithm availability and policy are determined by the installed Majik Signature registry. Experimental algorithms require explicit opt-in; do not enable them casually in production.
+
+## Release assurance
+
+The repository includes unit, type-contract, CLI, lifecycle, parser-mutation, and end-to-end regression tests. These tests provide evidence for the specific cases they execute; they are not proof against all adversarial inputs and do not replace an independent cryptographic review, sustained coverage-guided fuzzing, a second protocol implementation, or production-host penetration and concurrency testing.
+
+Before production use, review [RELEASE_READINESS.md](RELEASE_READINESS.md) and the [threat model](docs/THREAT_MODEL.md). Treat any claim of current test, coverage, dependency-audit, or interoperability status as valid only when it is tied to the exact release commit and recorded run output.
 
 ## Further reading
 

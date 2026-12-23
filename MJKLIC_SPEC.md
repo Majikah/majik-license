@@ -1,12 +1,12 @@
 # MJKLIC — MajikLicense Document and Container Specification
 
 **File extension:** `.mjklic`  
-**Proposed media type:** `application/vnd.majikah.mjklic` (registration/status to be confirmed)  
+**Proposed media type:** `application/vnd.majikah.mjklic` (IANA vendor-tree registration is pending; the subtype was not present in the IANA Media Types registry when this revision was prepared)  
 **Specification version:** 0.2 (design draft)  
 **Proposed current protocol:** MJKLIC V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Draft protocol specification for MJKLIC V1. The SDK implements the deterministic-CBOR document format, strict JSON inspection/draft support, version-aware parsing, V1 issuance and recipient acceptance, finalization attestations, independent issuer and activation-authority verification, activation-time first-key enrollment, subject-session and registered-device proof checks, freshness-bounded revocation checks, and critical-extension evaluation. Publishers remain responsible for authenticated account mapping, issuer/activation trust distribution, durable shared challenge and seat storage, revocation services, device registration and platform attestation, secure key storage, and authenticated delivery of any provider-defined recovery material. The proposed media type has not been confirmed as a registered standard. This document remains a draft; independent interoperability evidence and external protocol review are recommended before treating the format as a stable cross-implementation standard.
+**Status:** Draft protocol specification for MJKLIC V1. The SDK implements the deterministic-CBOR document format, strict JSON inspection/draft support, version-aware parsing, V1 issuance and recipient acceptance, finalization attestations, independent issuer and activation-authority verification, activation-time first-key enrollment, subject-session and registered-device proof checks, freshness-bounded revocation checks, and critical-extension evaluation. Publishers remain responsible for authenticated account mapping, issuer/activation trust distribution, durable shared challenge and seat storage, revocation services, device registration and platform attestation, secure key storage, and authenticated delivery of any provider-defined recovery material. The proposed media type has not been registered by IANA. The IANA link in the project README is a forward-looking reference to the intended registry location, not evidence of an existing assignment. This document remains a draft; independent interoperability evidence and external protocol review are recommended before treating the format as a stable cross-implementation standard.
 
 ## 1. Purpose and scope
 

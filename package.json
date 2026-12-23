@@ -1,8 +1,8 @@
 {
-  "name": "majik-license",
+  "name": "@majikah/majik-license",
   "type": "module",
   "version": "1.0.0",
-  "description": "CBOR-first, provider-neutral software licensing SDK and CLI for issuing, accepting, finalizing, and verifying cryptographically authenticated .mjklic license documents.",
+  "description": "A provider-neutral TypeScript SDK and CLI for issuing, accepting, finalizing, and verifying cryptographically authenticated software licenses in the .mjklic format.",
   "license": "Apache-2.0",
   "author": "Zelijah",
   "main": "./dist/index.js",
@@ -13,7 +13,17 @@
     "url": "https://github.com/Majikah/majik-license/issues"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE",
+    "MJKLIC_SPEC.md",
+    "API_REFERENCE.md",
+    "INSTALLATION_GUIDE.md",
+    "CLI_README.md",
+    "SECURITY.md",
+    "docs",
+    "RELEASE_READINESS.md",
+    "CONTRIBUTING.md"
   ],
   "repository": {
     "type": "git",
@@ -29,7 +39,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "prepublishOnly": "npm run build",
+    "prepublishOnly": "npm run release:check",
     "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -37,7 +47,11 @@
     "test:contracts": "vitest run test/type-contracts.test.ts",
     "test:cli": "vitest run test/cli",
     "test:e2e": "vitest run test/e2e",
-    "test:phase6": "vitest run test/unit/phase6-parser-hardening.test.ts test/unit/phase6-conformance-vectors.test.ts test/unit/strict-json-codec.test.ts test/unit/cbor-x-codec.test.ts test/unit/cbor-container.test.ts test/unit/document-serialization.test.ts test/unit/document-validator.test.ts test/unit/payload-validator.test.ts test/unit/limits.test.ts test/unit/protocol-dispatch.test.ts test/unit/v1-wire.test.ts test/unit/crypto-adapters.test.ts test/unit/verifier-v1.test.ts test/unit/activation-receipt-verifier-v1.test.ts test/unit/verifier-activation.integration.test.ts test/unit/issuer-lifecycle-v1.test.ts test/unit/recipient-lifecycle-v1.test.ts test/unit/issuer-recipient.test.ts test/unit/verifier-runtime.test.ts test/e2e/lifecycle.test.ts"
+    "test:phase6": "vitest run test/unit/phase6-parser-hardening.test.ts test/unit/phase6-conformance-vectors.test.ts test/unit/strict-json-codec.test.ts test/unit/cbor-x-codec.test.ts test/unit/cbor-container.test.ts test/unit/document-serialization.test.ts test/unit/document-validator.test.ts test/unit/payload-validator.test.ts test/unit/limits.test.ts test/unit/protocol-dispatch.test.ts test/unit/v1-wire.test.ts test/unit/crypto-adapters.test.ts test/unit/verifier-v1.test.ts test/unit/activation-receipt-verifier-v1.test.ts test/unit/verifier-activation.integration.test.ts test/unit/issuer-lifecycle-v1.test.ts test/unit/recipient-lifecycle-v1.test.ts test/unit/issuer-recipient.test.ts test/unit/verifier-runtime.test.ts test/e2e/lifecycle.test.ts",
+    "test:coverage": "npm exec --yes --package=vitest@5.1.2 --package=@vitest/coverage-v8@5.1.2 -- vitest run --coverage",
+    "test:fuzz": "vitest run test/fuzz",
+    "package:smoke": "node scripts/package-smoke-test.mjs",
+    "release:check": "node scripts/release-check.mjs"
   },
   "dependencies": {
     "@majikah/majik-key": "^1.4.0",
@@ -114,5 +128,8 @@
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

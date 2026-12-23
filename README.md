@@ -6,17 +6,15 @@
 
 ![npm](https://img.shields.io/npm/v/@majikah/majik-license) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-license) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-license)](https://badge.socket.dev/npm/package/@majikah/majik-license) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
 
-[![IANA MJKLIC](https://img.shields.io/badge/IANA-vnd.majikah.mjklic-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjklic)
+[![IANA media type proposal](https://img.shields.io/badge/IANA-media%20type%20proposal-orange?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjklic)
 
-**Majik Signature** is an algorithm-agile TypeScript SDK for signing and verifying content. Its V2 protocol combines classical **Ed25519** with post-quantum **ML-DSA-87 (FIPS 204)** by default, while allowing applications to select other registered signature algorithms.
+MajikLicense is a provider-neutral TypeScript SDK and command-line tool for creating, issuing, accepting, finalizing, serializing, inspecting, and verifying cryptographically authenticated software licenses. It supports single- and multi-subject grants, configurable entitlements, recipient acceptance policies, activation requirements, and runtime authorization checks.
 
-Sign raw content or streams, embed signatures into supported file formats, or keep them in portable detached envelopes. The SDK also provides multi-party signing, signer policies, envelope sealing, revision chains, batch manifests, and optional trusted-timestamp integration.
+The proposed media type is `application/vnd.majikah.mjklic`. The IANA registry link is intentionally retained for the planned vendor-tree registration. The subtype is not yet listed in the IANA registry, so this badge identifies the proposal rather than claiming a completed assignment.
 
-[![Click here for the full API reference](https://img.shields.io/badge/Click_here_for_the_full_API_reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
+[![API reference](https://img.shields.io/badge/API_reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
 
-MajikLicense helps software publishers create, issue, distribute, inspect, and verify cryptographically authenticated software licenses. It supports licenses for one end user or multiple end users, configurable feature rights, recipient acceptance, activation requirements, and runtime entitlement checks.
-
-The portable license file uses the **`.mjklic`** extension. MJKLIC V1 uses deterministic CBOR for its binary representation; JSON is used for draft input and inspection.
+The portable license file uses the **`.mjklic`** extension. MJKLIC V1 uses RFC 8949 core-deterministic CBOR for its binary representation; strict JSON is supported for draft input and inspection.
 
 > **Important boundary:** MajikLicense is not a DRM guarantee, account system, payment processor, activation server, revocation service, trusted clock, or device-attestation platform. Your application must authenticate users and provide trusted storage and service-side authorization for valuable operations. Local checks and `protect()` are defense in depth, not a way to make a client application impossible to modify.
 
@@ -33,6 +31,7 @@ The portable license file uses the **`.mjklic`** extension. MJKLIC V1 uses deter
 - [Cryptographic adapters](docs/CRYPTO_ADAPTERS.md) — Majik Key and Majik Signature integration.
 - [Threat model](docs/THREAT_MODEL.md) — assumptions, threats, and mitigations.
 - [Contributing](CONTRIBUTING.md) — changes and local validation.
+- [Release readiness](RELEASE_READINESS.md) — first-major-release validation and external assurance gates.
 
 ## Requirements
 
@@ -45,7 +44,7 @@ The portable license file uses the **`.mjklic`** extension. MJKLIC V1 uses deter
 ## Install
 
 ```bash
-npm install majik-license
+npm install @majikah/majik-license
 ```
 
 The SDK includes the `mjklic` and `majik-license` executable aliases. It also depends on `@majikah/majik-key` and `@majikah/majik-signature` for the first-party key and signature adapters.
@@ -66,7 +65,7 @@ import {
   MajikLicenseIssuer,
   MajikLicenseIssuerV1Service,
   MajikSignatureV2Adapter,
-} from "majik-license";
+} from "@majikah/majik-license";
 import { writeFile } from "node:fs/promises";
 import { loadPublisherMajikKey } from "./publisher-keys.js";
 
@@ -149,7 +148,7 @@ Read [SECURITY.md](SECURITY.md) before production deployment.
 
 The repository provides the MJKLIC V1 SDK, lifecycle facades, first-party Majik Key and Majik Signature adapters, deterministic-CBOR and strict-JSON codecs, verifier/runtime helpers, and a provider-backed CLI.
 
-The host application must still provide the production identity, key custody, issuer trust, activation and revocation sources, durable state, device registry, and platform attestation integrations that apply to its product. The MJKLIC document specification is maintained separately in [MJKLIC_SPEC.md](MJKLIC_SPEC.md). Review its status and the [security notes](SECURITY.md) before adopting the format as an interoperability standard.
+The host application must still provide the production identity, key custody, issuer trust, activation and revocation sources, durable state, device registry, and platform attestation integrations that apply to its product. The MJKLIC document specification is maintained separately in [MJKLIC_SPEC.md](MJKLIC_SPEC.md). MJKLIC V1 is implemented, but the protocol specification remains a draft pending independent interoperability evidence and external protocol review. Review [RELEASE_READINESS.md](RELEASE_READINESS.md) and the [security policy](SECURITY.md) before production adoption.
 
 ---
 
