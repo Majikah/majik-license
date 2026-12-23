@@ -38,6 +38,14 @@ This matrix separates focused unit tests, provider-contract/integration tests, a
 
 | INT-11 | Subject session challenge and replay state | Fresh challenge issued only after non-session checks; full detached proof verifies against the unique issuer-authenticated key and exact required algorithms; exact same proof is idempotent; changed proof using the same challenge is rejected. Production shared database concurrency remains host-owned. | `test/unit/subject-session-proof.test.ts` | Phase 4 ongoing session proof-of-possession |
 
+## Phase 3 subject-key enrollment coverage
+
+The authenticated subject-key enrollment protocol is design-specified. The implementation and its unit/provider-contract tests are still planned; no existing test is represented as enrollment-proof coverage.
+
+| Scenario ID | Lifecycle area | Positive/negative scenarios | Primary test coverage | Checklist mapping |
+|---|---|---|---|---|
+| INT-13 | Subject-key enrollment challenge and issuer gate | Authenticated host context; exact issuer/license/subject/audience/key-set/algorithm binding; fresh 32-byte nonce; dedicated purpose-domain proof; full hybrid signature verification; all key bindings proven before issue; issuer-generated enrollment metadata; missing, malformed, expired, mismatched, replayed, and concurrent challenge rejection; generated-key provider proof without private-key export. | Planned — design recorded in `docs/superpowers/specs/2026-12-23-subject-enrollment-proof-v1-design.md`; implementation tests do not exist yet. | Phase 3 authenticated subject enrollment |
+
 ## Phase 5 device-proof coverage
 
 The SDK unit-level proof/verifier and runtime-evidence scenarios below now have tests. Maintainer execution is still required; production-provider, platform, and end-to-end publisher scenarios remain planned.
@@ -51,7 +59,7 @@ The SDK unit-level proof/verifier and runtime-evidence scenarios below now have 
 
 ## Issue #20 coverage crosswalk
 
-The ten lifecycle areas in Issue #20 are represented by the scenario IDs above: draft/document validation (UNIT-01), issuance and acceptance (E2E-01/02/06 and INT-02/03), response collection (INT-03/06), finalization (INT-05/08), JSON/CBOR/container handling (UNIT-02/04/05/06), verification/validity/revocation/device proof (E2E-04/05/08/09 and UNIT-03/07/09, INT-04/05/08/10/12), activation state (INT-01), runtime and entitlement gates (E2E-03/07/08/09 and UNIT-10), and CLI/filesystem/provider boundaries (CLI-01/02).
+The ten lifecycle areas in Issue #20 are represented by the scenario IDs above: draft/document validation (UNIT-01), issuance and acceptance (E2E-01/02/06 and INT-02/03), response collection (INT-03/06), finalization (INT-05/08), JSON/CBOR/container handling (UNIT-02/04/05/06), verification/validity/revocation/device proof (E2E-04/05/08/09 and UNIT-03/07/09, INT-04/05/08/10/12), and subject-key enrollment (INT-13), activation state (INT-01), runtime and entitlement gates (E2E-03/07/08/09 and UNIT-10), and CLI/filesystem/provider boundaries (CLI-01/02).
 
 Coverage labels mean a corresponding test exists; they do not assert that it has passed in the maintainer's environment. No CI/GitHub Actions workflow is added: the type-safety workstream and current project validation process remain manual.
 

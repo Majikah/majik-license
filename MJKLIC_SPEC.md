@@ -6,7 +6,7 @@
 **Proposed current protocol:** MJKLIC V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 2 strict JSON/deterministic-CBOR serialization and V1 root/factory/model/container integration are implemented. Phase 3 includes concrete Majik Key/Majik Signature V2 adapters and issuer/recipient-side V1 issuance, acceptance, collection, finalization, and restricted generated-recipient-key orchestration. Phase 4 includes the concrete V1 license verifier, finalization/seal/attestation verification, direct-trust activation-receipt verification, subject-session proof-of-possession verification, freshness-bounded revocation checks, and trusted critical-extension evaluation. Phase 5 now includes SDK registered-device session proof contracts, canonical statement/signing helper, verifier challenge preparation and detached-signature enforcement, combined subject/device challenge preparation, and per-operation runtime evidence refresh. Device registration/enrollment, durable registry/replay storage, platform secure storage, attestation validation, and publisher applications remain host/platform responsibilities. Local validation is required; this specification remains a design draft.
+**Status:** Phase 2 strict JSON/deterministic-CBOR serialization and V1 root/factory/model/container integration are implemented. Phase 3 includes concrete Majik Key/Majik Signature V2 adapters and issuer/recipient-side V1 issuance, acceptance, collection, finalization, and restricted generated-recipient-key orchestration. Phase 4 includes the concrete V1 license verifier, finalization/seal/attestation verification, direct-trust activation-receipt verification, subject-session proof-of-possession verification, freshness-bounded revocation checks, and trusted critical-extension evaluation. Phase 5 now includes SDK registered-device session proof contracts, canonical statement/signing helper, verifier challenge preparation and detached-signature enforcement, combined subject/device challenge preparation, and per-operation runtime evidence refresh. Device registration/enrollment, durable registry/replay storage, platform secure storage, attestation validation, and publisher applications remain host/platform responsibilities. Local validation is required; this specification remains a design draft. The V1 pre-issuance subject-key enrollment protocol is now described by a design-only proposal; SDK challenge issuance, proof verification, and issuer enforcement remain unimplemented.
 
 ## 1. Purpose and scope
 
@@ -226,7 +226,7 @@ Each recipient acceptance proof MUST be a Majik Signature V2 record signing a pu
 The canonical signing input MUST be deterministic and domain-separated, for example:
 
 ~~~text
-UTF8("MJKLIC:RECIPIENT-ACCEPTANCE:V1\\0") || canonicalAcceptanceStatementBytes
+UTF8("MJKLIC:RECIPIENT-ACCEPTANCE:V1\0") || canonicalAcceptanceStatementBytes
 ~~~
 
 The recipient signs with the private key corresponding to the exact issuer-authorized acceptance binding. The resulting Majik Signature V2 record is appended to the same V2 envelope as the issuer's license-signature record. The MJKLIC verifier reconstructs the acceptance statement from the signed payload and record, then verifies that record against those exact bytes and the expected subject signer. The envelope's signer allowlist and issuer-selected algorithm policy restrict who may append a record and which algorithm set they must use; MJKLIC's purpose-specific validation determines what each record means.
@@ -236,6 +236,13 @@ Acceptance proofs MUST bind the license ID, payload digest, subject ID/key bindi
 Acceptance establishes the subject's cryptographic agreement to the specific issuer-authenticated license grant. It does not create, expand, or authorize entitlements. Subject acceptance is distinct from enrollment proof of possession, activation proof, and ongoing session proof.
 
 ### 4.5 Subject key binding and proof of possession
+
+**V1 enrollment protocol clarification:** Every `SubjectKeyBinding` included in a newly issued license MUST be backed by a successful issuance-time proof, regardless of whether `subjectProofPolicy` is `none`, `enrollment`, or `session`. The policy controls ongoing subject proof behavior; it does not turn an unproven public key into an authenticated subject binding. This includes acceptance keys and every additional public binding. A draft with no key bindings has no subject-key enrollment proof to perform.
+
+The proposed challenge-response profile is specified in [MJKLIC V1 Subject-Key Enrollment Proof-of-Possession Design](docs/superpowers/specs/2026-12-23-subject-enrollment-proof-v1-design.md). It uses the dedicated `MJKLIC:SUBJECT-ENROLLMENT:V1\0` domain, deterministic-CBOR statement, issuer/license/subject/audience/key-set binding, a 32-byte nonce, a five-minute maximum challenge lifetime, and atomic challenge consumption after all required signature components verify. **This is a design decision only in this PR; SDK challenge issuance, proof verification, and issuer enforcement are not yet implemented.**
+
+The issuer MUST generate `enrolledAt` and `enrollmentProofId` only after it verifies and consumes the corresponding challenge. Caller-supplied values in these metadata fields are not evidence. The challenge and detached proof remain transient and MUST NOT be serialized into the license. The host authenticates the account and maps it to the authoritative subject ID; the signature proves key control, not real-world identity or acceptance of the license terms.
+
 
 Subject key binding answers a different question from issuer authorization and recipient acceptance:
 
@@ -251,7 +258,7 @@ When a publisher binds a Majik Key to a subject, the issuer MUST verify an enrol
 A challenge should commit to at least:
 
 - MJKLIC protocol identifier and protocol version.
-- A distinct purpose string (for example, `MJKLIC:SUBJECT-KEY-POSSESSION:V1`).
+- The dedicated purpose string `MJKLIC:SUBJECT-ENROLLMENT:V1\0`.
 - A fresh challenge ID and at least 32 bytes of cryptographically random nonce material.
 - Subject/account ID, audience, and license ID when one has already been allocated.
 - The public-key/key-set fingerprint and the required algorithm/key IDs.
@@ -259,7 +266,7 @@ A challenge should commit to at least:
 
 When `activationPolicy.mode === "required"`, activation MUST include a fresh, purpose- and license-bound proof of possession from the recipient key being bound to that subject. The activation authority verifies the proof against an existing issuer-authenticated subject key binding or performs authenticated first-time key enrollment under the publisher's activation policy; the resulting activation receipt binds the accepted key fingerprint to the exact license and subject. The proof response is transient protocol evidence and does not require embedding private material or a reusable secret in the license file. Online services MUST reject expired, mismatched, or previously consumed challenge IDs.
 
-For `subjectProofPolicy.mode === "session"`, the verifier MUST require a fresh detached subject-session proof for the selected subject and one requested audience. The proof statement MUST bind the exact finalized-license digest, canonical payload digest, issuer/key, subject, audience, issuer-authenticated key fingerprint, complete issuer-required algorithm set, challenge ID, 32-byte nonce, challenge issue/expiry times, and proof timestamp. The signature input is `UTF8("MJKLIC:SUBJECT-SESSION:V1\\0") || coreDeterministicCBOR(statement)`. The signature record timestamp MUST equal `provedAt`, and its `validUntil` MUST equal the challenge expiry.
+For `subjectProofPolicy.mode === "session"`, the verifier MUST require a fresh detached subject-session proof for the selected subject and one requested audience. The proof statement MUST bind the exact finalized-license digest, canonical payload digest, issuer/key, subject, audience, issuer-authenticated key fingerprint, complete issuer-required algorithm set, challenge ID, 32-byte nonce, challenge issue/expiry times, and proof timestamp. The signature input is `UTF8("MJKLIC:SUBJECT-SESSION:V1\0") || coreDeterministicCBOR(statement)`. The signature record timestamp MUST equal `provedAt`, and its `validUntil` MUST equal the challenge expiry.
 
 The SDK exposes `MajikLicenseVerifier.createSubjectSessionChallenge()` and a `SubjectSessionProofStateProvider` contract. Challenge preparation MUST pass every non-session verification gate first; it is not a verification or authorization result. The verifier verifies every required algorithm component against the unique issuer-signed subject binding before consuming the challenge. State providers MUST atomically consume challenges, reject mismatched/replayed proofs, and allow an idempotent repeat only for the exact same proof digest and context while still fresh. Challenge and proof age are bounded by the signed `maxAgeSeconds`, which V1 caps at 24 hours. Publishers supply durable, shared replay-state storage; an in-memory test provider is not production replay protection.
 
@@ -338,7 +345,7 @@ All security-relevant claims must be inside the canonical payload or authenticat
 The signing input must be domain-separated, for example:
 
 ```text
-UTF8("MJKLIC:LICENSE-PAYLOAD:V1\\0") || canonicalPayloadBytes
+UTF8("MJKLIC:LICENSE-PAYLOAD:V1\0") || canonicalPayloadBytes
 ```
 
 The exact prefix and encoding must be fixed in the final spec and test vectors. Majik Signature should perform the cryptographic signing and verification; MJKLIC must not reimplement signature primitives.

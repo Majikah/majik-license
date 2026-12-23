@@ -111,6 +111,10 @@ A finalized license must not be edited to implement a price change, entitlement 
 
 ### Subject/account key proof of possession
 
+The proposed V1 profile is recorded in [the subject-key enrollment design](superpowers/specs/2026-12-23-subject-enrollment-proof-v1-design.md). It binds a one-time challenge to the configured issuer/key, license ID, authenticated subject, exact audience set, complete proposed public-key set and digest, fingerprint, and required algorithms. The proof uses a 32-byte nonce, a maximum five-minute lifetime, and the dedicated `MJKLIC:SUBJECT-ENROLLMENT:V1\0` domain; the issuer consumes state only after signature verification and generates enrollment provenance itself. The design applies to every embedded key binding, not only bindings under `subjectProofPolicy: enrollment`.
+
+**Implementation status:** the design is specified, but the current SDK does not yet issue or verify these enrollment challenges and does not yet prevent `MajikLicenseIssuerV1Service.issue()` from signing an unproven caller-supplied key binding. Until the implementation batch is complete, a publisher must not describe the SDK alone as enforcing authenticated subject enrollment; the publisher must enforce this gate in its trusted issuance service.
+
 A subject key binding must be established through an authenticated enrollment flow. The publisher first authenticates the subject/account, then issues a fresh challenge bound to the subject, audience, key fingerprint, key IDs/algorithms, purpose, and expiry. The client unlocks its Majik Key locally and signs the canonical challenge through the Majik Signature adapter. The issuer verifies all required signature components against the proposed public keys before placing the binding in the issuer-signed license payload.
 
 The license may contain public keys and fingerprints, but MUST NOT contain private signing keys, private KEM/key-agreement keys, seeds, mnemonics, recovery phrases, passphrases, unlocked Majik Key account exports, or derived secrets. A proof response is transient; the durable file contains only public key data and the issuer's signed binding/attestation.
