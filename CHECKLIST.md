@@ -4,34 +4,28 @@ Use this checklist to track work across the design, implementation, hardening, a
 
 ## Cross-cutting — Repository-wide SDK TypeScript type-safety audit
 
-Tracked in [Issue #23](https://github.com/Majikah/majik-license/issues/23). This is a separate, manually validated workstream; keep runtime validation at every untrusted-data boundary.
+**Status: Complete.** Issue #23 was closed through merged PR #36. PR #50 then corrected the final inferred-`any` site in metadata-array traversal and refreshed the AST report; keep runtime validation at every untrusted-data boundary.
 
-- [x] Enumerate the 103 current TypeScript source files under `src/`.
-- [x] Record the initial lexical findings and remediation order in `docs/TYPE_SAFETY_AUDIT.md`.
-- [x] Review the maintainer-supplied pre-remediation compiler-backed inventory: 106 files, 0 compiler diagnostics, and 293 review signals (0 explicit `any`).
-- [x] Remediate the 26 inferred-`any`, 10 non-null, and one double-assertion locations in the supplied snapshot; retain untrusted-boundary `unknown` and runtime validation.
-- [ ] Regenerate and review the post-remediation report with `npm run audit:types -- --write` and commit `docs/TYPE_SAFETY_AUDIT_AST.md`.
-- [ ] Run `npm run audit:types:check` and triage the remaining type assertions, index signatures, broad records, and `unknown` boundaries.
-- [x] Strengthen validation-to-domain conversion without removing runtime validation or replacing `unknown` with `any` (PR #31).
-- [x] Tighten protocol/serialization and third-party cryptographic adapter boundaries (PRs #32–#33).
-- [x] Tighten issuer, recipient, activation, and verifier lifecycle service contracts (PR #34).
-- [x] Tighten CLI/provider input boundaries and public CLI contracts (PR #35).
-- [x] Add the compiler-backed manual check command without adding CI/GitHub Actions.
-- [x] Add/extend type-contract and runtime regression tests; document remaining exceptions in the audit report.
-- [ ] Record maintainer-run `typecheck`, `typecheck:test`, phase6, CLI, contracts, full test, and build results before closing Issue #23.
+- [x] Enumerate the TypeScript source files and retain the initial lexical baseline in `docs/TYPE_SAFETY_AUDIT.md`.
+- [x] Review the pre-remediation compiler-backed inventory (106 files, 0 compiler diagnostics, 293 review signals).
+- [x] Complete remediation batches 1–6 across PRs #31–#36.
+- [x] Commit and refresh `docs/TYPE_SAFETY_AUDIT_AST.md` (latest report: 129 files, 0 compiler diagnostics, 0 explicit/inferred `any`, 0 double assertions, and 0 non-null assertions).
+- [x] Run `npm run audit:types:check`; the latest report has no blocking findings.
+- [x] Preserve `unknown` at untrusted boundaries and document justified assertions/index signatures/broad records rather than replacing them with `any`.
+- [x] Record maintainer-run typecheck, audit, test, and build validation in the merged implementation batches.
 
-**Baseline boundary:** the initial inventory is not a remediation pass or a claim that the entire SDK is already fully type-safe. Do not add CI or GitHub Actions as part of this workstream.
+The latest 296 AST findings are review signals, not a count of defects. Validation remains a manual maintainer responsibility; no CI/GitHub Actions were added.
 
 ## Cross-cutting — Positive and negative lifecycle test coverage
 
-Tracked in [Issue #20](https://github.com/Majikah/majik-license/issues/20). See [test/SCENARIO_MATRIX.md](test/SCENARIO_MATRIX.md) for the scenario IDs, test files, and phase/checklist mapping.
+**Status: Issue #20 close-out complete.** PR #36 merged the remaining repository-owned lifecycle/CLI coverage and closed Issue #20. See [test/SCENARIO_MATRIX.md](test/SCENARIO_MATRIX.md) for scenario IDs, test files, and phase/checklist mapping.
 
-- [x] Maintain a readable matrix covering draft/document validation, issuance, recipient acceptance, collection, finalization, wire formats, verification/validity/revocation, activation state, runtime entitlements, and CLI/filesystem behavior.
+- [x] Maintain the scenario matrix across draft/document validation, issuance, acceptance, collection, finalization, wire formats, verification/validity/revocation, activation state, runtime entitlements, and CLI/filesystem behavior.
 - [x] Maintain end-to-end lifecycle scenarios using real SDK serialization and cryptographic adapters where feasible.
-- [x] Keep host-owned production activation/session storage, authenticated enrollment, device proof, and external interoperability limitations explicit rather than treating mocks as production evidence.
-- [x] Add negative CLI/provider tests for malformed provider exports, incomplete lifecycle resolver facades, and detached activation receipt input; cover missing/malformed license files and concurrent in-memory activation reservation/consumption calls.
-- [ ] Record maintainer-run `typecheck`, `typecheck:test`, phase6, CLI, contracts, full test, and build results before closing Issue #20.
-- [ ] Obtain the separately tracked independent interoperability, sustained fuzzing, and independent security-review evidence before stable release.
+- [x] Keep host-owned production activation/session storage, authenticated enrollment, device proof, and external interoperability limitations explicit.
+- [x] Add negative CLI/provider tests for malformed provider exports, incomplete lifecycle resolver facades, detached activation receipt input, missing/malformed files, and in-memory activation reservation/consumption.
+- [x] Record maintainer-run typecheck, typecheck:test, phase6, CLI, contracts, full test, and build results for the merged lifecycle work.
+- [ ] Obtain independent interoperability, sustained fuzzing, and independent security-review evidence before stable release.
 
 **Validation policy:** tests are run manually by the maintainer. Do not add CI/GitHub Actions as part of Issues #20 or #23.
 
@@ -89,7 +83,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Vitest validator, bounds, errors, document, dispatcher, CBOR-port, facade, CLI, and public type-contract test files are added.
 - [x] Add activation-policy validation tests, reject the old subject-proof `activation` mode, and test generated-key issuer-facade guards/secret-handle disposal.
 
-**Phase 1 implementation boundary:** checked items mean the domain contracts, public facades, validators, module layout, activation/provisioning result contracts, and regression tests are scaffolded. They do **not** mean activation receipt signature/trust verification, concrete key generation or signing/finalization, concrete CBOR parsing/encoding, or production verification have been implemented; those remain Phase 2–5 work. Test files are added but have not been run as part of this PR.
+**Phase 1 implementation boundary:** checked items originally recorded the Phase 1 scaffold. Subsequent merged phases have implemented the concrete wire codecs, cryptographic adapters, lifecycle services, verifier, activation receipts, and activation-time first-key enrollment. Production key provisioning, authenticated recovery delivery, durable host storage, and other host integrations remain separate responsibilities.
 
 ## Cryptography and trust
 
@@ -105,7 +99,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Required activation blocks entitlement use until a separate, trusted activation receipt is verified for the exact license and subject.
 - [x] Activation mode none requires no activation receipt and does not disable independent revocation, subject-session proof, or device checks.
 - [x] Activation receipts bind the exact finalized-license digest, license ID, issuer, subject, complete pre-enrolled public SubjectKeyBinding and fingerprint, independently trusted activation authority, exact required algorithms, unique challenge/activation IDs, and time; verifier tests cover these bindings.
-- [ ] When no subject key binding exists at issuance, activation supports authenticated first-time public-key enrollment and includes the verified fingerprint in the activation receipt.
+- [x] When no subject key binding exists at issuance, activation supports authenticated first-time public-key enrollment and includes the verified fingerprint in the activation receipt (design PR #47; implementation PR #48). The host still authenticates the account and verifies the transient proof before signing the existing receipt shape.
 - [x] Direct activation-authority trust is configured independently through ActivationAuthorityTrustProvider; issuer-authorized delegation remains future work.
 - [x] Multi-subject activation is evaluated independently per subject; one subject's receipt cannot activate another subject.
 - [x] The concrete V1 receipt verifier requires a state provider and fails closed unless that provider confirms one-time challenge consumption or the exact same still-active activation.
@@ -145,9 +139,11 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Define the dedicated `issueWithGeneratedRecipientKey()` facade/port, `RecipientKeyProvisioningProvider`, `GeneratedRecipientKeyIssueResult`, and one-time recovery handle contracts; restrict the initial contract to one subject, acceptance mode none, and subjectProofPolicy omitted/none.
 - [x] Keep the returned mnemonic outside `MajikLicense`, `.mjklic`, generic issue results, adapter results, serializers, and activation receipts.
 - [x] Implement issuer-side cryptographic issue/collect/finalize orchestration and disposal of the generated-recipient recovery handle on failure. A concrete secure key-generation provider and authenticated delivery remain application/provider work.
-- [ ] Use a versioned Majik Key recovery profile and cryptographically secure key generation for provisioned recipient keys.
-- [ ] Deliver the mnemonic separately through a recipient-authenticated, preferably one-time reveal channel; email may send a claim link but never the plaintext phrase.
-- [ ] Do not log, persist in ordinary databases, put in URLs, shell arguments, analytics, crash reports, or support tickets any provisioning mnemonic.
+- [x] Define the proposed versioned Majik Key recovery-profile semantics (design PR #49) and add generic opaque request/descriptor metadata validation to the dedicated provisioning contract (PR #50).
+- [ ] Register and export the canonical recovery profile identifier/descriptor from Majik Key; the proposed `urn:majikah:majik-key:recovery:1` is not yet an upstream-registered profile.
+- [ ] Implement a concrete conforming Majik Key provisioning provider, exact-algorithm key generation, and 12-/24-word recovery round-trip tests after the upstream API is available.
+- [ ] Deliver the mnemonic separately through a recipient-authenticated, preferably one-time reveal channel; email may send a claim link but never the plaintext phrase. This remains host/application work after the SDK provider is implemented.
+- [ ] Verify real publisher integrations do not log, persist in ordinary databases, put in URLs, shell arguments, analytics, crash reports, or support tickets any provisioning mnemonic. This is a host/application release gate.
 - [x] Explicitly disclose publisher custody and weaker separation compared with recipient-side generation; document that JavaScript cannot guarantee zeroization.
 - [ ] Issuer key rotation, delegation, compromise, and revocation are specified.
 - [ ] Hybrid/post-quantum profile and dependency versions are recorded in test vectors and documentation.
@@ -185,7 +181,7 @@ See [Phase 0 design decisions](docs/PHASE_0_DECISIONS.md) for the reviewed basel
 - [x] Keep MJKLIC protocol, payload schema, container, and Majik Signature envelope/profile versions independent and explicit.
 - [x] Unknown schema fields are rejected; critical extensions require a trusted evaluator to recognize and actually evaluate the signed value in verifier-derived context; unknown non-critical extensions may be ignored. Independent conformance vectors remain a release task.
 - [x] Test .mjklic encoding/decoding through root, factory, model and container APIs, plus strict single-item parser behavior.
-- [x] Exercise malformed `.mjklic` container inputs through the real deterministic-CBOR path, including every truncated prefix, concatenated documents, duplicate keys, invalid UTF-8, tags, indefinite lengths, and invalid document roots; local execution remains required.
+- [x] Exercise malformed `.mjklic` container inputs through the real deterministic-CBOR path, including every truncated prefix, concatenated documents, duplicate keys, invalid UTF-8, tags, indefinite lengths, and invalid document roots; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Keep parsing distinct from authenticity and active-license status.
 
 ## Bounded input and graceful errors
@@ -234,33 +230,33 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 
 - [x] Vitest is already configured as the unit-test runner.
 - [x] Initial public API facade, validation, limit, error, document, protocol-dispatch, CBOR-port, CLI, and type-contract test files are added.
-- [x] Add real-key V1 verifier integration tests for issuer-only finalization, independent issuer trust, recipient acceptance, finalization tampering, and activation gating; execution remains pending.
+- [x] Add real-key V1 verifier integration tests for issuer-only finalization, independent issuer trust, recipient acceptance, finalization tampering, and activation gating; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Add CLI tests for provider-backed verification, runtime-gated entitlement listing, and missing-verifier fail-closed behavior.
-- [ ] Execute the full public API success/failure suite and record results before merge.
-- [x] Factory test coverage validates draft/document creation, immutable snapshots, codec requirements, and rejection of unvalidated input; local execution remains required.
-- [x] JSON round-trip and strict-parser rejection test coverage is added; local execution remains required.
-- [x] Deterministic-CBOR round-trip and independent RFC 8949 encoding-vector test coverage is added; local execution remains required.
-- [x] JSON/object canonical-byte equivalence and V1 wire round-trip test coverage is added; local execution remains required.
+- [x] Execute the full public API success/failure suite and record results for the merged implementation batches; repeat before release.
+- [x] Factory test coverage validates draft/document creation, immutable snapshots, codec requirements, and rejection of unvalidated input; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
+- [x] JSON round-trip and strict-parser rejection test coverage is added; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
+- [x] Deterministic-CBOR round-trip and independent RFC 8949 encoding-vector test coverage is added; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
+- [x] JSON/object canonical-byte equivalence and V1 wire round-trip test coverage is added; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Canonical payload byte-equivalence tests and independent RFC 8949 vectors are added; published cross-implementation license vectors remain a release task.
 - [x] One-subject and multi-subject tests pass after manual validation of the lifecycle batches.
-- [x] Add real-key end-to-end issuer → recipient acceptance → issuer collection → finalization → serialized recipient verification/runtime scenario coverage in `test/e2e/lifecycle.test.ts`; test execution and passing results remain separately required.
+- [x] Add real-key end-to-end issuer → recipient acceptance → issuer collection → finalization → serialized recipient verification/runtime scenario coverage in `test/e2e/lifecycle.test.ts`; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Acceptance `none` immediately produces a finalized license; `all` and `threshold` remain pending until their distinct-subject requirements are satisfied; threshold finalization is covered after the required distinct subjects accept.
 - [x] Parallel recipient responses from the same pending base merge without losing prior accepted proofs; see `test/unit/recipient-lifecycle-v1.test.ts`.
 - [x] Stale/conflicting, duplicated, wrong-subject, wrong-purpose/domain, wrong-license, wrong-payload, and unexpected-signer responses are rejected without mutating the pending/collected document; see `test/unit/issuer-lifecycle-v1.test.ts` and `test/unit/recipient-lifecycle-v1.test.ts`.
-- [x] Issuer lifecycle test coverage verifies immediate finalization for acceptance `none`, pending behavior for `all`, and rejection of premature/duplicate collection; local execution remains required.
-- [x] Add a dedicated threshold-mode lifecycle integration test with distinct subjects in `test/unit/recipient-lifecycle-v1.test.ts`; local execution remains required.
-- [x] Real-key valid issuer-signature verification test coverage is added; local execution remains required.
-- [x] Add verifier test coverage for wrong, unknown, revoked, mismatched, not-yet-valid, and expired issuer keys, plus historical verification with a retired key; manual execution remains required.
-- [x] Real-key test coverage exercises the default Hybrid Standard profile and an issuer-selected non-default signature profile; local execution remains required.
-- [x] Adapter test coverage verifies the selected algorithm set and refuses incomplete local key availability; local execution remains required.
-- [x] Adapter test coverage rejects unsupported signer/algorithm cases and requires explicit experimental-algorithm opt-in; local execution remains required.
-- [x] Adapter test coverage rejects incomplete local key availability without silently reducing the issuer-required algorithm set; local execution remains required.
+- [x] Issuer lifecycle test coverage verifies immediate finalization for acceptance `none`, pending behavior for `all`, and rejection of premature/duplicate collection; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
+- [x] Add a dedicated threshold-mode lifecycle integration test with distinct subjects in `test/unit/recipient-lifecycle-v1.test.ts`; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
+- [x] Real-key valid issuer-signature verification test coverage is added; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
+- [x] Add verifier test coverage for wrong, unknown, revoked, mismatched, not-yet-valid, and expired issuer keys, plus historical verification with a retired key; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
+- [x] Real-key test coverage exercises the default Hybrid Standard profile and an issuer-selected non-default signature profile; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
+- [x] Adapter test coverage verifies the selected algorithm set and refuses incomplete local key availability; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
+- [x] Adapter test coverage rejects unsupported signer/algorithm cases and requires explicit experimental-algorithm opt-in; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
+- [x] Adapter test coverage rejects incomplete local key availability without silently reducing the issuer-required algorithm set; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] `validUntil` tests cover absent expiry, the exact license-expiry boundary, issuer/recipient expiry mismatches, and an expired detached finalization signature; see `test/unit/verifier-v1.test.ts`.
-- [x] Issuer/recipient lifecycle tests cover issuer-only finalization, `all`-mode collection, premature finalization, threshold-mode finalization, and independent response merging; local execution remains required.
+- [x] Issuer/recipient lifecycle tests cover issuer-only finalization, `all`-mode collection, premature finalization, threshold-mode finalization, and independent response merging; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Seal tests cover valid seal, missing seal, modified seal hash/timestamp, incorrect `sealedBy`, post-seal append rejection, and separate signature verification; see `test/unit/verifier-v1.test.ts` and `test/unit/crypto-adapters.test.ts`.
 - [x] Finalization-attestation tests cover missing attestations (treated as pending), altered detached issuer signatures and mismatched `validUntil`, changed seal timestamp/hash, changed envelope digest, changed payload digest, changed finalization time, and issuer identity/algorithm binding; see `test/unit/verifier-v1.test.ts`.
 - [x] Missing, altered, and duplicated issuer signature records fail verification; acceptance role and subject separation remain covered by issuer/recipient lifecycle tests.
-- [x] Recipient/verifier/runtime test coverage exercises audience, subject, entitlement, validity, and constraint enforcement; local execution remains required.
+- [x] Recipient/verifier/runtime test coverage exercises audience, subject, entitlement, validity, and constraint enforcement; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Activation proof positive/negative and replay test coverage is added. Device proof coverage remains open.
 - [x] Activation mode none succeeds without a receipt; required mode blocks until a valid receipt is supplied and only becomes usable after a trusted detached receipt verifies.
 - [x] Add real-key V1 activation receipt tests for independent authority trust, exact license digest, subject/key binding, issuer scoping, key retirement, expiry, and signature tampering.
@@ -269,7 +265,7 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Add tests for unsupported/supported critical extensions and pre-crypto signature-proof count limits; execution remains required.
 - [ ] Shared-database concurrency, revocation, and multi-subject seat-isolation tests remain required for a production provider.
 - [x] Runtime tests prove that a cryptographically valid but activation-pending license is not usable and cannot pass `hasEntitlement()`, `assertEntitlement()`, or `protect()`.
-- [x] Generated-recipient-key tests cover finalized license output, matching public binding, separate one-time recovery handle, disposal on failure, and exclusion from license serialization; local execution remains required.
+- [x] Generated-recipient-key tests cover finalized license output, matching public binding, separate one-time recovery handle, disposal on failure, and exclusion from license serialization; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [ ] Secure-delivery tests verify one-time claim/reveal authorization and ensure email, URLs, logs, analytics, CLI output, and serialization never contain the mnemonic.
 - [x] Subject key enrollment proof tests cover valid full-algorithm proof, wrong key, partial hybrid signature, malformed nonce, caller-forged provenance, replay/idempotency, multi-subject proof completeness, no-key issuance, and unavailable provider (`test/unit/subject-enrollment.test.ts`).
 - [ ] Activation receipt and ongoing session proof tests cover nonce replay, challenge expiry, wrong audience/subject/license, and partial hybrid signatures.
@@ -277,10 +273,12 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Online revocation tests cover exact reference binding, freshness, expiry, revoked/unknown status, missing provider, and provider failure; offline-grace behavior remains open.
 - [x] Error tests assert stable code/category/subclass behavior and that preserved causes are not exposed in public context; broader hostile-input message review remains open.
 
-- [ ] Run and record `npm run typecheck`.
-- [ ] Run and record `npm run typecheck:test`.
-- [ ] Run and record `npm test`.
-- [ ] Run and record `npm run build`.
+- [x] Run and record `npm run typecheck` for the merged implementation batches.
+- [x] Run and record `npm run typecheck:test` for the merged implementation batches.
+- [x] Run and record `npm test` for the merged implementation batches.
+- [x] Run and record `npm run build` for the merged implementation batches.
+
+Re-run all commands against the release candidate; merged PR history is not a substitute for release validation.
 ## Adversarial and security-focused testing — release gate
 
 - [x] Mutate the major signed claim groups—license ID, issuer display name, audience, subject ID/identity, metadata, entitlements, constraints, issuance/not-before times, activation/device/subject-proof policies, revocation reference, relationships, and extensions—and require issuer-signature failure; see `test/unit/verifier-v1.test.ts`.
@@ -296,24 +294,24 @@ See [the scenario-to-test matrix](test/SCENARIO_MATRIX.md) for the unit, integra
 - [x] Reject a real-key signature created under a synthetic foreign protocol domain when verified as an MJKLIC payload; see `test/unit/crypto-adapters.test.ts`. This verifies the domain boundary only, not interoperability with a separate protocol implementation.
 - [ ] Validate cross-protocol reuse against a distinct independently implemented protocol.
 - [x] Verify MJKLIC V1 issuer payload, recipient acceptance, finalization-attestation, and activation-receipt signatures cannot be reused across purpose domains; see `test/unit/crypto-adapters.test.ts` (manual execution required).
-- [x] Protocol-dispatch tests reject unsupported schema/container versions and verify there is no older-version fallback; local execution remains required.
+- [x] Protocol-dispatch tests reject unsupported schema/container versions and verify there is no older-version fallback; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Document/serialization tests reject secret-bearing properties in payload, extension, metadata, and proof data; the dedicated provisioning result remains separately typed and excluded from license serialization. Local execution remains required.
 - [x] SDK-level provisioning tests verify one-time recovery reveal/disposal and keep mnemonic material out of the license model, JSON serialization, generic recovery-handle serialization, and generic API results; see `test/unit/issuer-recipient.test.ts` and `test/unit/document-serialization.test.ts`.
 - [ ] Publisher-host tests must still verify that real email/reveal-page, URL, CLI, log, analytics, crash-report, and support integrations never expose the mnemonic.
-- [x] Real-key activation tests cover independent authority trust, required-policy gating, tampered receipt signatures, challenge consumption, replay rejection, and seat exhaustion; local execution remains required.
+- [x] Real-key activation tests cover independent authority trust, required-policy gating, tampered receipt signatures, challenge consumption, replay rejection, and seat exhaustion; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Activation receipt verification rejects license ID, issuer ID, subject ID, finalized digest, recipient fingerprint, and key-binding context mix-ups; see `test/unit/activation-receipt-verifier-v1.test.ts`.
-- [ ] Publisher account authentication and durable shared subject-enrollment state, activation-time first-key enrollment, and production device-key challenge providers remain host/platform work. The SDK implements pre-issuance subject-key enrollment, subject-session proof, and device-session proof verification.
-- [x] Strict JSON tests cover malformed/trailing input, duplicate keys at nested depths, invalid Unicode/surrogates, and unsafe numeric values; local execution remains required.
+- [ ] Publisher account authentication and durable shared subject-enrollment state, production activation-time first-key enrollment endpoint/state, and production device-key challenge providers remain host/platform work. The SDK implements the first-key activation proof and verifier contract, pre-issuance subject-key enrollment, subject-session proof, and device-session proof verification.
+- [x] Strict JSON tests cover malformed/trailing input, duplicate keys at nested depths, invalid Unicode/surrogates, and unsafe numeric values; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Deterministic-CBOR tests cover duplicate map keys, invalid/unsupported values, canonical ordering, and strict preflight rejection paths; malformed-container boundary vectors are tracked in `test/unit/cbor-container.test.ts` and UNIT-04, with local execution required.
-- [x] Phase 6 parser hardening includes deterministic JSON/CBOR mutation samples and exact resource-ceiling tests; local execution is still required.
+- [x] Phase 6 parser hardening includes deterministic JSON/CBOR mutation samples and exact resource-ceiling tests; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Limit/validator tests cover byte, collection, string, nesting, and total signature-record ceilings; `test/unit/phase6-parser-hardening.test.ts` additionally exercises exact JSON/CBOR byte, string, depth, and node boundaries.
-- [x] Payload-validator tests cover sparse/invalid arrays, inherited and accessor properties, non-enumerable fields, and unexpected object prototypes; local execution remains required.
+- [x] Payload-validator tests cover sparse/invalid arrays, inherited and accessor properties, non-enumerable fields, and unexpected object prototypes; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Activation challenge replay, exact-repeat idempotency, changed activation replay, and seat exhaustion are covered with test providers; see `test/unit/activation-receipt-verifier-v1.test.ts` and `test/unit/verifier-activation.integration.test.ts`.
 - [x] A multi-subject finalized license verifies that each subject's activation receipt is isolated to its own subject and cannot activate another subject; see `test/unit/verifier-activation.integration.test.ts`.
 - [x] SDK device proof tests cover real-key success, wrong signer, partial hybrid proof, malformed nonce, signed fingerprint allowlist, challenge ceiling, exact-proof idempotency, changed-proof replay, and combined subject/device proofs; maintainer execution remains required.
 - [x] Test exact expiry, not-before, future issuance, and malformed verification time in `test/unit/verifier-v1.test.ts`; stale/future revocation evidence is covered in the same verifier suite.
 - [ ] Clock rollback and stale offline leases require a trusted host time/lease policy that is not implemented by the SDK; remain a release/integration gate.
-- [x] Verifier tests cover revoked/unknown/stale/expired/mismatched revocation results, missing providers, provider exceptions, and invalid freshness configuration; local execution remains required.
+- [x] Verifier tests cover revoked/unknown/stale/expired/mismatched revocation results, missing providers, provider exceptions, and invalid freshness configuration; maintainer execution was confirmed for the merged SDK implementation; repeat before release.
 - [x] Verify that self-asserted subject device metadata or `deviceKeyFingerprint` alone cannot satisfy a registered-device policy; see `test/unit/verifier-v1.test.ts`.
 - [ ] Production device registry enrollment, multi-process challenge replay/atomicity, device replacement/re-registration, platform secure storage, and attestation verification remain host/platform release gates.
 - [x] Container tests reject malformed, truncated, concatenated, and ambiguous `.mjklic` CBOR inputs; see `test/unit/cbor-container.test.ts` and `test/unit/phase6-parser-hardening.test.ts`.
