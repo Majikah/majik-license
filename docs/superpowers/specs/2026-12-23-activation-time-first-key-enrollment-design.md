@@ -117,6 +117,32 @@ interface ActivationChallengeV1 {
 
 The challenge issue request adds the same enrollment mode and, for first-time mode, the candidate key fingerprint, key-set digest, and exact recipient algorithms. The challenge response echoes those values so the local proof helper can confirm that it is signing for the exact key and profile reserved by the authority. These are trusted activation-service decisions and must be persisted with the challenge. Existing callers that omit the mode retain the pre-enrolled behavior.
 
+The TypeScript contracts should preserve existing pre-enrolled callers while making first-time fields required through a discriminated union:
+
+~~~ts
+type ActivationChallengeRequest = ActivationChallengeRequestBase & (
+  | { readonly recipientKeyEnrollment?: "pre-enrolled" }
+  | {
+      readonly recipientKeyEnrollment: "first-time";
+      readonly recipientKeyBindingDigest: LicenseDigest;
+      readonly recipientKeyAlgorithms: readonly AlgorithmId[];
+    }
+);
+
+type ActivationChallengeV1 = ActivationChallengeV1Base & (
+  | { readonly recipientKeyEnrollment?: "pre-enrolled" }
+  | {
+      readonly recipientKeyEnrollment: "first-time";
+      readonly nonce: Uint8Array;
+      readonly recipientKeyFingerprint: KeyFingerprint;
+      readonly recipientKeyBindingDigest: LicenseDigest;
+      readonly recipientKeyAlgorithms: readonly AlgorithmId[];
+    }
+);
+~~~
+
+For first-time mode, the provider MUST generate and persist the 32-byte nonce and all request bindings. A pre-enrolled challenge retains its existing shape and behavior.
+
 The ActivationReceiptV1 statement shape does not change. It already signs the exact finalized-license digest, license ID, issuer ID, subject ID, complete recipientKeyBinding, recipientKeyFingerprint, activation authority, challenge ID, activation ID, and activation time. In first-time mode, the activation authority signs that same existing statement only after verifying the transient recipient proof. The authority's trusted signature is the attestation that it authenticated the subject and accepted the key for that exact license. The recipient proof is not stored in or serialized with the receipt.
 
 The canonical recipient proof statement is reconstructed; it is not accepted as an arbitrary caller-supplied object:
@@ -175,16 +201,38 @@ The first-time receipt binding must not claim issuer-generated enrolledAt / enro
 
 ActivationReceiptVerificationContext becomes a discriminated enrollment context:
 
+~~~ts
+type ActivationReceiptVerificationContext = ActivationReceiptVerificationContextBase & (
+  | {
+      readonly recipientKeyEnrollment?: "pre-enrolled";
+      readonly expectedSubjectKeyBinding: SubjectKeyBinding;
+    }
+  | {
+      readonly recipientKeyEnrollment: "first-time";
+      readonly expectedSubjectKeyBinding?: never;
+    }
+);
+~~~
+
 - **Pre-enrolled:** the caller supplies the exact issuer-signed binding. The receipt must repeat that binding exactly. First-time mode is not accepted as a substitute for an existing binding.
-- **First-time:** the caller supplies no expected binding and explicitly marks first-time mode only after the outer verifier has derived that the selected issuer-signed subject has zero bindings. The receipt's fingerprint must equal the embedded binding fingerprint; the challenge key-set digest must equal the canonical digest of the complete embedded descriptors. The receipt binding must not claim issuer-generated enrolledAt or enrollmentProofId provenance.
+- **First-time:** the outer verifier supplies no expected binding and explicitly marks first-time mode only after deriving that the selected issuer-signed subject has zero bindings. The receipt's fingerprint must equal the embedded binding fingerprint; the challenge key-set digest must equal the canonical digest of the complete embedded descriptors. The receipt binding must not claim issuer-generated enrolledAt or enrollmentProofId provenance.
 
 The outer MajikLicenseVerifierV1Service decides which mode applies from the finalized license payload. It must not infer first-time mode from receipt data. If any issuer-signed binding exists but the receipt fails to match one, the receipt is invalid.
 
-After receipt signature verification, the activation receipt verifier calls consumeChallenge() with:
+After receipt signature verification, the activation receipt verifier calls consumeChallenge() with the existing authority, challenge, activation, license, issuer, subject, key fingerprint, authority algorithm, time, seat, and scope bindings, plus the enrollment mode. First-time mode additionally passes the recomputed key-set digest and recipient proof algorithm set.
 
-- the existing authority, challenge, activation, license, issuer, subject, key fingerprint, authority algorithm, time, seat, and scope bindings;
-- recipientKeyEnrollment: first-time or pre-enrolled;
-- the exact key-set digest and recipient proof algorithm set for first-time mode.
+The state-consumption type preserves existing callers and requires the first-time bindings:
+
+~~~ts
+type ActivationStateConsumptionRequest = ActivationStateConsumptionRequestBase & (
+  | { readonly recipientKeyEnrollment?: "pre-enrolled" }
+  | {
+      readonly recipientKeyEnrollment: "first-time";
+      readonly recipientKeyBindingDigest: LicenseDigest;
+      readonly recipientKeyAlgorithms: readonly AlgorithmId[];
+    }
+);
+~~~
 
 The provider must store the mode, candidate fingerprint, key-set digest, recipient proof algorithm set, and all other challenge bindings at issuance. It must reject a first-time activation against a pre-enrolled challenge, a pre-enrolled activation against a first-time challenge, changed key-set digests, algorithm substitution, challenge replay, and activation-ID conflicts. For exact retries, already-active is valid only when the complete stored activation tuple matches.
 
