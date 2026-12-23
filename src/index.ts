@@ -12,7 +12,6 @@ export type * from "./core/model/types.js";
 export * from "./core/model/lifecycle.js";
 export * from "./core/validation/index.js";
 export * from "./core/cbor/index.js";
-export * from "./core/utils/index.js";
 
 export { MajikLicense } from "./majik-license.js";
 export type { MajikLicenseOptions, MajikLicenseV1Api } from "./majik-license.js";
