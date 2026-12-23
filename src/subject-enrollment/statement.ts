@@ -50,7 +50,7 @@ export function buildSubjectEnrollmentStatementV1(
   if (!(challenge.nonce instanceof Uint8Array) || challenge.nonce.byteLength !== 32) {
     throw new MajikLicenseInputError("Subject enrollment challenge must contain a 32-byte nonce");
   }
-  assertDenseArray<unknown>(
+  assertDenseArray<string>(
     requiredAlgorithms,
     "subjectEnrollment.requiredAlgorithms",
     32,
