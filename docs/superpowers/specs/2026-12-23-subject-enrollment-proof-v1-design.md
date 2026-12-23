@@ -111,7 +111,7 @@ interface SubjectEnrollmentStatementV1 {
 The detached signature input is:
 
 ~~~text
-UTF8("MJKLIC:SUBJECT-ENROLLMENT:V1\\0")
+UTF8("MJKLIC:SUBJECT-ENROLLMENT:V1\0")
   || coreDeterministicCBOR(SubjectEnrollmentStatementV1)
 ~~~
 
