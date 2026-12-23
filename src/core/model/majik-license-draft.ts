@@ -20,9 +20,7 @@ export class MajikLicenseDraft {
   }
 
   /** Return a new draft with replacement display metadata; undefined removes it. */
-  withMetadata<TMetadata extends LicenseMetadata>(metadata: TMetadata): MajikLicenseDraft;
-  withMetadata(metadata: undefined): MajikLicenseDraft;
-  withMetadata(metadata: LicenseMetadata | undefined): MajikLicenseDraft {
+  withMetadata<TMetadata extends LicenseMetadata>(metadata: TMetadata | undefined): MajikLicenseDraft {
     return new MajikLicenseDraft(
       this.payload,
       metadata === undefined ? undefined : validateLicenseMetadata(metadata),
