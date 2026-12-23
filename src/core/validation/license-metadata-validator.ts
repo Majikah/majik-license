@@ -306,7 +306,7 @@ export function validateLicenseMetadata(
     : undefined;
 
   const customFields: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
-  for (const key of customKeys) customFields[key] = record[key]!;
+  for (const key of customKeys) customFields[key] = record[key] as JsonValue;
 
   return Object.freeze({
     software,
