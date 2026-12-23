@@ -83,7 +83,7 @@ The public domain shape and protocol semantics are intended to remain unchanged.
 
 **Regression coverage added:** payload nested-value detachment/freezing, document signature-envelope detachment/freezing, and rejection of inherited properties on activation-receipt signature data.
 
-**Validation status:** PR #31 was merged by the maintainer after their manual validation. Batch 2 changes have not been executed by the assistant; the maintainer must run the repository manual validation commands before merge and report actual results.
+**Validation status:** PR #31 was merged by the maintainer after their manual validation.
 
 
 ### Batch 2 — Serialization and protocol wire mappings
