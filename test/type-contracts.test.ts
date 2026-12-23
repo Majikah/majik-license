@@ -81,7 +81,7 @@ describe("public API type contracts", () => {
     expectTypeOf<GeneratedRecipientKeyIssueResult["publicKeyBinding"]>()
       .toEqualTypeOf<SubjectKeyBinding>();
     expectTypeOf<ReturnType<RecipientKeyProvisioningProvider["generateRecipientKey"]>>()
-      .toBePromise();
+      .toMatchTypeOf<Promise<unknown>>();
     expectTypeOf<Awaited<ReturnType<RecipientKeyProvisioningProvider["generateRecipientKey"]>>>()
       .toEqualTypeOf<RecipientKeyProvisioningOutput>();
   });
@@ -98,7 +98,7 @@ describe("public API type contracts", () => {
     expectTypeOf<ActivationReceiptVerificationContext["expectedSubjectKeyBinding"]>()
       .toEqualTypeOf<SubjectKeyBinding>();
     expectTypeOf<ReturnType<ActivationReceiptVerifier["verify"]>>()
-      .toBePromise();
+      .toMatchTypeOf<Promise<unknown>>();
     expectTypeOf<Awaited<ReturnType<ActivationReceiptVerifier["verify"]>>>()
       .toEqualTypeOf<ActivationReceiptVerificationResult>();
     expectTypeOf<VerificationResult["activationStatus"]>().toEqualTypeOf<ActivationStatus>();
