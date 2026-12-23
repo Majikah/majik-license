@@ -330,6 +330,12 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         signingProvider: generated.signingProvider,
         allowExperimental: options.signaturePolicy?.allowExperimental === true,
       });
+      if (options.subjectEnrollmentProofs !== undefined &&
+          options.subjectEnrollmentProofs.length > 0) {
+        throw new MajikLicensePolicyError(
+          "Generated-recipient-key issuance does not accept caller-supplied enrollment proofs",
+        );
+      }
       const license = await this.issue(updatedDraft, {
         ...(options.signaturePolicy ? { signaturePolicy: options.signaturePolicy } : {}),
         subjectEnrollmentProofs: [{
@@ -338,6 +344,18 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
           proof,
         }],
       });
+      const enrolledSubject = license.payload.subjects.find((item) =>
+        item.subjectId === options.subjectId,
+      );
+      const enrolledBindings = enrolledSubject?.keyBindings?.filter((binding) =>
+        binding.fingerprint === generated.publicKeyBinding.fingerprint,
+      ) ?? [];
+      const enrolledBinding = enrolledBindings[0];
+      if (enrolledBindings.length !== 1 || !enrolledBinding) {
+        throw new MajikLicensePolicyError(
+          "Issued license must contain the exactly-once enrollment-verified generated key binding",
+        );
+      }
       if (!license.isFinalized) {
         throw new MajikLicensePolicyError(
           "Generated-recipient-key issuance must finalize immediately under acceptance mode none",
@@ -345,7 +363,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       }
       return Object.freeze({
         license,
-        publicKeyBinding: generated.publicKeyBinding,
+        publicKeyBinding: enrolledBinding,
         recipientProvisioning: material,
       });
     } catch (error) {
