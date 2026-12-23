@@ -185,7 +185,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     );
     const enrolledDraft = enrolledPayload === draft.payload
       ? draft
-      : MajikLicenseDraft.create(enrolledPayload).withMetadata(draft.metadata);
+      : draft.withPayload(enrolledPayload);
     return this.#issueWithAlgorithms(enrolledDraft, algorithmIds, allowExperimental);
   }
 
@@ -326,10 +326,10 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         ...subject,
         keyBindings: [generated.publicKeyBinding],
       };
-      const updatedDraft = MajikLicenseDraft.create({
+      const updatedDraft = draft.withPayload({
         ...draft.payload,
         subjects: [updatedSubject],
-      }).withMetadata(draft.metadata);
+      });
       const challenge = await this.createSubjectEnrollmentChallenge(updatedDraft, {
         subjectId: options.subjectId,
         keyFingerprint: generated.publicKeyBinding.fingerprint,
