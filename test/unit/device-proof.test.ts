@@ -628,6 +628,38 @@ describe("MJKLIC V1 registered-device proof-of-possession", () => {
     expect(deviceState.consumeCalls).toBe(0);
   });
 
+  it("does not allow device proof alone to satisfy subject-session policy", async () => {
+    const deviceState = createDeviceStateProvider();
+    const sessionState = createSubjectSessionStateProvider();
+    const verifier = createVerifier({
+      deviceState: deviceState.provider,
+      sessionState,
+    });
+    const now = new Date().toISOString();
+    const challenges = await verifier.createRequiredProofChallenges(combinedLicense, {
+      subjectId: SUBJECT_ID,
+      audience: AUDIENCE,
+      deviceKeyFingerprint: deviceKey.fingerprint,
+      now,
+    });
+    const deviceProof = await createDeviceProof(
+      combinedLicense,
+      challenges.deviceChallenge!,
+      now,
+    );
+    const result = await verifier.verifyDetailed(combinedLicense, {
+      subjectId: SUBJECT_ID,
+      audience: AUDIENCE,
+      deviceKeyFingerprint: deviceKey.fingerprint,
+      deviceProof,
+      now,
+    });
+    expect(result.valid).toBe(false);
+    expect(result.usable).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toContain("SUBJECT_SESSION_PROOF_REQUIRED");
+    expect(deviceState.consumeCalls).toBe(1);
+  });
+
   it("does not allow a single-purpose challenge helper to bypass the other required proof", async () => {
     const verifier = createVerifier({
       deviceState: createDeviceStateProvider().provider,
