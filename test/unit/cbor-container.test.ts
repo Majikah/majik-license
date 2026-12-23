@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MjklicContainerCodec } from "../../src/format/mjklic/container.js";
 import { CborXDeterministicCodec } from "../../src/core/cbor/index.js";
 import { DEFAULT_LICENSE_LIMITS } from "../../src/core/limits.js";
-import type { DeterministicCborCodec } from "../../src/core/cbor/types.js";
+import type { CborDecodeOptions, CborEncodeOptions, CborValue, DeterministicCborCodec } from "../../src/core/cbor/types.js";
 import type { MjklicDocumentV1 } from "../../src/core/types/document.js";
 import { createPendingDocument, createPendingWireDocument } from "../fixtures/license.js";
 
@@ -12,8 +12,8 @@ const validWireDocument = createPendingWireDocument();
 describe("MjklicContainerCodec", () => {
   it("routes encoding and decoding through the deterministic-CBOR port", () => {
     const bytes = new Uint8Array([0xa1, 0x01]);
-    const encode = vi.fn(() => bytes);
-    const decode = vi.fn(() => validWireDocument);
+    const encode = vi.fn((_value: CborValue, _options: CborEncodeOptions) => bytes);
+    const decode = vi.fn((_bytes: Uint8Array, _options: CborDecodeOptions) => validWireDocument);
     const codec: DeterministicCborCodec = { encode, decode };
     const container = new MjklicContainerCodec(codec);
     expect(Array.from(container.encode(validDocument))).toEqual(Array.from(bytes));
