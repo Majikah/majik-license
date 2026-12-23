@@ -143,7 +143,17 @@ interface ActivationRecipientKeyProofStatementV1 {
 }
 ~~~
 
-The client-side SDK helper should expose a named signing-provider contract restricted to the activation-enrollment domain and a createActivationRecipientKeyProofV1() operation. A matching verifyActivationRecipientKeyProofV1() helper must be available to activation-authority hosts so they can verify the client proof before signing a receipt; the receipt verifier reuses the same verification logic. The helper accepts a parsed MajikLicense, candidate SubjectKeyBinding, provider-issued challenge, authenticated subject selector, activation-authority descriptor, and local signing provider (or public verification adapter). It computes the exact finalized-license digest and canonical sorted key-set digest itself, compares them and the candidate fingerprint with challenge context, and never exports key material. The key-set digest is the cryptographic commitment to the complete public descriptors; a fingerprint remains a selector/identifier and must not replace that descriptor-set check.
+The transient proof response is:
+
+~~~ts
+interface ActivationRecipientKeyProofV1 {
+  readonly challenge: ActivationChallengeV1;
+  readonly provedAt: IsoDateTime;
+  readonly signature: JsonObject;
+}
+~~~
+
+The client-side SDK helper should expose a named signing-provider contract restricted to the activation-enrollment domain and a createActivationRecipientKeyProofV1() operation. A matching verifyActivationRecipientKeyProofV1() helper must be available to activation-authority hosts so they can verify the client proof before signing a receipt. The licensing verifier does not re-verify this transient proof; it trusts the signed activation-authority attestation after independently verifying the authority signature and exact license/subject/key bindings. The helper accepts a parsed MajikLicense, candidate SubjectKeyBinding, provider-issued challenge, authenticated subject selector, activation-authority descriptor, and local signing provider (or public verification adapter). It computes the exact finalized-license digest and canonical sorted key-set digest itself, compares them and the candidate fingerprint with challenge context, and never exports key material. The key-set digest is the cryptographic commitment to the complete public descriptors; a fingerprint remains a selector/identifier and must not replace that descriptor-set check.
 
 The activation state request/consumption contracts add the enrollment mode, candidate fingerprint, key-set digest, and exact recipient proof algorithm set. First-time mode must match the mode persisted when the challenge was issued. Existing pre-enrolled state-provider behavior remains the default when the new mode is omitted.
 
@@ -226,6 +236,6 @@ Positive and negative vectors must cover:
 
 ## 13. Implementation boundary
 
-The SDK will provide the canonical statement, local signing contract/helper, receipt parsing and CBOR mapping, detached proof verification, optional expected-binding branch, and state-provider contract extensions. The publisher/activation authority host remains responsible for account authentication, authority-side proof verification before receipt issuance, receipt signing, key selection policy, durable challenge/seat database, and production concurrency tests.
+The SDK will provide the canonical statement, local signing contract/helper, reusable authority-side proof-verification helper, optional expected-binding branch, and state-provider contract extensions. The activation receipt parser and CBOR schema remain unchanged. The publisher/activation authority host remains responsible for account authentication, authority-side proof verification before receipt issuance, receipt signing, key selection policy, durable challenge/seat database, and production concurrency tests.
 
 No production identity provider, activation web service, database, key-storage adapter, or attestation service is included.
