@@ -88,6 +88,18 @@ export function buildDeviceProofStatementV1(
   }
 
   const canonicalPayload = new DeterministicCborV1PayloadCanonicalizer(cbor).encode(license.payload);
+  const canonicalDeviceKeys = [...device.keys].sort((left, right) =>
+    left.algorithmId < right.algorithmId ? -1 :
+      left.algorithmId > right.algorithmId ? 1 : 0,
+  );
+  const deviceKeySetBytes = cbor.encode(
+    toCborValue(canonicalDeviceKeys, "registeredDeviceKey.keys"),
+    MJKLIC_V1_CBOR_OPTIONS,
+  );
+  if (!(deviceKeySetBytes instanceof Uint8Array) || deviceKeySetBytes.byteLength === 0) {
+    throw new MajikLicenseInputError("Registered device key set did not encode to canonical CBOR bytes");
+  }
+  const deviceKeySetDigest = toLicenseDigest(MajikHash.digest(deviceKeySetBytes).toJSON());
   return Object.freeze({
     protocolVersion: 1,
     payloadSchemaVersion: 1,
@@ -101,6 +113,8 @@ export function buildDeviceProofStatementV1(
     audience,
     subjectId,
     deviceId: device.deviceId,
+    deviceSignerId: device.signerId,
+    deviceKeySetDigest,
     deviceKeyFingerprint: device.fingerprint,
     requiredAlgorithms: Object.freeze(Array.from(device.requiredAlgorithms)),
     challengeId: challenge.challengeId,
