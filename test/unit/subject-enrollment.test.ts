@@ -339,6 +339,8 @@ describe("MJKLIC V1 subject-key enrollment proof-of-possession", () => {
 
     const retry = await issuer.issue(draft, { subjectEnrollmentProofs: proofInput });
     expect(retry.isFinalized).toBe(true);
+    expect(retry.payload.subjects[0]?.keyBindings?.[0]?.enrolledAt)
+      .toBe(first.payload.subjects[0]?.keyBindings?.[0]?.enrolledAt);
     expect(state.consumeCalls).toBe(2);
 
     const changedProof = await createProof(issuer, draft, {
