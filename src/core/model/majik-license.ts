@@ -74,9 +74,7 @@ export class MajikLicense implements MajikLicenseDocumentModel<MjklicDocumentV1,
   }
 
   /** Return a new document with replacement display metadata; undefined removes it. */
-  withMetadata<TMetadata extends LicenseMetadata>(metadata: TMetadata): MajikLicense;
-  withMetadata(metadata: undefined): MajikLicense;
-  withMetadata(metadata: LicenseMetadata | undefined): MajikLicense {
+  withMetadata<TMetadata extends LicenseMetadata>(metadata: TMetadata | undefined): MajikLicense {
     return MajikLicense.fromDocument({
       format: this.#document.format,
       protocolVersion: this.#document.protocolVersion,
