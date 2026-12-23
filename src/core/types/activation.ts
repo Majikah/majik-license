@@ -22,6 +22,31 @@ export interface ActivationAuthorityDescriptor {
   readonly keyId: string;
 }
 
+/** V1 upper bound for activation-time recipient-key enrollment challenges. */
+export const MAX_ACTIVATION_ENROLLMENT_CHALLENGE_AGE_SECONDS = 300;
+
+/** Canonical, transient statement signed by a recipient during activation-time first-key enrollment. */
+export interface ActivationRecipientKeyProofStatementV1 {
+  readonly protocolVersion: 1;
+  readonly payloadSchemaVersion: 1;
+  readonly containerVersion: 1;
+  readonly purpose: "enroll-recipient-key-at-activation";
+  readonly licenseId: LicenseId;
+  readonly finalizedLicenseDigest: LicenseDigest;
+  readonly issuerId: IssuerId;
+  readonly activationAuthority: ActivationAuthorityDescriptor;
+  readonly subjectId: SubjectId;
+  readonly recipientKeyFingerprint: KeyFingerprint;
+  readonly recipientKeyBindingDigest: LicenseDigest;
+  readonly requiredAlgorithms: readonly AlgorithmId[];
+  readonly challengeId: string;
+  /** Exactly 32 cryptographically random bytes issued by the activation state provider. */
+  readonly nonce: Uint8Array;
+  readonly challengeIssuedAt: IsoDateTime;
+  readonly challengeExpiresAt: IsoDateTime;
+  readonly provedAt: IsoDateTime;
+}
+
 /**
  * Separate signed activation artifact. It is never embedded in the immutable
  * .mjklic document or its proof bundle.

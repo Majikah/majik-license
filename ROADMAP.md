@@ -180,9 +180,9 @@ The pre-issuance subject-key enrollment protocol is implemented in the SDK: chal
 - [x] Verify receipt signature against independently provisioned activation-authority keys and bind receipt to the exact finalized license digest, issuer, pre-enrolled subject key, and validity window.
 - [ ] Support issuer-delegated activation-authority trust chains.
 - [x] Integrate the `ActivationReceiptVerifier` port with the concrete verifier implementation; derive `activationStatus` and `usable` from receipt-verification results and signed policy, never a local status flag.
-- [ ] Support authenticated first-time recipient key enrollment during activation when the license was issued without a subject key binding; have the signed receipt bind the resulting key fingerprint to the subject/license.
+- [ ] Complete manual validation and merge of authenticated first-time recipient key enrollment during activation. The implementation is in draft PR review; the SDK contracts/helpers, verifier eligibility rules, first-time state-consumption bindings, and focused unit/integration coverage have been added. The SDK does not implement host account authentication or production durable storage.
 
-  Design and implementation plan: [activation-time first-key enrollment design](docs/superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-activation-time-first-key-enrollment.md). Runtime implementation remains pending.
+  Design and implementation plan: [activation-time first-key enrollment design](docs/superpowers/specs/2026-12-23-activation-time-first-key-enrollment-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-activation-time-first-key-enrollment.md). Keep this item open until maintainer-run validation and review are complete.
 - [x] Distinguish finalized, cryptographically verified, activated, and usable states in detailed verification/runtime results.
 - [ ] Implement account-key binding checks.
 - [x] Implement concrete V1 detached activation-receipt signature verification and integrate it with `activationPolicy` for directly trusted authorities.

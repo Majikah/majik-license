@@ -1373,10 +1373,14 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
           addIssue("activation", "ACTIVATION_SUBJECT_REQUIRED", "Activation receipt verification requires an authenticated subject ID.");
         } else {
           const subject = payload.subjects.find((candidate) => candidate.subjectId === options.subjectId);
-          const matches = subject?.keyBindings?.filter((binding) =>
+          const subjectBindings = subject?.keyBindings ?? [];
+          const isFirstTimeEnrollment = subjectBindings.length === 0;
+          const matches = subjectBindings.filter((binding) =>
             binding.fingerprint === receiptStatement.recipientKeyFingerprint,
-          ) ?? [];
+          );
           const matchedBinding = matches[0];
+          const firstTimeBinding = receiptStatement.recipientKeyBinding;
+          const selectedBinding = isFirstTimeEnrollment ? firstTimeBinding : matchedBinding;
           const exactLicenseDigest = digestBytes(license.toBytes());
           const receiptDigest = receiptStatement.finalizedLicenseDigest;
           const receiptDigestWellFormed = Boolean(
@@ -1385,6 +1389,9 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
             typeof receiptDigest.algorithm === "string" &&
             typeof receiptDigest.value === "string",
           );
+          const firstTimePolicyAllowed =
+            payload.acceptancePolicy.mode === "none" &&
+            (payload.subjectProofPolicy === undefined || payload.subjectProofPolicy.mode === "none");
           if (
             receipt.format !== "MJKLIC-ACTIVATION-RECEIPT" ||
             receipt.version !== 1 ||
@@ -1393,8 +1400,13 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
             typeof receiptStatement.activationAuthority.authorityId !== "string" ||
             typeof receiptStatement.activationAuthority.keyId !== "string" ||
             !subject ||
-            !matchedBinding ||
-            matches.length !== 1 ||
+            !selectedBinding ||
+            (!isFirstTimeEnrollment && (matches.length !== 1 || !matchedBinding)) ||
+            (isFirstTimeEnrollment && !firstTimePolicyAllowed) ||
+            (isFirstTimeEnrollment &&
+              (firstTimeBinding.enrolledAt !== undefined ||
+                firstTimeBinding.enrollmentProofId !== undefined)) ||
+            selectedBinding.fingerprint !== receiptStatement.recipientKeyFingerprint ||
             receiptStatement.recipientKeyBinding?.fingerprint !== receiptStatement.recipientKeyFingerprint ||
             receiptStatement.licenseId !== payload.licenseId ||
             receiptStatement.issuerId !== payload.issuer.issuerId ||
@@ -1403,16 +1415,19 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
             !sameDigest(receiptDigest, exactLicenseDigest)
           ) {
             activationStatus = "invalid";
-            addIssue("activation", "ACTIVATION_RECEIPT_BINDING_INVALID", "Activation receipt does not bind this exact finalized license, issuer, subject, and issuer-signed recipient key.");
+            addIssue(
+              "activation",
+              "ACTIVATION_RECEIPT_BINDING_INVALID",
+              "Activation receipt does not bind this exact finalized license, issuer, subject, and eligible recipient key.",
+            );
           } else {
             try {
-              const activationResult = await this.#activationVerifier.verify(receipt, {
+              const activationContext = {
                 licenseId: payload.licenseId,
                 finalizedLicenseDigest: exactLicenseDigest,
                 issuerId: payload.issuer.issuerId,
                 subjectId: options.subjectId,
-                recipientKeyFingerprint: matchedBinding.fingerprint,
-                expectedSubjectKeyBinding: matchedBinding,
+                recipientKeyFingerprint: selectedBinding.fingerprint,
                 licenseIssuedAt: payload.validity.issuedAt,
                 ...(payload.validity.notBefore !== undefined
                   ? { licenseNotBefore: payload.validity.notBefore }
@@ -1424,7 +1439,13 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
                   ? { deviceKeyFingerprint: options.deviceKeyFingerprint }
                   : {}),
                 now,
-              });
+              } as const;
+              const activationResult = await this.#activationVerifier.verify(
+                receipt,
+                isFirstTimeEnrollment
+                  ? { ...activationContext, recipientKeyEnrollment: "first-time" }
+                  : { ...activationContext, expectedSubjectKeyBinding: selectedBinding },
+              );
               if (activationResult.valid) {
                 activationStatus = "activated";
                 checks.activation = true;

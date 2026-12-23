@@ -1,6 +1,6 @@
 # MJKLIC V1 Activation-Time First-Key Enrollment Implementation Plan
 
-> For the implementation batch following the approved design. This plan records the intended SDK and host boundaries; it is not evidence that first-time activation enrollment is implemented.
+> Implementation plan for the approved design. The SDK contracts, helpers, verifier path, and focused tests are now present in the draft implementation PR; maintainer-run typecheck, audit, tests, and build remain pending.
 
 **Goal:** Allow an activation-required license with no issuer-pre-enrolled subject key to be activated only after an independently authenticated activation authority verifies fresh recipient key possession and signs the resulting subject/license/key association in the detached activation receipt.
 
