@@ -661,6 +661,8 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
       subjectId,
       audience,
       deviceId: device.deviceId,
+      deviceSignerId: device.signerId,
+      deviceKeySetDigest: this.#deviceKeySetDigest(device),
       deviceKeyFingerprint: device.fingerprint,
       requiredAlgorithms: Object.freeze(Array.from(device.requiredAlgorithms)),
       now,
@@ -1462,6 +1464,21 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     return finish(true, activationStatus);
   }
 
+  #deviceKeySetDigest(device: RegisteredDeviceKeyV1): LicenseDigest {
+    const canonicalKeys = [...device.keys].sort((left, right) =>
+      left.algorithmId < right.algorithmId ? -1 :
+        left.algorithmId > right.algorithmId ? 1 : 0,
+    );
+    const bytes = this.#cbor.encode(
+      toCborValue(canonicalKeys, "registeredDeviceKey.keys"),
+      MJKLIC_V1_CBOR_OPTIONS,
+    );
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
+      throw new MajikLicenseConfigurationError("Registered device public keys did not encode to canonical CBOR bytes");
+    }
+    return digestBytes(bytes);
+  }
+
   async #verifyDeviceProof(
     license: MajikLicense,
     options: VerificationOptions,
@@ -1551,6 +1568,7 @@ export class MajikLicenseVerifierV1Service implements MajikLicenseVerifierPort {
     );
     if (!resolution.success) return resolution.code;
     const device = resolution.device;
+    if (issuedAtMs < Date.parse(device.registeredAt)) return "DEVICE_CHALLENGE_INVALID";
 
     let statementBytes: Uint8Array;
     try {
