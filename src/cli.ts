@@ -77,11 +77,11 @@ export async function loadCliHandlers(
     );
   }
 
-  const defaultExport = Reflect.get(loaded, "default");
-  const defaultRecord = defaultExport !== null && typeof defaultExport === "object"
+  const defaultExport: unknown = Reflect.get(loaded, "default");
+  const defaultRecord: object | undefined = defaultExport !== null && typeof defaultExport === "object"
     ? defaultExport
     : undefined;
-  const createHandlers = Reflect.get(loaded, "createMajikLicenseCliHandlers") ??
+  const createHandlers: unknown = Reflect.get(loaded, "createMajikLicenseCliHandlers") ??
     (defaultRecord ? Reflect.get(defaultRecord, "createMajikLicenseCliHandlers") : undefined);
 
   let handlers: unknown;
