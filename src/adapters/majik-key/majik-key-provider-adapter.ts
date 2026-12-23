@@ -39,7 +39,7 @@ function bytesToBase64Url(bytes: Uint8Array): string {
 function resolveHandlers(
   requested: readonly string[],
   allowExperimental: boolean,
-) {
+): ReturnType<typeof resolveSignatureAlgorithms> {
   assertDenseArray<string>(requested, "requiredAlgorithms", 32, 1);
   const copy = Array.from(requested);
   let handlers: ReturnType<typeof resolveSignatureAlgorithms>;
