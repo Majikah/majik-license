@@ -1,6 +1,7 @@
 import { MajikLicenseInputError, MajikLicenseLimitError } from "../../core/errors/index.js";
 import { DEFAULT_LICENSE_LIMITS } from "../../core/limits.js";
 import { assertDenseArray, assertString } from "../../core/validation/guards.js";
+import { decodeBase64Url } from "../../core/utils/encoding.js";
 import type { CborValue, DeterministicCborCodec } from "../../core/cbor/types.js";
 import { toCborValue } from "../../core/cbor/value.js";
 import { MJKLIC_V1_CBOR_OPTIONS } from "../../core/cbor/types.js";
@@ -8,33 +9,10 @@ import type { ActivationReceiptStatementV1 } from "../../core/types/activation.j
 
 /** Decode canonical unpadded Base64url public-key material for the CBOR wire form. */
 function publicKeyBase64UrlToBytes(value: string): Uint8Array {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > 8192 ||
-    !/^[A-Za-z0-9_-]+$/.test(value) ||
-    value.length % 4 === 1
-  ) {
+  if (typeof value !== "string" || value.length > 8192) {
     throw new MajikLicenseInputError("Activation recipient public key must be canonical unpadded Base64url");
   }
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") +
-    "=".repeat((4 - (value.length % 4)) % 4);
-  let binary: string;
-  try {
-    binary = atob(padded);
-  } catch (error) {
-    throw new MajikLicenseInputError("Activation recipient public key is not valid Base64url", {
-      cause: error,
-    });
-  }
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  let canonical = "";
-  for (const byte of bytes) canonical += String.fromCharCode(byte);
-  const encoded = btoa(canonical).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-  if (encoded !== value) {
-    throw new MajikLicenseInputError("Activation recipient public key must use canonical unpadded Base64url");
-  }
-  return bytes;
+  return decodeBase64Url(value, "Activation recipient public key");
 }
 
 function freezeCborValue(value: CborValue): CborValue {

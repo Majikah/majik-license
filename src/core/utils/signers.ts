@@ -1,10 +1,20 @@
 import { MajikLicenseInputError } from "../errors/index.js";
 import type { PublicKeyDescriptor, SignerDescriptor, SubjectKeyBinding } from "../types/key.js";
-import type { TrustedIssuerKey } from "../types/issuer.js";
+
 import { equalStringSets } from "./collections.js";
 import { decodeBase64UrlToBase64 } from "./encoding.js";
 import { stableStringify } from "./serialization.js";
 
+
+export interface SignerDescriptorSource {
+  readonly signerId: string;
+  readonly keys: readonly PublicKeyDescriptor[];
+}
+
+export interface TrustedSignerDescriptorOptions {
+  readonly maximumPublicKeyLength?: number;
+  readonly publicKeyField?: string;
+}
 
 export type SignerDescriptorBuildFailure =
   | { readonly reason: "missing-key-list" }
@@ -21,8 +31,15 @@ function isCanonicalPublicKey(key: PublicKeyDescriptor): boolean {
   return key.keyId === key.algorithmId && key.encoding === "base64url";
 }
 
-function isValidPublicKey(key: PublicKeyDescriptor, field: string): SignerDescriptorBuildFailure | undefined {
+function isValidPublicKey(
+  key: PublicKeyDescriptor,
+  field: string,
+  maximumLength?: number,
+): SignerDescriptorBuildFailure | undefined {
   try {
+    if (maximumLength !== undefined && key.publicKey.length > maximumLength) {
+      throw new MajikLicenseInputError(`${field} exceeds the maximum encoded public-key length`);
+    }
     decodeBase64UrlToBase64(key.publicKey, field);
     return undefined;
   } catch (cause) {
@@ -32,8 +49,9 @@ function isValidPublicKey(key: PublicKeyDescriptor, field: string): SignerDescri
 
 /** Build a signer descriptor from an independently trusted issuer key record. */
 export function buildSignerDescriptorFromTrustedKey(
-  trusted: TrustedIssuerKey,
+  trusted: SignerDescriptorSource,
   algorithmIds: readonly string[],
+  options: TrustedSignerDescriptorOptions = {},
 ): SignerDescriptorBuildResult {
   if (!Array.isArray(trusted.keys)) return { success: false, reason: "missing-key-list" };
 
@@ -49,7 +67,11 @@ export function buildSignerDescriptorFromTrustedKey(
     return { success: false, reason: "non-canonical-key" };
   }
   for (const key of selected) {
-    const failure = isValidPublicKey(key, "trusted issuer public key");
+    const failure = isValidPublicKey(
+      key,
+      options.publicKeyField ?? "trusted issuer public key",
+      options.maximumPublicKeyLength,
+    );
     if (failure) return { success: false, ...failure };
   }
 
