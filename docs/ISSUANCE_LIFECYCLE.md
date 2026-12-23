@@ -352,8 +352,8 @@ const result = await issuer.issueWithGeneratedRecipientKey(draft, {
 const licenseBytes = result.license.toBytes();
 let mnemonic: string;
 try {
-  mnemonic = result.recipientProvisioning.takeMnemonic();
-  await deliverThroughSeparateAuthenticatedChannel(mnemonic);
+  mnemonic = result.recipientProvisioning.takeRecoveryMaterial();
+  await deliverThroughSeparateAuthenticatedChannel(recoveryMaterial);
 } finally {
   result.recipientProvisioning.dispose();
 }
@@ -361,11 +361,11 @@ try {
 // Deliver licenseBytes through the normal license channel.
 ~~~
 
-The dedicated `RecipientKeyProvisioningProvider` remains separate from the standard `MajikKeyProvider`. The concrete issuer service now passes the license ID, subject ID, and issuer-resolved exact algorithm set to this provider, receives a public `SubjectKeyBinding` and one-time recovery handle, adds only that binding to the selected subject, and uses the ordinary issuer signing/finalization path. The facade verifies the finalized license, matching fingerprint/binding, unchanged draft claims, and guards mnemonic reveal and disposal. A concrete secure key-generation provider and authenticated recipient delivery are still provider/application responsibilities. Only public key data is included in the license. The mnemonic is never included in `.mjklic`, JSON/CBOR serialization, generic adapter results, logs, or CLI arguments.
+The dedicated `RecipientKeyProvisioningProvider` remains separate from the standard `MajikKeyProvider`. The concrete issuer service passes the license ID, subject ID, and issuer-resolved exact algorithm set to this host-supplied provider, receives a public `SubjectKeyBinding` and one-time provider-defined recovery handle, adds only that binding to the selected subject, and uses the ordinary issuer signing/finalization path. The facade verifies the finalized license, matching fingerprint/binding, unchanged draft claims, and guards one-time recovery-material reveal and disposal. The application owns key generation, recovery-format semantics, provider-specific metadata, and authenticated recipient delivery. Only public key data is included in the license; recovery material is never included in `.mjklic`, JSON/CBOR serialization, generic adapter results, logs, or CLI arguments.
 
 This initial convenience operation is restricted to one subject, acceptancePolicy.mode === "none", and subjectProofPolicy omitted or mode none. It cannot bypass recipient acceptance or claim enrollment/session proof for a key the recipient has not yet received. Required activation is a separate challenge/receipt flow and may prove possession of the generated key. The publisher temporarily has custody of the generated recovery secret; this is an explicit trust trade-off, not the preferred high-assurance mode. Recipient-side key generation with only the public key sent to the issuer remains the recommended default.
 
-The publisher must reveal the mnemonic separately through an authenticated recipient channel. Email should send a notice or one-time claim link, not the plaintext phrase. A banner may initiate a one-time reveal only in an authenticated recipient session. The core SDK does not send email or render the banner.
+The publisher must deliver provider-defined recovery material separately through an authenticated recipient channel. Email should send a notice or one-time claim link, not the plaintext secret. A banner may initiate a one-time reveal only in an authenticated recipient session. The core SDK does not send email or render the banner.
 
 ### 6.7 Activation is independent of acceptance
 
@@ -493,7 +493,7 @@ The SDK must fail closed for malformed or changed payloads, untrusted issuer key
 
 A recipient cannot modify claims while accepting. A publisher cannot finalize based on a raw count of signatures. A finalized envelope cannot accept more records. Any correction, renewal, entitlement change, transfer, or other amendment creates a new license ID and uses explicit supersession/revocation semantics.
 
-No .mjklic file, ordinary API result, or adapter result may contain issuer or recipient private keys, seeds, mnemonics, recovery phrases, passphrases, unlocked key exports, symmetric keys, or derived secrets. The sole explicit exception is the dedicated GeneratedRecipientKeyIssueResult, which may expose a recipient mnemonic separately from the license for authenticated out-of-band delivery. It is sensitive publisher-custodial data and must never be serialized with the license or logged. Majik Key remains the key-management boundary; Majik Signature performs signing and verification through the SDK adapter.
+No .mjklic file, ordinary API result, or adapter result may contain issuer or recipient private keys, seeds, mnemonics, recovery phrases, passphrases, unlocked key exports, symmetric keys, or derived secrets. The sole explicit exception is the dedicated GeneratedRecipientKeyIssueResult, which exposes provider-defined recovery material through a one-time handle separately from the license for authenticated out-of-band delivery. It is sensitive publisher-custodial data and must never be serialized with the license or logged. Majik Key remains the key-management boundary; Majik Signature performs signing and verification through the SDK adapter.
 
 
 ## 10. Optional display-only LicenseMetadata
