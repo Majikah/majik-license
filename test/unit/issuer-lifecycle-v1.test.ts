@@ -260,6 +260,43 @@ describe("MajikLicenseIssuerV1Service", () => {
     expect(attestation.statement.sealedEnvelopeDigest).toEqual(licenseDigest(sealedBytes));
   });
 
+  it("carries draft display metadata into finalization without changing authenticated data", async () => {
+    const metadata = {
+      software: { name: "Majik Suite", version: "4.2.0" },
+      issuer: { name: "Publisher Display Name" },
+      application: { name: "Desktop App" },
+      "com.example.releaseTrack": "stable",
+    };
+    const draft = MajikLicenseFactory.createDraft(makeDraftPayload("none")).withMetadata(metadata);
+    const license = await issueEnrolled(draft);
+
+    expect(license.isFinalized).toBe(true);
+    expect(license.metadata).toEqual(metadata);
+    expect(license.document).toHaveProperty("metadata");
+    expect(license.payload).toEqual(draft.payload);
+    const canonicalizer = new DeterministicCborV1PayloadCanonicalizer(cbor);
+    expect(canonicalizer.encode(license.payload)).toEqual(canonicalizer.encode(draft.payload));
+    expect(license.document.proofs.finalizationAttestation).toEqual(
+      expect.objectContaining({
+        statement: expect.objectContaining({
+          payloadDigest: licenseDigest(canonicalizer.encode(draft.payload)),
+        }),
+      }),
+    );
+
+    const updated = license.withMetadata({ ...metadata, description: "Display-only replacement" });
+    expect(updated.payload).toEqual(license.payload);
+    expect(updated.document.proofs).toEqual(license.document.proofs);
+    expect(updated.metadata?.description).toBe("Display-only replacement");
+    expect(await issuerCrypto.verifySeal(updated.document.proofs.signatureEnvelope)).toBe(true);
+
+    const removed = updated.withMetadata(undefined);
+    expect(removed.metadata).toBeUndefined();
+    expect(removed.document).not.toHaveProperty("metadata");
+    expect(removed.document.proofs).toEqual(license.document.proofs);
+    expect(await issuerCrypto.verifySeal(removed.document.proofs.signatureEnvelope)).toBe(true);
+  });
+
   it("issues a pending acceptance-enabled license, merges one verified recipient response, and finalizes", async () => {
     const keyProvider = new MajikKeyProviderAdapter({
       resolveKey: (subjectId) => subjectId === "subject-001" ? recipientKey : undefined,
@@ -389,7 +426,13 @@ describe("MajikLicenseIssuerV1Service", () => {
       takeMnemonic: () => "one-time test recovery phrase",
       dispose: () => { disposed = true; },
     };
-    const draft = MajikLicenseFactory.createDraft(makeDraftPayload("none"));
+    const metadata = {
+      software: { name: "Majik Suite" },
+      issuer: { name: "Publisher Display Name" },
+      application: { name: "Desktop App" },
+      "com.example.channel": "stable",
+    };
+    const draft = MajikLicenseFactory.createDraft(makeDraftPayload("none")).withMetadata(metadata);
     const result = await issuer.issueWithGeneratedRecipientKey(draft, {
       subjectId: "subject-001",
       recipientKeyProvisioner: {
@@ -402,6 +445,7 @@ describe("MajikLicenseIssuerV1Service", () => {
     });
 
     expect(result.license.isFinalized).toBe(true);
+    expect(result.license.metadata).toEqual(metadata);
     expect(result.publicKeyBinding).toMatchObject({
       fingerprint: binding!.fingerprint,
       keys: binding!.keys,

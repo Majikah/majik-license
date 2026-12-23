@@ -141,8 +141,11 @@ The `src/core/types/` module exports the normalized domain model:
 - `GeneratedRecipientKeyIssueResult`, `OneTimeRecipientProvisioningMaterial`, and `RecipientKeyProvisioningProvider` define the explicit key-provisioning contract. The issuer orchestration and sensitive result lifecycle are implemented; the concrete secure key-generation provider, versioned recovery profile, and authenticated delivery remain host/provider work.
 - Device binding, revocation reference/status and signed supersession/revocation relationship types.
 - Namespaced extensions and `LicensePayloadV1`.
+- `LicenseMetadata` and its software, issuer-display, application, platform, JSON value, and generic custom-field contracts. Metadata is an optional unsigned property of the outer V1 document, not a payload claim.
 - Signature-envelope, recipient-acceptance and finalization-attestation types.
 - Versioned MJKLIC document, serialization/factory/issue/verification options, and detailed verification results.
+
+The document model exposes immutable `metadata` and `withMetadata(metadata | undefined)` APIs. `MajikLicenseDraft.withMetadata()` keeps display data separate from `draft.payload`; issuance, acceptance, collection, and finalization preserve it. Metadata is deeply snapshotted, bounded JSON, and untrusted. Replacing or removing metadata never changes canonical payload bytes or cryptographic evidence.
 
 The document validator enforces the configured maximum V2 signature-record count (including the mandatory issuer record) before cryptographic verification. The Phase 1 validator enforces an explicit activation policy (`none` / `required`) in each V1 payload, separate from subject proof policy, as well as unique subjects/audiences/key IDs/algorithm IDs/fingerprints, acceptance-key eligibility, threshold bounds, strict validity timestamps, safe-integer metadata, bounded nesting/strings/nodes, and rejection of unknown fields and secret-bearing document field names. The runtime facade gates entitlement helpers on `VerificationResult.usable`, not only `valid`. License-scoped and subject-scoped grants are resolved as an additive union for a subject; duplicate names within a scope or across license/subject scopes are rejected. V1 does not apply overrides or deep merges.
 

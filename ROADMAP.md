@@ -24,18 +24,19 @@ Tracked separately in [Issue #23](https://github.com/Majikah/majik-license/issue
 - Add compile-time type-contract regression tests and record justified exceptions in a type-safety report.
 - Deliver the audit in small, manually validated PRs. This workstream does not add CI or GitHub Actions.
 
-### Display-only LicenseMetadata V1 — planned next feature
+### Display-only LicenseMetadata V1
 
-**Status:** Corrected design and implementation plan recorded; runtime implementation pending.
+**Status:** Implementation is in draft PR [#46](https://github.com/Majikah/majik-license/pull/46); maintainer-run validation is pending.
 
 Add optional `metadata` to the outer `MjklicDocumentV1`, following MajikTicket's unsigned, replaceable `TicketMetadata` pattern. The property carries presentational software, issuer-display, application, and optional platform information plus publisher-defined required/optional TypeScript fields. It is not part of `LicensePayloadV1`, the issuer signature, envelope seal, finalization attestation, or any authenticated digest scope.
 
-- [ ] Add generic `LicenseMetadata` core types with required software/issuer/application names and optional versions, identifiers, URLs, build/channel, and platform information.
-- [ ] Support publisher-defined required and optional custom fields through TypeScript generic parameters; validate custom runtime values as bounded safe JSON.
-- [ ] Add strict outer-document validation, deep clone/freeze snapshots, immutable `withMetadata()` replacement/removal, reserved-field handling, and bounded metadata values.
-- [ ] Preserve metadata through draft, issuance, recipient acceptance, collection, generated-key issuance, finalization, and JSON/CBOR serialization.
-- [ ] Prove metadata changes/removal do not alter payload signatures/digests, envelope seals, finalization attestations, or authorization outcomes.
-- [ ] Document that metadata is untrusted display data and MUST NOT drive issuer trust, audience matching, entitlement, or authorization decisions.
+- [x] Add generic `LicenseMetadata` core types with required software/issuer/application names and optional versions, identifiers, URLs, build/channel, and platform information.
+- [x] Support publisher-defined required and optional custom fields through TypeScript generic parameters; validate custom runtime values as bounded safe JSON.
+- [x] Add strict outer-document validation, deep clone/freeze snapshots, immutable `withMetadata()` replacement/removal, reserved-field handling, and bounded metadata values.
+- [x] Preserve metadata through draft, issuance, recipient acceptance, collection, generated-key issuance, finalization, and JSON/CBOR serialization.
+- [x] Prove metadata changes/removal do not alter payload signatures/digests, envelope seals, finalization attestations, or authorization outcomes.
+- [x] Document that metadata is untrusted display data and MUST NOT drive issuer trust, audience matching, entitlement, or authorization decisions.
+- [ ] Complete maintainer-run typecheck, type-safety audit, test suite, and build validation before marking the PR ready to merge.
 
 See [LicenseMetadata V1 design proposal](docs/superpowers/specs/2026-12-23-license-metadata-v1-design.md) and [implementation plan](docs/superpowers/plans/2026-12-23-license-metadata-v1.md). The field is optional on the outer document; existing MJKLIC V1 documents without metadata remain valid. Strict older readers may reject a document containing the new outer field.
 

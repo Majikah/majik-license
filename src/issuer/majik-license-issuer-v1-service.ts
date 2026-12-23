@@ -24,6 +24,7 @@ import type {
 } from "../core/types/subject-enrollment.js";
 import { MAX_SUBJECT_ENROLLMENT_CHALLENGE_AGE_SECONDS } from "../core/types/subject-enrollment.js";
 import type { LicensePayloadV1 } from "../core/types/payload.js";
+import type { LicenseMetadata } from "../core/types/license-metadata.js";
 import type {
   MajikLicenseFinalizationStatementV1,
   MajikSignatureEnvelopeV2Data,
@@ -184,7 +185,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     );
     const enrolledDraft = enrolledPayload === draft.payload
       ? draft
-      : MajikLicenseDraft.create(enrolledPayload);
+      : draft.withPayload(enrolledPayload);
     return this.#issueWithAlgorithms(enrolledDraft, algorithmIds, allowExperimental);
   }
 
@@ -325,7 +326,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
         ...subject,
         keyBindings: [generated.publicKeyBinding],
       };
-      const updatedDraft = MajikLicenseDraft.create({
+      const updatedDraft = draft.withPayload({
         ...draft.payload,
         subjects: [updatedSubject],
       });
@@ -468,9 +469,11 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
     if (pending.isFinalized) {
       throw new MajikLicenseAuthorizationError("License is already finalized");
     }
-    return this.#finalizePending(pending.payload, this.#parseEnvelope(
-      pending.document.proofs.signatureEnvelope,
-    ));
+    return this.#finalizePending(
+      pending.payload,
+      this.#parseEnvelope(pending.document.proofs.signatureEnvelope),
+      pending.metadata,
+    );
   }
 
   #resolveAlgorithms(options: IssueOptions): readonly string[] {
@@ -888,11 +891,14 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
       containerVersion: 1,
       payload,
       proofs: { signatureEnvelope: envelope },
+      ...(draft.metadata !== undefined ? { metadata: draft.metadata } : {}),
     });
     if (payload.acceptancePolicy.mode === "none") {
-      return this.#finalizePending(payload, this.#parseEnvelope(
-        pending.document.proofs.signatureEnvelope,
-      ));
+      return this.#finalizePending(
+        payload,
+        this.#parseEnvelope(pending.document.proofs.signatureEnvelope),
+        draft.metadata,
+      );
     }
     return pending;
   }
@@ -1155,6 +1161,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
   async #finalizePending(
     payload: LicensePayloadV1,
     envelope: MajikSignatureEnvelopeV2,
+    metadata?: LicenseMetadata,
   ): Promise<MajikLicense> {
     const verified = await this.#verifyEnvelope(payload, envelope);
     const acceptedCount = verified.acceptedSubjectIds.size;
@@ -1219,6 +1226,7 @@ export class MajikLicenseIssuerV1Service implements MajikLicenseIssuerPort {
           issuerSignature,
         },
       },
+      ...(metadata !== undefined ? { metadata } : {}),
     });
   }
 

@@ -80,6 +80,7 @@ export class MajikLicenseV1WireMapper {
       protocolVersion: document.protocolVersion,
       containerVersion: document.containerVersion,
       payload: this.payloadToWire(document.payload),
+      ...(document.metadata !== undefined ? { metadata: document.metadata } : {}),
       proofs: {
         signatureEnvelope,
         ...(document.proofs.finalizationAttestation !== undefined

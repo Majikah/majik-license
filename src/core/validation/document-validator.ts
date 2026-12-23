@@ -22,6 +22,7 @@ import {
   cloneAndFreezeJsonObject,
 } from "./guards.js";
 import { validateLicensePayloadV1 } from "./payload-validator.js";
+import { validateLicenseMetadata } from "./license-metadata-validator.js";
 import { hasUniqueStrings } from "../utils/collections.js";
 
 const SECRET_FIELD_PATTERNS = [
@@ -202,7 +203,7 @@ export function validateLicenseDocumentV1(
     bytesRemaining: limits.maxDocumentBytes,
   });
   const document = assertPlainRecord(input, "document");
-  assertExactKeys(document, ["format", "protocolVersion", "containerVersion", "payload", "proofs"], "document");
+  assertExactKeys(document, ["format", "protocolVersion", "containerVersion", "payload", "proofs", "metadata"], "document");
   assertNoUndefinedFields(document, "document");
   if (document.format !== "MJKLIC") {
     throw new MajikLicenseSchemaError("Document format must be MJKLIC");
@@ -215,6 +216,9 @@ export function validateLicenseDocumentV1(
   }
 
   const payload = validateLicensePayloadV1(document.payload, limits);
+  const metadata = document.metadata === undefined
+    ? undefined
+    : validateLicenseMetadata(document.metadata, limits);
   const proofsRecord = assertPlainRecord(document.proofs, "proofs");
   assertExactKeys(proofsRecord, ["signatureEnvelope", "finalizationAttestation"], "proofs");
   assertNoUndefinedFields(proofsRecord, "proofs");
@@ -264,5 +268,6 @@ export function validateLicenseDocumentV1(
     containerVersion: 1,
     payload,
     proofs,
+    ...(metadata !== undefined ? { metadata } : {}),
   });
 }

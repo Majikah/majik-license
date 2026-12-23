@@ -140,6 +140,9 @@ export class MajikLicenseIssuer {
       if (result.license.payload.activationPolicy.mode !== draft.payload.activationPolicy.mode) {
         throw new MajikLicensePolicyError("Generated-recipient-key issuance must preserve the signed activation policy");
       }
+      if (!equalJson(result.license.metadata, draft.metadata)) {
+        throw new MajikLicensePolicyError("Generated-recipient-key issuance must preserve draft display metadata");
+      }
       if (!material ||
           typeof material.keyFingerprint !== "string" || material.keyFingerprint.length === 0 ||
           typeof material.recoveryProfileId !== "string" || material.recoveryProfileId.length === 0 ||

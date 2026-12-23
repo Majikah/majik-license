@@ -16,7 +16,7 @@
 
 ## 2. Trust boundaries
 
-1. **License file boundary:** `.mjklic`, JSON and CBOR input are attacker-controlled until parsed and verified.
+1. **License file boundary:** `.mjklic`, JSON and CBOR input are attacker-controlled until parsed and verified. Optional outer-document LicenseMetadata remains attacker-editable even after signature verification.
 2. **Issuer trust boundary:** a license's own issuer name, key, or fingerprint does not establish trust. The verifier must receive trusted issuer configuration through a separate authenticated channel.
 3. **Subject trust boundary:** subject IDs and public-key hints in a license are claims. They become bound to the grant only after validating the issuer's signature and applying the caller's account/identity policy.
 4. **Device boundary:** device metadata can be spoofed. A device key proves possession only if its private key is adequately protected and challenge freshness is enforced.
@@ -43,6 +43,8 @@ The base threat model does not assume the attacker can break the selected signat
 ## 4. Required security properties
 
 - Any change to a security-relevant payload field must invalidate the issuer signature.
+- Optional outer-document LicenseMetadata is unsigned and untrusted. Changes to it must not affect canonical payload bytes/digests, issuer signatures, envelope seals, finalization attestations, verifier outcomes, or authorization decisions.
+- Display fields such as `metadata.issuer.name` must never be presented as independently verified identity or used as issuer trust, audience, entitlement, validity, activation, subject, acceptance, enrollment, device, revocation, or authorization policy.
 - Verification must reject an issuer not present in the configured trust set or accepted delegation chain.
 - An embedded key must never self-authorize an issuer or subject.
 - Required issuer/recipient signatures and role policies must be enforced exactly.
@@ -106,6 +108,8 @@ The device signing key should remain in platform-protected, preferably non-expor
 ### Finalized-license integrity boundary
 
 A final license must be sealed only after all required signers have completed their work. Unsealed documents remain pending and cannot be activated. The V2 seal detects changes to the committed signature-envelope state and the V2 API refuses further signature appends after sealing, but it is a hash-based commitment rather than a secret-key signature or operating-system write lock. Therefore every final license also carries a separate issuer-signed finalization attestation over the canonical digest of the exact sealed envelope and license context. This attestation prevents an attacker from changing the seal timestamp or recomputing a replacement seal without the issuer key. The verifier MUST validate the seal, the finalization attestation, the trusted issuer signature, exact issuer-selected algorithm set, all acceptance requirements, signed expiry, subject binding, and every security-relevant payload claim. The `sealedBy` value is accepted only when it matches the independently trusted issuer signer.
+
+Optional outer-document LicenseMetadata is the deliberate exception to the finalized-license immutability rule: it is unsigned presentation data and may be replaced or removed without changing the signed payload, envelope seal, or finalization attestation. Treat every such value as attacker-controlled, including an issuer display name; resolve issuer identity only from `payload.issuer` against independently configured trust. No verifier or runtime authorization decision may depend on metadata.
 
 A finalized license must not be edited to implement a price change, entitlement change, algorithm change, subject change, or extension update. The issuer creates a new license ID and signs/seals a replacement; revocation or supersession metadata links the old and new grants.
 

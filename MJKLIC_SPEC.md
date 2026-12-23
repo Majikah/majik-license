@@ -46,6 +46,7 @@ interface MjklicDocumentV1 {
   containerVersion: 1;
   payload: MajikLicensePayloadV1; // schema: MJKLIC-PAYLOAD, schemaVersion: 1
   proofs: LicenseProofBundleV1;
+  metadata?: LicenseMetadata; // unsigned, display-only, excluded from authenticated data
 }
 ```
 
@@ -60,7 +61,17 @@ A file MAY contain public keys, public-key fingerprints, algorithm/key identifie
 Parsers and serializers MUST use an explicit allowlisted schema, reject unknown or reserved private-key/secret property names at every security-relevant level, and never serialize a Majik Key private-key export. Extension data is public metadata only: an extension MUST NOT carry private keys, seeds, recovery material, passphrases, or reusable secrets. Extensions must use documented, bounded schemas; arbitrary opaque key/account exports are not valid extension values. Because an SDK cannot reliably infer whether arbitrary application-defined text is secret, extension authors and issuers remain responsible for supplying only public data. The SDK should pass a Majik Key handle/provider to cryptographic adapters and request sign/decrypt operations without exporting secret bytes.
 
 
-### 3.2 Signature envelope and finalization state
+### 3.2 Display-only LicenseMetadata
+
+`metadata` is an optional property of the outer document. It is unsigned presentation data and is deliberately outside `LicensePayloadV1` and every authenticated scope. It may describe the software, publisher, application, platform, and application-defined display fields.
+
+When present, `metadata.software`, `metadata.issuer`, and `metadata.application` are required objects with non-empty `name` fields. `metadata.platform` is optional; when present it also requires a non-empty `name`. Other built-in descriptive values are optional. Application-specific custom fields are flattened beside the built-in fields and must be bounded JSON values using safe integer numbers. V1 rejects accessors, inherited/symbol properties, explicit `undefined`, cycles, sparse arrays, prototype-sensitive or secret-bearing names, malformed Unicode, excessive nesting, and oversized metadata. Display URLs must be absolute HTTP(S) URLs without embedded credentials; the SDK never fetches them.
+
+Metadata is independently editable and removable. Changing it MUST NOT change canonical payload bytes or payload digest, issuer signature, envelope seal, finalization attestation, verifier result, or authorization outcome. The SDK exposes immutable `withMetadata(metadata | undefined)` APIs to replace/remove the display data without re-signing. The cryptographically authoritative issuer remains `payload.issuer` and is verified against independent trust configuration; `metadata.issuer.name` is only an unverified display label. Metadata MUST NOT be used for issuer trust, audience matching, entitlement, validity, activation, subject identity, acceptance, enrollment, device proof, revocation, or any other policy decision.
+
+Older strict readers that do not recognize the outer `metadata` field may reject such documents. Readers MUST fail closed rather than silently treating unknown data as authenticated.
+
+### 3.3 Signature envelope and finalization state
 
 The MJKLIC V1 proof bundle MUST carry a Majik Signature V2 multi-signature envelope. The envelope contains one issuer license-signature record and, when recipient acceptance is enabled, one recipient-acceptance record for each accepting subject. These records are purpose-specific: the issuer record signs the canonical license payload, while each recipient record signs a distinct canonical acceptance statement derived from and bound to that payload. MJKLIC MUST NOT treat an arbitrary extra signature over unrelated bytes as recipient acceptance.
 
@@ -342,6 +353,8 @@ All security-relevant claims must be inside the canonical payload or authenticat
 - Revocation identifier/reference where present.
 - Any critical extension fields.
 
+The canonical payload is only `LicensePayloadV1`; outer-document `metadata` MUST NOT be included in the payload map or signing input. Adding, replacing, or removing metadata leaves the canonical payload bytes and digest unchanged.
+
 The signing input must be domain-separated, for example:
 
 ```text
@@ -458,6 +471,7 @@ JSON is a secondary human-inspectable interchange representation. It is **not** 
 It must:
 
 - Include explicit `format`, `protocolVersion`, `containerVersion`, `payload.schema`, and `payload.schemaVersion` markers.
+- Preserve optional outer-document `metadata` as display-only JSON; never promote it into the payload or proof bundle.
 - Use strict field types and canonical unpadded Base64url for binary values in JSON-facing normalized representations.
 - Reject duplicate object keys before normalization.
 - Reject accessors, inherited security-relevant properties, sparse/custom arrays, symbol keys, non-finite values, and unexpected live JavaScript object shapes.
@@ -479,6 +493,7 @@ interface MjklicDocumentV1 {
   containerVersion: 1;
   payload: MajikLicensePayloadV1;
   proofs: LicenseProofBundleV1;
+  metadata?: LicenseMetadata; // optional, unsigned display-only metadata
 }
 ```
 

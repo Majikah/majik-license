@@ -494,3 +494,53 @@ The SDK must fail closed for malformed or changed payloads, untrusted issuer key
 A recipient cannot modify claims while accepting. A publisher cannot finalize based on a raw count of signatures. A finalized envelope cannot accept more records. Any correction, renewal, entitlement change, transfer, or other amendment creates a new license ID and uses explicit supersession/revocation semantics.
 
 No .mjklic file, ordinary API result, or adapter result may contain issuer or recipient private keys, seeds, mnemonics, recovery phrases, passphrases, unlocked key exports, symmetric keys, or derived secrets. The sole explicit exception is the dedicated GeneratedRecipientKeyIssueResult, which may expose a recipient mnemonic separately from the license for authenticated out-of-band delivery. It is sensitive publisher-custodial data and must never be serialized with the license or logged. Majik Key remains the key-management boundary; Majik Signature performs signing and verification through the SDK adapter.
+
+
+## 10. Optional display-only LicenseMetadata
+
+An issuer may attach descriptive metadata to the draft without changing the licensing claims:
+
+~~~typescript
+const draft = MajikLicenseFactory.createDraft(payload).withMetadata({
+  software: {
+    name: "Majik Suite",
+    identifier: "com.example.majik-suite",
+    version: "4.2.0",
+    websiteUrl: "https://example.com/software",
+  },
+  issuer: {
+    name: "Example Publisher",
+    websiteUrl: "https://example.com",
+    supportUrl: "https://example.com/support",
+  },
+  application: {
+    name: "Majik Desktop",
+    identifier: "com.example.majik-desktop",
+    version: "4.2.0",
+  },
+  platform: {
+    name: "Windows",
+    version: "11",
+  },
+  // Application-defined fields are flat, namespaced JSON values.
+  "com.example.licenseTier": "professional",
+});
+~~~
+
+The metadata is stored on the outer document beside `payload` and `proofs`; it is not placed inside `draft.payload`. `software`, `issuer`, and `application` are required when metadata is present and each requires a `name`. `platform` is optional. Custom fields are typed through `LicenseMetadata<TRequired, TOptional>` at compile time; applications must validate their own custom required fields after parsing because generic type parameters are not present in a serialized file.
+
+The SDK snapshots and bounds metadata as JSON-only display data. Built-in URL references must be absolute HTTP(S) URLs without embedded credentials and are never fetched. Metadata is unsigned and may be edited or removed by anyone holding the document. `metadata.issuer.name` is a display label, not an independently verified issuer identity. Never use metadata for issuer trust, audience, entitlements, validity, activation, subject identity, acceptance, enrollment, revocation, device proof, or authorization.
+
+The immutable document API can replace or remove it:
+
+~~~typescript
+const relabeled = finalized.withMetadata({
+  ...finalized.metadata!,
+  description: "Updated display information",
+});
+const withoutMetadata = relabeled.withMetadata(undefined);
+~~~
+
+Changing metadata leaves the payload, proof bundle, canonical payload bytes/digest, envelope seal, and finalization attestation unchanged. JSON and deterministic-CBOR serializers preserve it as a field on the outer document. Existing documents without metadata remain valid.
+
+For recipient flows, `accept()` carries the pending document's metadata into the response. `collectAcceptance(currentPending, recipientResponse)` intentionally takes metadata from `currentPending`, not from the recipient response, so a recipient cannot replace issuer-supplied display information while contributing an acceptance signature. `finalize()` preserves the current pending document's metadata.

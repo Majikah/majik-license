@@ -118,6 +118,25 @@ The root requires codec injection; concrete implementations are available as `Cb
 
 The immutable V1 document model is exported as `MajikLicenseDocumentV1` / `MajikLicenseRecordV1`. The unqualified `MajikLicense` name is reserved for the root orchestrator, and future protocol handlers can return their own model types through the shared document-model contract.
 
+### Optional display-only metadata
+
+A draft may carry unsigned, replaceable descriptive metadata on the outer document. It is not part of `draft.payload` and is never used for issuer trust or authorization:
+
+```ts
+const draft = sdk.createDraft(payload).withMetadata({
+  software: { name: "Majik Suite", version: "4.2.0" },
+  issuer: { name: "Example Publisher", websiteUrl: "https://example.com" },
+  application: { name: "Desktop App", version: "4.2.0" },
+  platform: { name: "Windows", version: "11" },
+  "com.example.licenseTier": "professional",
+});
+```
+
+When metadata is present, `software`, `issuer`, and `application` each require a `name`; `platform` is optional. Built-in URL references must be absolute HTTP(S) URLs without embedded credentials. Namespaced custom fields are bounded JSON values and can be described with `LicenseMetadata<TRequired, TOptional>`. The SDK validates and freezes metadata but cannot infer application-specific required fields when parsing.
+
+A parsed V1 document exposes a read-only `metadata` snapshot and `withMetadata(metadata | undefined)` returns a new document with that display data replaced or removed. Metadata is untrusted even after the license signature verifies: for example, `metadata.issuer.name` is a display label, not a trusted issuer identity. Changing metadata does not change the payload, signature, seal, or finalization attestation.
+
+
 ## Developer utilities
 
 The dedicated `majik-license/utils` subpath provides convenience functions for constructing, parsing, comparing, and structurally inspecting V1 license data without bypassing the SDK's validators.
